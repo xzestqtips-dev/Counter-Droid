@@ -4,6 +4,7 @@
 #include "game/pm_world.h"
 #include "game/pm_glue.h"
 #include "game/weapons.h"
+#include "game/camshake.h"
 #include "game/brass.h"
 #include "game/economy.h"
 #include "game/bot.h"
@@ -199,7 +200,9 @@ public:
     cs::Events takeEvents();                   // anim flags + sounds accumulated since the last call (several ticks can run per frame)
     const std::vector<ShotLog>& shotLog() const { return shotLog_; }
     // View punch to add to the camera angles (degrees, GoldSrc convention: pitch - = up).
-    cs::Vec3 viewPunch() const { return arsenal_.punch(); }
+    cs::Vec3 viewPunch() const { cs::Vec3 p = arsenal_.punch(); p.x += shake_.punchPitch(); p.z += shake_.punchRoll(); return p; }   // recoil + hit / landing kick + shake roll
+    void cameraShakeOffset(float o[3]) const { shake_.offset(o); }    // world-unit eye offset from screen shake (explosions)
+    camshake::CamShake& camShake() { return shake_; }
 
     // ---- bullet holes ----
     // Every world impact of a fired bullet / pellet leaves a decal (oldest dropped past decal::kMaxInstances).
@@ -229,6 +232,7 @@ private:
     int killerId_ = 0;
     unsigned painSerial_ = 0; float painFrom_[2] = {0, 0};
     std::string playerName_ = "You";
+    camshake::CamShake shake_;
     int kills_ = 0, deaths_ = 0; bool dead_ = false; double diedAt_ = 0;
     void killPlayer();
     // dropped weapons

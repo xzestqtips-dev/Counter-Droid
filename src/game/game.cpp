@@ -291,6 +291,12 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
     if (victim == kActorPlayer) {
         health_ -= int(std::ceil(dmg)); died = health_ <= 0; ++painSerial_;
         if (ab) { painFrom_[0] = ab->origin[0]; painFrom_[1] = ab->origin[1]; } else { painFrom_[0] = player_.origin[0]; painFrom_[1] = player_.origin[1]; }
+        if (!died) {                                                          // flick the view: up a little, rolled away from the shooter
+            const float dx = painFrom_[0] - player_.origin[0], dy = painFrom_[1] - player_.origin[1], l = std::hypot(dx, dy);
+            const float yr = player_.yaw * 0.01745329252f;
+            const float side = l > 1.f ? (dx * std::sin(yr) - dy * std::cos(yr)) / l : 0.f;   // + = shooter on the right
+            shake_.hit(float(dmg), -side);
+        }
         if (died) { killerId_ = attacker == kActorPlayer ? 0 : attacker; killPlayer(); }
     }
     else died = vb->takeDamage(dmg, hitgroup, time_);
@@ -518,13 +524,19 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         eyeOffset_ = eyeStart_ * (1.f - u * u * (3.f - 2.f * u));       // smoothstep
     } else eyeOffset_ = 0;
     wasDucking_ = player_.ducking; lastEyeZ_ = eyeZ;
+    shake_.tick(dt);
 
     // ---- weapon logic (ported from ReGameDLL_CS) ----
     time_ += dt;
     if (buyTimeLeft_ > 0.f) buyTimeLeft_ = buyTimeLeft_ > dt ? buyTimeLeft_ - dt : 0.f;
     cs::PlayerInput in;
+    if (wasAir && player_.onGround) shake_.land(fallSpeed);                // landing dip
     if (wasAir && player_.onGround && fallSpeed > 580.f)           // fall damage ignores armor
-        hurt(int((fallSpeed - 580.f) * (100.f / 444.f) * 1.25f), false);
+    {
+        const int fallDmg = int((fallSpeed - 580.f) * (100.f / 444.f) * 1.25f);
+        hurt(fallDmg, false);
+        if (!dead_) shake_.fallDamage(float(fallDmg));                  // fall damage: view slam + shake
+    }
     in.onGround = player_.onGround; in.ducking = player_.ducking;
     in.speed2D = std::sqrt(player_.velocity[0]*player_.velocity[0] + player_.velocity[1]*player_.velocity[1]);
     in.attack = cmd.fire; in.attack2 = cmd.attack2; in.reload = cmd.reload;
@@ -1013,6 +1025,10 @@ void Game::explodeNade(const nade::Blast& b) {
     };
     // The blast hurts (and pushes) whoever is on THIS device: you, and the computer players. Humans on other devices are skipped on purpose: their own
     // device runs the same blast and applies it to them (the victim applies damage), so nobody is hurt twice.
+    if (!dead_) {                                                          // screen shake: nearby blasts rattle the view, even through a wall (UTIL_ScreenShake falloff)
+        const float d = std::sqrt((b.pos[0]-player_.origin[0])*(b.pos[0]-player_.origin[0]) + (b.pos[1]-player_.origin[1])*(b.pos[1]-player_.origin[1]) + (b.pos[2]-player_.origin[2])*(b.pos[2]-player_.origin[2]));
+        shake_.blast(d, 700.f, 14.f, 30.f, 1.2f, player_.onGround);
+    }
     if (!dead_ && !teamBlocks(b.owner, kActorPlayer)) {
         const float c[3] = {player_.origin[0], player_.origin[1], player_.origin[2]};
         const nade::BlastHit h = nade::blastOnBody(b.pos, c);

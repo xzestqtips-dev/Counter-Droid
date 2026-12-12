@@ -853,6 +853,7 @@ void Engine::drawWorld(int w, int h) {
     const cs::Vec3 punch = game_.viewPunch();
     wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()}, (showMenu_ && !inGame_) ? 0.f : p.pitch + punch.x, ((showMenu_ && !inGame_) ? p.yaw + menuSpin_ : p.yaw + punch.y), punch.z,
                    float(game_.arsenal().fov())};
+    if (inGame_ && !game_.dead()) { float so[3]; game_.cameraShakeOffset(so); for (int i = 0; i < 3; ++i) cam.eye[i] += so[i]; }   // screen shake (explosions)
     if (game_.dead() && inGame_) deathCam(cam);      // dead: pull back behind your body, then follow your killer
     // Horizontal fov like GoldSrc's 4:3 base: widen for wide screens so the vertical view matches 90 at 4:3.
     const float k = 0.01745329252f;
