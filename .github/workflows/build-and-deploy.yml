@@ -1,0 +1,75 @@
+name: Build And Deploy
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write            # needed to create the GitHub Release
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      APK_NAME: Counter-Droid.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Signing: use the repository secrets when they exist (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
+      # Without them a throwaway key is generated so the APK still installs, but updates over an earlier build will be refused.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/counter-droid.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            STORE_PW="$SECRET_STORE_PASSWORD"; ALIAS="$SECRET_KEY_ALIAS"; KEY_PW="${SECRET_KEY_PASSWORD:-$SECRET_STORE_PASSWORD}"
+          else
+            echo "::warning::No signing secrets set: signing with a temporary key."
+            STORE_PW="counterdroid"; ALIAS="counterdroid"; KEY_PW="counterdroid"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PW" -keypass "$KEY_PW" -dname "CN=Counter Droid, O=com.cs.droid"
+          fi
+          {
+            echo "KEYSTORE_PATH=$KS"
+            echo "KEYSTORE_PASSWORD=$STORE_PW"
+            echo "KEY_ALIAS=$ALIAS"
+            echo "KEY_PASSWORD=$KEY_PW"
+          } >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=0.1.${{ github.run_number }}
+
+      - name: Verify APK signature
+        run: |
+          APK=android/app/build/outputs/apk/release/${{ env.APK_NAME }}
+          ls -l "$APK"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Counter-Droid-release-apk
+          path: android/app/build/outputs/apk/release/${{ env.APK_NAME }}
+
+      # Deploy: a tag (v1.0, v1.1, ...) publishes a GitHub Release with the APK attached.
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Counter Droid ${{ github.ref_name }}
+          generate_release_notes: true
+          files: android/app/build/outputs/apk/release/${{ env.APK_NAME }}

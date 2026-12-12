@@ -1,0 +1,1142 @@
+#include "stb_image.h"
+#include "engine/engine.h"
+#include "game/killmsg.h"
+#include "net/net.h"
+#include "render/crosshair.h"
+#include "render/retro_ui.h"
+#include "audio/weapon_sounds.h"
+static void loadMenuTheme(const std::string& assets);
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <cstdio>
+#include <cstdio>
+#include <string>
+#include "render/viewmodel_math.h"
+static gm::Config netCfgToConfig(const Net::CfgMsg& m);
+// Flash on kill, modelled on the AMXX kill-fade plugins' ScreenFade message: duration 1<<10 and hold 1<<10 (1/4096 s units = 0.25 s each), FFADE_IN
+// (starts at full colour, holds, then fades out), blue, alpha ~120 of 255. Every kill looks the same.
+static constexpr float kKillFlashHold = 0.25f, kKillFlashFade = 0.25f, kKillFlashTime = kKillFlashHold + kKillFlashFade, kKillFlashAlpha = 120.f;
+
+bool Engine::init(int w, int h, const char* title) {
+    // Touch UI: always on Android; on desktop when CS16_TOUCH=1 (mouse acts as a finger) or a touch screen exists.
+    bool simulate = std::getenv("CS16_TOUCH") != nullptr;
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");          // fingers must not also generate mouse input
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, simulate ? "1" : "0");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
+        SDL_Log("SDL_Init failed: %s", SDL_GetError());
+        return false;
+    }
+    // Renderer: SDL's OpenGL (desktop) / OpenGL ES (Android) backend, so the world can be drawn with GL 3.0 / GLES 3.0 in
+    // the same context (gw::GpuWorld). CS16_CPU=1 keeps the old all-CPU rasteriser on any SDL backend.
+    const bool forceCpu = std::getenv("CS16_CPU") != nullptr;
+#ifdef __ANDROID__
+    const char* glDriver = "opengles2";              // SDL's GLES renderer; Android drivers hand back a GLES 3.x context
+#else
+    const char* glDriver = "opengl";
+#endif
+    if (!forceCpu) SDL_SetHint(SDL_HINT_RENDER_DRIVER, glDriver);
+    if (!SDL_CreateWindowAndRenderer(title, w, h, SDL_WINDOW_RESIZABLE, &window_, &renderer_)) {
+        SDL_Log("Window/renderer (%s) failed: %s - retrying with SDL's default renderer", forceCpu ? "default" : glDriver, SDL_GetError());
+        SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+        if (!SDL_CreateWindowAndRenderer(title, w, h, SDL_WINDOW_RESIZABLE, &window_, &renderer_)) {
+            SDL_Log("Window failed: %s", SDL_GetError());
+            return false;
+        }
+    }
+    // VSync: frames are paced by the display instead of spinning the CPU (and heating the phone) at hundreds of fps.
+    // CS16_VSYNC=0 turns it off for benchmarking.
+    { const char* vs = std::getenv("CS16_VSYNC"); SDL_SetRenderVSync(renderer_, (vs && *vs == '0') ? 0 : 1); }
+    {
+        const char* rn = SDL_GetRendererName(renderer_);
+        const bool glBackend = rn && (std::string(rn) == "opengl" || std::string(rn) == "opengles2");
+        char why[256] = "CS16_CPU set";
+        if (!forceCpu && !glBackend) std::snprintf(why, sizeof why, "SDL renderer is '%s', not GL", rn ? rn : "?");
+        if (!forceCpu && glBackend && gpu_.init(why, sizeof why)) SDL_Log("world renderer: GPU (%s, %s)", rn, (const char*)gl::GetString(gl::VERSION));
+        else SDL_Log("world renderer: CPU rasteriser (%s)", why);
+    }
+    int nTouch = 0; SDL_TouchID* devs = SDL_GetTouchDevices(&nTouch); SDL_free(devs);
+#ifdef __ANDROID__
+    touch_.enabled = true;
+    const std::string assets = "";                           // APK assets root
+#else
+    touch_.enabled = simulate || nTouch > 0;
+    const char* base = SDL_GetBasePath();
+    const std::string assets = std::string(base ? base : "") + "assets/";
+#endif
+    if (touch_.enabled) {
+        touch_.loadLayoutFile(assets + "touch/touch_presets/my_touch.cfg");
+        touch_.loadTextures(renderer_, assets + "touch/touch_custom/");
+        touch_.loadWeaponIcons(renderer_, assets + "touch/weapon_icons/");
+    } else {
+        SDL_SetWindowRelativeMouseMode(window_, true);
+        mouseCaptured_ = true;
+    }
+    buyMenu_.init(renderer_, assets);
+    pain_.init(renderer_, assets);
+    red_.init(renderer_);
+    hud_.init(renderer_, assets);
+    {
+        const char* q[4] = {"nw", "ne", "sw", "se"};
+        for (int i = 0; i < 4; ++i) {
+            size_t n = 0; void* d = SDL_LoadFile((assets + "scope/" + q[i] + ".png").c_str(), &n);
+            if (!d) continue;
+            int tw, th, ch; unsigned char* px = stbi_load_from_memory((const unsigned char*)d, int(n), &tw, &th, &ch, 4); SDL_free(d);
+            if (!px) continue;
+            scope_[i] = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, tw, th);
+            if (scope_[i]) { SDL_UpdateTexture(scope_[i], nullptr, px, tw * 4); SDL_SetTextureBlendMode(scope_[i], SDL_BLENDMODE_BLEND); }
+            stbi_image_free(px);
+        }
+    }
+    // Real start: $800, knife + pistol, buy the rest.
+    loadMenuTheme(assets);
+    assets_ = assets; curMap_ = std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2";
+    game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);   // CS16_MAP= (empty) -> box test level
+    scanMaps(); mainMenu_.setMaps(maps_, curMap_);
+    if (audio_.init(assets)) { audio_.precacheDir("weapons/"); audio_.precacheDir("player/"); audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume); }
+    {   // Skybox: faces from assets/sky/<name>/ ($CS16_SKY overrides the name; empty string disables it)
+        const char* senv = std::getenv("CS16_SKY");
+        const std::string name = senv ? senv : "des";
+        static const char* faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
+        if (!name.empty()) {
+            for (int i = 0; i < 6; ++i) {
+                size_t n = 0; void* data = SDL_LoadFile((assets + "sky/" + name + "/" + faceName[i] + ".png").c_str(), &n);
+                if (!data) { SDL_Log("sky: missing %s/%s.png", name.c_str(), faceName[i]); break; }
+                bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));
+                SDL_free(data);
+                if (!ok) { SDL_Log("sky: bad %s/%s.png", name.c_str(), faceName[i]); break; }
+            }
+            sky_.finish();
+        }
+    }
+    {   // Bullet-hole textures from the stock WAD (assets/decals.wad). Optional: without it shots just leave no marks.
+        size_t n = 0; void* data = SDL_LoadFile((assets + "decals.wad").c_str(), &n);
+        if (!data) SDL_Log("decals: %sdecals.wad not found, no bullet holes", assets.c_str());
+        else {
+            std::vector<uint8_t> bytes((const uint8_t*)data, (const uint8_t*)data + n); SDL_free(data);
+            std::string err; if (!decalTex_.loadWad(std::move(bytes), &err)) SDL_Log("decals: %s", err.c_str());
+        }
+    }
+    for (int i = 0; i < puff::kVariants; ++i) {
+        std::string err;
+        if (!puffSpr_.s[i].load(assets + "sprites/wall_puff" + std::to_string(i + 1) + ".spr", &err)) SDL_Log("puff: %s", err.c_str());
+    }
+    playerView_.load(assets + "models/player/", mdl::defaultFileReader());
+    buildStandIns();
+    setStandIns(true);
+    if (const char* md = std::getenv("CS16_MODE")) settings_.mode = (md[0] == 'd' || md[0] == 'D') ? 1 : 0;            // default for New Game: classic | dm
+    if (const char* np = std::getenv("CS16_PLAYERS")) { const int n = std::atoi(np); if (n > 0) { settings_.perTeam = std::clamp(n, 1, gm::kMaxPerTeam); settings_.dmPlayers = std::clamp(n, 2, gm::kMaxDmPlayers); } }
+    if (const char* sk = std::getenv("CS16_BOT_SKILL")) { const int s = bot::parseSkill(sk); if (s >= 0) settings_.botSkill = s; }   // best|good|medium|worse|bad|expert|mixed
+    loadSettings(); refreshNative(); applyVideo(); applyLook(); game_.setPlayerName(settings_.name);
+    gpu_.setSky(&sky_); gpu_.setDecalTextures(&decalTex_); gpu_.setPuffSprites(&puffSpr_);
+    viewModel_.init(renderer_, assets + "models/");
+    brassView_.init(renderer_, assets + "models/");
+    dropView_.init(renderer_, assets + "models/");
+    viewModel_.setWeapon(game_.arsenal().current());
+    last_ = SDL_GetPerformanceCounter();
+    return true;
+}
+
+void Engine::runBuy(const std::string& cmd) {
+    if (cmd.empty()) return;
+    const unsigned serial = game_.buySerial();
+    game_.onCommand(cmd);
+    if (game_.buySerial() == serial) return;                       // not a purchase
+    const eco::Result r = game_.lastBuyResult();
+    if (r == eco::Result::Ok) { buyMenu_.close(); buyMenu_.setToast("PURCHASED", true); }   // like CS: the menu closes after a buy
+    else buyMenu_.setToast(eco::message(r), false);
+}
+
+void Engine::runMenu(MainMenu::Action a) {
+    using A = MainMenu::Action;
+    switch (a) {
+    case A::Quit: wantsQuit = true; break;
+    case A::Resume: showMenu_ = false; break;
+    case A::Drop: game_.onCommand("drop"); showMenu_ = false; break;      // pause window > Drop Weapon: throw it, back into the game
+    case A::MainMenu:                                         // pause window -> the real main menu, the match is dropped
+        { const bool wasHost = net_.mode() == Net::Mode::Host, wasNet = net_.active(); if (wasNet) { net_.stop(); leaveSession(); }
+          inGame_ = false; botAnim_.clear(); selfWasDead_ = false; setStandIns(true);
+          mainMenu_.setInGame(false); mainMenu_.show(settings_.ct, settings_.model);
+          if (wasNet) mainMenu_.setStatus(wasHost ? "Server stopped" : "Left the game"); }
+        break;
+    case A::ChangeMap: {                                      // pause window > Change Map: load it, then start a fresh match on it
+        if (net_.mode() == Net::Mode::Client) { mainMenu_.setStatus("Only the host can change the map"); break; }
+        const int mi = mainMenu_.pickedMap();
+        if (mi >= 0 && mi < int(maps_.size()) && maps_[size_t(mi)] != curMap_) { switchMap(maps_[size_t(mi)]); net_.setMap(curMap_); }
+        forceRestart_ = true;
+    }
+        [[fallthrough]];
+    case A::NewGame: {
+        chat_.clear(); chat_.closeBox();
+        settings_.ct = mainMenu_.pickedCt(); settings_.model = mainMenu_.pickedModel();     // from the Choose Team / Player Models menus
+        playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
+        game_.setPlayerModel(playerModel_);                   // your pick: bots avoid it, your body wears it
+        net_.setLocal(settings_.ct, playerModel_);                // tell the others which side / model you play
+        const bool restart = forceRestart_ || !inGame_ || !net_.connected(); forceRestart_ = false;
+        if (!restart) {                                       // LAN match already running: this is a team / model change, the match goes on
+            game_.switchTeam(settings_.ct); buyMenu_.close(); showMenu_ = false; accum_ = 0; last_ = SDL_GetPerformanceCounter();
+            break;
+        }
+        if (net_.mode() == Net::Mode::Client && hasNetCfg_ && std::string(netCfg_.map) != curMap_) switchMap(netCfg_.map);   // the host's map
+        setStandIns(false);                                   // bots replace the dummies
+        botAnim_.clear();
+        game_.setNoBots(net_.active());                         // LAN session running: no computer players, the other seats are humans
+        game_.setNetRole(net_.mode() == Net::Mode::Host ? 1 : net_.mode() == Net::Mode::Client ? 2 : 0);
+        {   gm::Config c; c.mode = settings_.mode == 1 ? gm::Mode::Deathmatch : gm::Mode::Classic; c.perTeam = settings_.perTeam; c.dmPlayers = settings_.dmPlayers; gm::applyOptions(c, settings_.opt);
+            if (net_.mode() == Net::Mode::Client && hasNetCfg_) c = netCfgToConfig(netCfg_);   // a client plays by the host's rules
+            game_.startMatch(c, settings_.ct, settings_.botSkill); }
+        { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
+        buyMenu_.close(); inGame_ = true; showMenu_ = false; accum_ = 0; last_ = SDL_GetPerformanceCounter();
+        net_.setReady(true);                                  // the others see you play from now on
+        break; }
+    case A::OptionsApply: break;                                // OK / Apply: everything is applied as it is changed, saveSettings() below keeps it
+    case A::OptionsCancel: {                                    // Cancel: back to how the Options window found things
+        const MenuSettings& before = mainMenu_.snapshot();
+        const bool fsChanged = before.fullscreen != settings_.fullscreen || before.res != settings_.res || before.aspect != settings_.aspect || before.stretch != settings_.stretch;
+        settings_.crossColor = before.crossColor; settings_.crossSize = before.crossSize; settings_.name = before.name; game_.setPlayerName(settings_.name);
+        settings_.volMaster = before.volMaster; settings_.volFx = before.volFx; settings_.volMusic = before.volMusic;
+        settings_.ct = before.ct; settings_.killScope = before.killScope; settings_.botSkill = before.botSkill; settings_.killFlash = before.killFlash; settings_.showFps = before.showFps;
+        settings_.fullscreen = before.fullscreen; settings_.res = before.res; settings_.aspect = before.aspect; settings_.stretch = before.stretch;
+        settings_.touchSens = before.touchSens; settings_.mouseSens = before.mouseSens; settings_.invertY = before.invertY; settings_.rawInput = before.rawInput;
+        applyLook();
+        if (fsChanged) applyVideo();
+        break; }
+    case A::ToggleTeam: settings_.ct = !settings_.ct; break;
+    case A::ToggleFullscreen: settings_.fullscreen = !settings_.fullscreen; applyVideo(); break;
+    case A::EditName: mainMenu_.beginEdit(settings_.name); SDL_StartTextInput(window_); break;
+    case A::NameDone: settings_.name = ui::sanitizeName(mainMenu_.editedName()); game_.setPlayerName(settings_.name); SDL_StopTextInput(window_); break;
+    case A::NameCancel: SDL_StopTextInput(window_); break;
+    case A::EditIp: SDL_StartTextInput(window_); break;
+    case A::IpDone: case A::IpCancel: SDL_StopTextInput(window_); break;
+    case A::MultiCreate:                                                                   // host a LAN game (press again to stop it)
+        if (net_.mode() == Net::Mode::Host) { net_.stop(); mainMenu_.setStatus("Server stopped"); break; }
+        net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
+        { std::string err; if (!net_.host(settings_.name, curMap_, err)) mainMenu_.setStatus("Could not host: " + err); }
+        break;
+    case A::MultiFind: net_.scan(); break;                                                 // LAN Router: broadcast, hosts answer within ~2 s
+    case A::MultiConnect: {                                                                // join (press again to leave)
+        if (net_.mode() == Net::Mode::Client) { net_.stop(); mainMenu_.setStatus("Disconnected"); break; }
+        std::string ip = mainMenu_.lanIp(); int port = Net::kGamePort;
+        if (const size_t colon = ip.rfind(':'); !mainMenu_.lanRouter() && colon != std::string::npos) {   // "host:port" (an internet server behind a forwarded port)
+            const int p = std::atoi(ip.c_str() + colon + 1);
+            if (p > 0 && p < 65536) { port = p; ip.resize(colon); }
+        }
+        if (mainMenu_.lanRouter()) {
+            if (net_.found().empty()) { mainMenu_.setStatus("Find Server first"); break; }
+            ip = net_.found()[0].ip; port = net_.found()[0].port;
+        }
+        net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
+        std::string err; if (!net_.connect(ip, port, settings_.name, err)) mainMenu_.setStatus("Could not connect: " + err);
+        break; }
+    case A::CycleSetting: {
+        const int d = mainMenu_.settingDir();
+        auto step = [d](int v, int n) { return (v + d + n) % n; };
+        switch (mainMenu_.setting()) {
+        case MainMenu::Setting::CrossColor: settings_.crossColor = step(settings_.crossColor, ui::kNumCrossColors); break;
+        case MainMenu::Setting::CrossSize: settings_.crossSize = step(settings_.crossSize, ui::kNumCrossSizes); break;
+        case MainMenu::Setting::VolMaster: settings_.volMaster = step(settings_.volMaster, ui::kMaxVolume + 1); break;
+        case MainMenu::Setting::VolFx: settings_.volFx = step(settings_.volFx, ui::kMaxVolume + 1); break;
+        case MainMenu::Setting::VolMusic: settings_.volMusic = step(settings_.volMusic, ui::kMaxVolume + 1); break;
+        case MainMenu::Setting::Resolution: {                // any resolution up to the device's native one
+            refreshNative();
+            int pos = 0; for (size_t i = 0; i < resList_.size(); ++i) if (resList_[i] == settings_.res) pos = int(i);
+            const int n = int(resList_.size()); settings_.res = resList_[size_t((pos + d + n) % n)]; applyVideo(); break; }
+        case MainMenu::Setting::Aspect: settings_.aspect ^= 1; break;
+        case MainMenu::Setting::Stretch: settings_.stretch ^= 1; break;
+        case MainMenu::Setting::TouchSens: settings_.touchSens = step(settings_.touchSens, ui::kNumSens); applyLook(); break;
+        case MainMenu::Setting::MouseSens: settings_.mouseSens = step(settings_.mouseSens, ui::kNumSens); applyLook(); break;
+        case MainMenu::Setting::InvertY: settings_.invertY = !settings_.invertY; applyLook(); break;
+        case MainMenu::Setting::RawInput: settings_.rawInput = !settings_.rawInput; applyLook(); break;
+        case MainMenu::Setting::BotSkill: settings_.botSkill = ui::stepDifficulty(settings_.botSkill, d); break;      // takes effect on the next New Game
+        }
+        break; }
+    case A::ToggleKillFlash: settings_.killFlash = !settings_.killFlash; break;
+    case A::ToggleFps: settings_.showFps = !settings_.showFps; break;
+    case A::ToggleDebug: settings_.killScope ^= 1; break;     // Options > Kill messages: Everyone / My team
+    case A::CycleMode: settings_.mode ^= 1; break;
+    case A::CycleSize:                                    // takes effect on the next New Game
+        if (settings_.mode == 0) settings_.perTeam = settings_.perTeam % gm::kMaxPerTeam + 1;
+        else settings_.dmPlayers = settings_.dmPlayers >= gm::kMaxDmPlayers ? 2 : settings_.dmPlayers + 1;
+        break;
+    case A::CycleOption: {                                 // Options > Game options; takes effect on the next New Game
+        const int i = std::clamp(mainMenu_.optionIndex(), 0, gm::kNumOptions - 1), n = gm::optionCount(i);
+        settings_.opt[i] = (settings_.opt[i] + mainMenu_.optionDir() + n) % n;
+        break; }
+    case A::None: break;
+    }
+    if (a != A::None) saveSettings();
+}
+
+void Engine::refreshNative() {
+    int nw = 0, nh = 0;
+    if (window_) {
+        SDL_DisplayID did = SDL_GetDisplayForWindow(window_); if (!did) did = SDL_GetPrimaryDisplay();
+        if (const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(did)) { nw = std::max(dm->w, dm->h); nh = std::min(dm->w, dm->h); }
+        if (nw <= 0) { int pw = 0, ph = 0; SDL_GetWindowSizeInPixels(window_, &pw, &ph); nw = std::max(pw, ph); nh = std::min(pw, ph); }
+    }
+    nativeW_ = nw; nativeH_ = nh;
+    int idx[ui::kNumRes + 1]; const int n = ui::availableRes(nw, nh, idx);
+    resList_.assign(idx, idx + n);
+    if (std::find(resList_.begin(), resList_.end(), settings_.res) == resList_.end()) settings_.res = 0;   // above the device's native resolution: not allowed
+}
+
+void Engine::applyVideo() {
+#ifndef __ANDROID__
+    if (!window_) return;
+    const ui::Res& rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
+    if (settings_.fullscreen) {
+        SDL_DisplayMode m;
+        if (rs.w > 0 && SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window_), rs.w, rs.h, 0.f, true, &m)) SDL_SetWindowFullscreenMode(window_, &m);
+        else SDL_SetWindowFullscreenMode(window_, nullptr);       // Native: borderless at the desktop resolution
+        SDL_SetWindowFullscreen(window_, true);
+    } else {
+        SDL_SetWindowFullscreen(window_, false);
+        if (rs.w > 0) { SDL_SetWindowSize(window_, rs.w, rs.h); SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED); }
+    }
+#endif
+}
+
+// Options > Touch -> the look speeds / inversion in Input, and "Raw input" -> SDL: off lets the system's mouse acceleration curve act on relative motion.
+static_assert(ui::kDifficultyMixed == bot::kSkillMixed, "menu and bot manager agree on the Mixed value");
+
+void Engine::applyLook() {
+    input_.setLookOptions(ui::sensScale(settings_.mouseSens), ui::sensScale(settings_.touchSens), settings_.invertY);
+    SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, settings_.rawInput ? "0" : "1");
+}
+
+void Engine::loadSettings() {
+    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) return;
+    const std::string path = std::string(dir) + "config.cfg"; SDL_free(dir);
+    size_t n = 0; void* d = SDL_LoadFile(path.c_str(), &n);
+    if (!d) return;
+    const std::string text(static_cast<const char*>(d), n); SDL_free(d);
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t e = text.find('\n', pos); if (e == std::string::npos) e = text.size();
+        const std::string line = text.substr(pos, e - pos); pos = e + 1;
+        const size_t eq = line.find('='); if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+        const int iv = std::atoi(v.c_str());
+        if (k == "name") settings_.name = ui::sanitizeName(v);
+        else if (k == "crossColor") settings_.crossColor = std::clamp(iv, 0, ui::kNumCrossColors - 1);
+        else if (k == "crossSize") settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
+        else if (k == "volMaster") settings_.volMaster = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "volFx") settings_.volFx = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "volMusic") settings_.volMusic = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "resW") loadResW_ = iv;
+        else if (k == "resH") { settings_.res = ui::resIndexOf(loadResW_, iv); }
+        else if (k == "res") { static const int old[8][2] = {{0, 0}, {640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}};   // older config: index into the former list
+            const int o = std::clamp(iv, 0, 7); settings_.res = ui::resIndexOf(old[o][0], old[o][1]); }
+        else if (k == "aspect") settings_.aspect = iv ? 1 : 0;
+        else if (k == "stretch") settings_.stretch = iv ? 1 : 0;
+        else if (k == "touchSens") settings_.touchSens = std::clamp(iv, 0, ui::kNumSens - 1);
+        else if (k == "mouseSens") settings_.mouseSens = std::clamp(iv, 0, ui::kNumSens - 1);
+        else if (k == "invertY") settings_.invertY = iv != 0;
+        else if (k == "rawInput") settings_.rawInput = iv != 0;
+        else if (k == "botSkill") settings_.botSkill = std::clamp(iv, 0, ui::kNumDifficulties - 1);
+        else if (k == "killScope") settings_.killScope = iv ? 1 : 0;
+        else if (k == "killFlash") settings_.killFlash = iv != 0;
+        else if (k == "showFps") settings_.showFps = iv != 0;
+    }
+}
+
+void Engine::saveSettings() const {
+    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) return;
+    const std::string path = std::string(dir) + "config.cfg"; SDL_free(dir);
+    const MenuSettings& s = settings_;
+    std::string t = "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) + "\ncrossSize=" + std::to_string(s.crossSize) +
+        "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) + "\nvolMusic=" + std::to_string(s.volMusic) +
+        "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspect=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
+        "\nbotSkill=" + std::to_string(s.botSkill) + "\ntouchSens=" + std::to_string(s.touchSens) + "\nmouseSens=" + std::to_string(s.mouseSens) + "\ninvertY=" + std::to_string(s.invertY ? 1 : 0) + "\nrawInput=" + std::to_string(s.rawInput ? 1 : 0) +
+        "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) + "\n";
+    SDL_SaveFile(path.c_str(), t.data(), t.size());
+}
+
+void Engine::drawModelPreview(float dt) {
+    const int model = mainMenu_.previewModel();
+    if (model < 0) { mainMenu_.setPreview(nullptr); return; }
+    const int W = 144, H = 192;                                       // 3:4, drawn into a well by the menu
+    previewFb_.resize(W, H);
+    std::fill(previewFb_.px.begin(), previewFb_.px.end(), 0u);       // alpha 0 = the well shows through
+    std::fill(previewFb_.invz.begin(), previewFb_.invz.end(), 0.f);
+    previewT_ += dt;
+    if (previewActor_.model != model) { previewActor_ = pv::Actor{}; previewT_ = 0; }
+    previewActor_.model = model;
+    previewActor_.pos[0] = 125.f; previewActor_.pos[1] = previewActor_.pos[2] = 0.f;
+    previewActor_.yaw = 180.f + 40.f * std::sin(previewT_ * 1.1f);   // faces the camera, swaying side to side
+    playerView_.drive(previewActor_, true, false, dt);
+    const wr::Camera cam{{0.f, 0.f, 0.f}, 0.f, 0.f, 0.f, 29.f};      // looks down +x at the hull centre
+    const std::vector<pv::Actor> one{previewActor_};
+    playerView_.render(nullptr, one, cam, previewFb_);
+    if (!previewTex_) {
+        previewTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, W, H);
+        if (previewTex_) { SDL_SetTextureBlendMode(previewTex_, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(previewTex_, SDL_SCALEMODE_NEAREST); }
+    }
+    if (previewTex_) SDL_UpdateTexture(previewTex_, nullptr, previewFb_.px.data(), W * 4);
+    mainMenu_.setPreview(previewTex_);
+}
+
+void Engine::padMenuKey(SDL_Scancode sc) {
+    SDL_Event k{}; k.type = SDL_EVENT_KEY_DOWN; k.key.scancode = sc; k.key.down = true; k.key.repeat = false;
+    event(k);
+    k.type = SDL_EVENT_KEY_UP; k.key.down = false;      // so no key stays "held" in Input
+    event(k);
+}
+
+void Engine::event(const SDL_Event& e) {
+    if (showMenu_ || buyMenu_.isOpen()) {   // gamepad drives the menus: D-pad / left stick move (hold repeats), A select, B back, shoulders = left / right, Start / Back close
+        const bool buy = !showMenu_ && buyMenu_.isOpen();
+        auto arrow = [](int b) { return b == SDL_GAMEPAD_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_GAMEPAD_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN
+                                    : b == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT : SDL_SCANCODE_UNKNOWN; };
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            const int b = e.gbutton.button;
+            SDL_Scancode sc = arrow(b);
+            if (sc != SDL_SCANCODE_UNKNOWN) { padHeld_ = sc; padHeldT_ = 0.f; }
+            else if (b == SDL_GAMEPAD_BUTTON_SOUTH) sc = SDL_SCANCODE_RETURN;
+            else if (b == SDL_GAMEPAD_BUTTON_EAST) sc = buy ? SDL_SCANCODE_0 : SDL_SCANCODE_ESCAPE;   // buy menu: 0 = Back / Exit
+            else if (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) sc = SDL_SCANCODE_ESCAPE;
+            else if (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) sc = SDL_SCANCODE_LEFT;
+            else if (b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) sc = SDL_SCANCODE_RIGHT;
+            if (sc != SDL_SCANCODE_UNKNOWN) { padMenuKey(sc); return; }
+        } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+            if (arrow(e.gbutton.button) == padHeld_) padHeld_ = SDL_SCANCODE_UNKNOWN;
+        } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)) {
+            const float v = float(e.gaxis.value) / 32767.f;
+            const bool y = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY;
+            const int neg = y ? 0 : 2, pos = y ? 1 : 3;                                  // latches: 0 up, 1 down, 2 left, 3 right
+            const SDL_Scancode sneg = y ? SDL_SCANCODE_UP : SDL_SCANCODE_LEFT, spos = y ? SDL_SCANCODE_DOWN : SDL_SCANCODE_RIGHT;
+            if (v < -0.6f && !padStick_[neg]) { padStick_[neg] = true; padHeld_ = sneg; padHeldT_ = 0.f; padMenuKey(sneg); }
+            else if (v > 0.6f && !padStick_[pos]) { padStick_[pos] = true; padHeld_ = spos; padHeldT_ = 0.f; padMenuKey(spos); }
+            if (v > -0.35f && padStick_[neg]) { padStick_[neg] = false; if (padHeld_ == sneg) padHeld_ = SDL_SCANCODE_UNKNOWN; }
+            if (v < 0.35f && padStick_[pos]) { padStick_[pos] = false; if (padHeld_ == spos) padHeld_ = SDL_SCANCODE_UNKNOWN; }
+        }
+    } else if (padHeld_ != SDL_SCANCODE_UNKNOWN) { padHeld_ = SDL_SCANCODE_UNKNOWN; for (bool& s : padStick_) s = false; }
+    const bool esc = e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE && !e.key.repeat;
+    if (e.type == SDL_EVENT_QUIT) wantsQuit = true;
+    if (!showMenu_ && inGame_ && chat_.isOpen()) {   // chat open: it owns the keyboard (releases still reach the controls so nothing sticks)
+        if (e.type == SDL_EVENT_TEXT_INPUT) { chat_.onText(e.text.text); return; }
+        if (e.type == SDL_EVENT_KEY_DOWN) {
+            const Chat::Key k = chat_.onKey(e.key.scancode);
+            if (k == Chat::Key::Send) { const std::string m = chat_.takeSent(); if (!m.empty()) { if (net_.connected()) net_.sendChat(m); else chat_.add("<" + settings_.name + "> " + m); } }
+            if (k != Chat::Key::None) SDL_StopTextInput(window_);
+            return; }
+        if (e.type == SDL_EVENT_MOUSE_WHEEL) { chat_.wheel(e.wheel.y); return; }
+        if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION) return;
+    } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {   // T opens the chat (a tap on the chat area does too, for touch screens)
+        bool openIt = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T;
+        if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); openIt = chat_.hit(e.tfinger.x * float(rw), e.tfinger.y * float(rh)); }
+        if (openIt) { chat_.openBox(); SDL_StartTextInput(window_); return; }
+    }
+    if (showMenu_) {   // the main menu owns all presses; releases still reach the controls so nothing sticks
+        int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
+        if (e.type == SDL_EVENT_TEXT_INPUT) { mainMenu_.onText(e.text.text); return; }
+        if (e.type == SDL_EVENT_KEY_DOWN && (!e.key.repeat || mainMenu_.editing())) { runMenu(mainMenu_.onKey(e.key.scancode)); return; }
+        if (e.type == SDL_EVENT_FINGER_DOWN) { runMenu(mainMenu_.onTap(e.tfinger.x * rw, e.tfinger.y * rh)); return; }
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (e.button.button == SDL_BUTTON_LEFT) { SDL_Event c = e; SDL_ConvertEventToRenderCoordinates(renderer_, &c); runMenu(mainMenu_.onTap(c.button.x, c.button.y)); }
+            return; }
+        if (e.type == SDL_EVENT_MOUSE_MOTION) { SDL_Event c = e; SDL_ConvertEventToRenderCoordinates(renderer_, &c); mainMenu_.onMove(c.motion.x, c.motion.y); return; }
+        if (e.type != SDL_EVENT_KEY_UP && e.type != SDL_EVENT_FINGER_UP && e.type != SDL_EVENT_MOUSE_BUTTON_UP) return;
+    } else if (esc && !buyMenu_.isOpen()) { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; return; }   // Esc in game = pause menu
+    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+        if (e.key.scancode == SDL_SCANCODE_B) { loadMenuTheme(assets_); buyMenu_.toggle(); }
+        else if (buyMenu_.isOpen()) runBuy(buyMenu_.onKey(e.key.scancode, game_));      // 1-9 pick, 0 back/exit, Esc closes
+        if (e.key.scancode == SDL_SCANCODE_G && inGame_ && !buyMenu_.isOpen()) game_.onCommand("drop");   // CS default: G drops the weapon in your hands
+    }
+    if (buyMenu_.isOpen()) {   // the menu owns presses while open (releases still reach the controls so nothing sticks)
+        int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
+        if (touch_.enabled && e.type == SDL_EVENT_FINGER_DOWN) { runBuy(buyMenu_.onTap(e.tfinger.x * rw, e.tfinger.y * rh, rw, rh, game_)); return; }
+        if (!touch_.enabled && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+            SDL_Event c = e; SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+            runBuy(buyMenu_.onTap(c.button.x, c.button.y, rw, rh, game_)); return; }
+        if (e.type == SDL_EVENT_MOUSE_MOTION) {                         // the cursor is free while the menu is open: hover + no camera turn
+            SDL_Event c = e; SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+            buyMenu_.onMove(c.motion.x, c.motion.y, rw, rh, game_); return; }
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) return;
+    }
+    input_.handleEvent(e);
+    touch_.event(e);
+}
+
+void Engine::frame() {
+    net_.update();                                                      // LAN: connections, discovery answers, chat from other players
+    { std::string line; while (net_.popChat(line)) chat_.add(line); }
+    const bool freeCursor = buyMenu_.isOpen() || showMenu_ || chat_.isOpen();
+    if (freeCursor != menuWasOpen_) {                                   // free the cursor for the menus, recapture on close
+        menuWasOpen_ = freeCursor;
+        if (mouseCaptured_) SDL_SetWindowRelativeMouseMode(window_, !menuWasOpen_);
+    }
+    Uint64 now = SDL_GetPerformanceCounter();
+    double dt = double(now - last_) / double(SDL_GetPerformanceFrequency());
+    if (padHeld_ != SDL_SCANCODE_UNKNOWN && (showMenu_ || buyMenu_.isOpen())) {   // held D-pad / stick: auto-repeat after 0.4 s, then 10 per second
+        padHeldT_ += float(dt > 0.25 ? 0.25 : dt);
+        if (padHeldT_ >= 0.4f) { padHeldT_ -= 0.1f; padMenuKey(padHeld_); }
+    }
+    fpsAcc_ += float(dt > 1.0 ? 1.0 : dt); ++fpsFrames_;                // FPS counter: averaged over half a second
+    if (fpsAcc_ >= 0.5f) { fps_ = float(fpsFrames_) / fpsAcc_; fpsAcc_ = 0.f; fpsFrames_ = 0; }
+    if (flashT_ > 0.f) flashT_ -= float(dt > 0.25 ? 0.25 : dt);
+    for (DmgPop& d : dmgPops_) d.age += float(dt > 0.25 ? 0.25 : dt);
+    dmgPops_.erase(std::remove_if(dmgPops_.begin(), dmgPops_.end(), [](const DmgPop& d) { return d.age > 0.9f; }), dmgPops_.end());
+    if (showMenu_) {   // frozen game: just the turning map + the menu
+        last_ = now; accum_ = 0;
+        const float mdt = float(dt > 0.25 ? 0.25 : dt);
+        menuSpin_ += mdt * 7.f;
+        SDL_SetRenderDrawColor(renderer_, 20, 22, 28, 255); SDL_RenderClear(renderer_);
+        int w, h; SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+        if (const int pm = mainMenu_.previewModel(); pm >= 0) playerView_.setWeapon(pm >= 4 ? "usp" : "glock18");   // the preview holds the team pistol
+        if (game_.map()) drawWorld(w, h); else drawTopDown(w, h);
+        drawModelPreview(mdt);
+        { const std::string st = net_.status(); if (!st.empty()) mainMenu_.setStatus(st); }    // LAN pages: hosting / found / connected + who is in
+        mainMenu_.setInGame(inGame_);
+        mainMenu_.setNetInfo(inGame_ ? net_.pauseInfo() : std::string());
+        mainMenu_.setDroppable(inGame_ ? game_.droppableName() : std::string());
+        mainMenu_.draw(renderer_, w, h, mdt, settings_);
+        SDL_RenderPresent(renderer_);
+        return;
+    }
+    accum_ += dt;
+    last_ = now;
+    if (accum_ > 0.25) accum_ = 0.25;           // avoid spiral of death
+    { int sw, sh; SDL_GetCurrentRenderOutputSize(renderer_, &sw, &sh); touch_.setScreen(sw, sh); }
+    while (accum_ >= kTick) {
+        float dyaw, dpitch; touch_.takeLook(dyaw, dpitch); input_.addLook(dyaw, dpitch);
+        UserCmd cmd = input_.sample(float(kTick));
+        touch_.merge(cmd);
+        game_.tick(cmd, float(kTick));
+        accum_ -= kTick;
+    }
+    chat_.update(float(dt > 0.25 ? 0.25 : dt));
+    netSync(float(dt > 0.25 ? 0.25 : dt));
+    for (const Game::DmgDealt& d : game_.takeDmgDealt()) {
+        if (dmgPops_.size() >= 8) dmgPops_.erase(dmgPops_.begin());
+        dmgPops_.push_back({d.dmg, d.headshot, 0.f, float(int((sndRng_ = sndRng_ * 1664525u + 1013904223u) >> 16) % 21) - 10.f});
+    }
+    for (const Game::KillEvent& ev : game_.takeKillEvents()) {
+        if (ev.killerYou && !ev.victimYou && settings_.killFlash) { flashT_ = kKillFlashTime; flashHs_ = ev.headshot; }   // Flash on kill (like the CS 1.6 server plugins' screen fade)   // kill messages -> chat (Options > Kill messages: everyone, or only your team's kills + your deaths)
+        if (ev.victimYou && net_.connected()) {                                  // you died: tell the others who did it (they show it and credit the kill)
+            int killer = -1;
+            if (!ev.killerYou) if (const bot::Bot* kb = game_.botManager().byName(ev.killer)) for (const auto& kv : netActor_) if (kv.second.actor == kb->id) killer = kv.first;
+            net_.sendKill(killer, (unsigned char)cs::idFromName(ev.weapon.c_str()), ev.headshot);
+        }
+        const bool mine = game_.isCT();
+        if (settings_.killScope == 1 && !(ev.killerCt == mine || ev.victimYou) ) continue;
+        if (settings_.killScope == 1 && game_.modeActive() && game_.modeConfig().mode == gm::Mode::Deathmatch && !(ev.killerYou || ev.victimYou)) continue;
+        killCount_ += 1;
+        const SDL_Color col = ev.killerYou ? SDL_Color{255, 235, 140, 255} : ev.victimYou ? SDL_Color{255, 120, 100, 255} : SDL_Color{230, 230, 230, 255};
+        chat_.add(killmsg::make(ev.killer, ev.victim, ev.weapon, ev.headshot, killCount_), col);
+    }
+    std::vector<std::string> cmds = touch_.takeCommands();
+    for (std::string& c : input_.takeCommands()) cmds.push_back(std::move(c));      // gamepad buttons
+    for (const std::string& c : cmds) { if (c == "buy") { loadMenuTheme(assets_); buyMenu_.toggle(); } else if (c == "menu") { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; } else game_.onCommand(c); }
+    { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
+    {
+        const PlayerState& ps = game_.player();
+        const cs::Events ev = game_.takeEvents();            // weapon logic -> viewmodel animation
+        const cs::Arsenal& ar = game_.arsenal();
+        if (ar.current() != viewModel_.weapon()) viewModel_.setWeapon(ar.current());   // weapon switch -> new v_ model + draw anim
+        viewModel_.feed(ev, ar);
+        viewModel_.update(float(dt > 0.25 ? 0.25 : dt));
+        audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume);
+        for (const ViewModel::Snd& s : viewModel_.takeSounds()) audio_.play(s.name, s.volume);   // clip in/out, bolts, pump, deploy, silencer, pin
+        wsnd::playPlayerEvents(audio_, ev, ar, sndRng_);                                          // shots, dry fire, zoom, knife swing
+        {   // everybody else's gunfire: 3D from the muzzle, heard from your eye
+            const float ear[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + game_.viewHeight()};
+            audio_.setListener(ear, ps.yaw);
+            for (const Game::WorldSound& s : game_.takeWorldSounds()) {
+                if (s.local) audio_.play(s.name, s.volume, s.pitch);
+                else audio_.play3d(s.name, s.pos, s.volume, s.attenuation, s.pitch);
+            }
+            for (const Game::ShotSound& s : game_.takeShotSounds()) {
+                const std::string n = wsnd::fireSound(s.id, s.silenced, sndRng_);
+                if (!n.empty()) audio_.play3d(n, s.pos, 1.f, wsnd::kAttnNorm, wsnd::firePitch(sndRng_));
+            }
+        }
+        {   // Studio events queued ejection ports: spawn each casing at the port with the view's basis (EV_GetDefaultShellInfo).
+            const float eye[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + game_.viewHeight()};
+            float port[3], fw[3], rt[3], up[3];
+            while (viewModel_.takeEject(eye, ps.pitch, ps.yaw, game_.viewPunch(), port)) {
+                vm::angleVectors(ps.pitch, ps.yaw, 0.f, fw, rt, up);
+                game_.ejectBrass(brass::shellFor(viewModel_.weapon()), port, fw, rt, up);
+            }
+        }
+        {   // each stand-in animates from its own target's state: killed -> death, damaged -> flinch
+            const float pdt = float(dt > 0.25 ? 0.25 : dt);
+            hp_.resize(standIns_.size(), 100);
+            for (size_t i = 0; i < standIns_.size(); ++i) {
+                const bool has = i < game_.targets().size();
+                const int hp = has ? game_.targets()[i].health : 100;
+                playerView_.drive(standIns_[i], hp > 0, hp > 0 && hp < hp_[i], pdt);
+                hp_[i] = hp;
+            }
+            animateBots(pdt);
+            if (selfWasDead_) selfBody_.time += pdt;          // the corpse clock
+            if (game_.painSerial() != painSeen_) {            // a bullet hit the player: damage-direction indicator
+                painSeen_ = game_.painSerial(); const auto& me = game_.player();
+                pain_.hurt(game_.painFrom()[0], game_.painFrom()[1], me.origin[0], me.origin[1], me.yaw);
+            }
+        }
+        game_.updateEffects(float(dt > 0.25 ? 0.25 : dt));
+    }
+    SDL_SetRenderDrawColor(renderer_, 20, 22, 28, 255);
+    SDL_RenderClear(renderer_);
+    int w, h; SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+    const PlayerState& p = game_.player();
+    if (game_.map()) drawWorld(w, h); else drawTopDown(w, h);
+    if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill: blue ScreenFade, held 0.25 s then faded out over 0.25 s
+        const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, Uint8(a * kKillFlashAlpha));
+        const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
+    }
+    if (inGame_ && !showMenu_) {                          // kill feed + death message (health / armor / money / ammo are the GameHud's job); drawn at 2x
+        SDL_SetRenderScale(renderer_, 2.f, 2.f);
+        const float W = float(w) / 2.f, H = float(h) / 2.f;
+        auto centered = [&](const std::string& t, float y, Uint8 r, Uint8 g, Uint8 b) {
+            SDL_SetRenderDrawColor(renderer_, r, g, b, 255);
+            SDL_RenderDebugText(renderer_, std::floor(W * 0.5f - 4.f * float(t.size())), y, t.c_str());
+        };
+        if (game_.modeActive()) {   // game mode HUD: score, round / match state, announcements, free-for-all leaderboard
+            const gm::Config& cf = game_.modeConfig();
+            char b[96];
+            if (cf.mode == gm::Mode::Classic) {
+                std::snprintf(b, sizeof b, "T %d  -  %d CT", game_.teamWins(false), game_.teamWins(true));
+                centered(b, 50.f, 255, 235, 140);
+                if (game_.phase() == gm::Phase::Freeze && game_.banner().empty()) {
+                    std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(), int(std::ceil(game_.phaseTimeLeft())));
+                    centered(b, H * 0.28f, 255, 235, 140);
+                }
+            } else {
+                const std::vector<Game::Standing> st = game_.standings();
+                std::snprintf(b, sizeof b, "Deathmatch - first to %d frags", cf.fragLimit);
+                centered(b, 50.f, 255, 235, 140);
+                float ly = 76.f; size_t you = 0;
+                for (size_t i = 0; i < st.size(); ++i) if (st[i].you) you = i;
+                for (size_t i = 0; i < st.size() && i < 5; ++i, ly += 10.f) {
+                    std::snprintf(b, sizeof b, "%zu. %-15s %3d", i + 1, st[i].name.c_str(), st[i].kills);
+                    if (st[i].you) SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255); else SDL_SetRenderDrawColor(renderer_, 210, 214, 200, 255);
+                    SDL_RenderDebugText(renderer_, 56.f, ly, b);
+                }
+                if (you >= 5) { std::snprintf(b, sizeof b, "%zu. %-15s %3d", you + 1, "You", st[you].kills); SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255); SDL_RenderDebugText(renderer_, 56.f, ly, b); }
+            }
+            const bool finalBoard = cf.mode == gm::Mode::Classic && game_.phase() == gm::Phase::MatchEnd;
+            if (!finalBoard && !game_.banner().empty()) centered(game_.banner(), H * 0.28f, 255, 235, 140);
+            if (finalBoard) {                                       // final scoreboard: who won, MVP, most kills, everybody's kills / deaths
+                const Game::MatchSummary ms = game_.matchSummary();
+                const float y0 = 66.f, pw = 304.f, lh = 11.f;
+                const int maxRows = std::clamp(int((H - y0 - 108.f) / lh), 3, 10);
+                const int rows = std::min<int>(maxRows, int(ms.table.size()));
+                SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 205);
+                const SDL_FRect bg{std::floor(W * 0.5f - pw * 0.5f), y0 - 6.f, pw, 100.f + float(rows) * lh};
+                SDL_RenderFillRect(renderer_, &bg);
+                float y = y0;
+                centered("MATCH OVER", y, 255, 235, 140); y += lh + 3.f;
+                if (ms.winner < 0) centered("DRAW", y, 220, 220, 220);
+                else if (ms.winner == 1) centered("COUNTER-TERRORISTS WIN", y, 120, 170, 255);
+                else centered("TERRORISTS WIN", y, 255, 170, 60);
+                y += lh;
+                std::snprintf(b, sizeof b, "Rounds   T %d - %d CT", ms.wins[0], ms.wins[1]); centered(b, y, 210, 214, 200); y += lh + 3.f;
+                if (ms.mvp >= 0) { const auto& e = ms.table[size_t(ms.mvp)]; std::snprintf(b, sizeof b, "MVP: %.15s (%s)  %dK %dD", e.name.c_str(), e.ct ? "CT" : "T", e.kills, e.deaths); centered(b, y, 255, 235, 140); y += lh; }
+                if (ms.mostKills >= 0) { const auto& e = ms.table[size_t(ms.mostKills)]; std::snprintf(b, sizeof b, "Most kills: %.15s  %d", e.name.c_str(), e.kills); centered(b, y, 255, 235, 140); y += lh + 3.f; }
+                const float tx = std::floor(W * 0.5f - 15.f * 8.f - 8.f);
+                SDL_SetRenderDrawColor(renderer_, 160, 166, 150, 255);
+                SDL_RenderDebugText(renderer_, tx, y, "  Name            Team   K   D"); y += lh;
+                for (int i = 0; i < rows; ++i, y += lh) {
+                    const auto& e = ms.table[size_t(i)];
+                    std::snprintf(b, sizeof b, "%-2d%-16.15s %-3s %3d %3d", i + 1, e.name.c_str(), e.ct ? "CT" : "T", e.kills, e.deaths);
+                    if (e.you) SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255); else if (e.ct) SDL_SetRenderDrawColor(renderer_, 150, 190, 255, 255); else SDL_SetRenderDrawColor(renderer_, 255, 190, 110, 255);
+                    SDL_RenderDebugText(renderer_, tx, y, b);
+                }
+                y += 3.f;
+                std::snprintf(b, sizeof b, "New match in %d", int(std::ceil(game_.phaseTimeLeft())));
+                centered(b, y, 190, 196, 170);
+            } else if (game_.phase() == gm::Phase::MatchEnd) {
+                std::snprintf(b, sizeof b, "New match in %d", int(std::ceil(game_.phaseTimeLeft())));
+                centered(b, H * 0.28f + 12.f, 190, 196, 170);
+            }
+        }
+        if (settings_.showFps) {   // FPS counter, top right
+            char fb[24]; std::snprintf(fb, sizeof fb, "%d FPS", int(fps_ + 0.5f));
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255); SDL_RenderDebugText(renderer_, W - 8.f * float(std::strlen(fb)) - 5.f, 7.f, fb);
+            SDL_SetRenderDrawColor(renderer_, 140, 255, 140, 255); SDL_RenderDebugText(renderer_, W - 8.f * float(std::strlen(fb)) - 6.f, 6.f, fb);
+        }
+        {   // nickname of the bot you are looking at, top right (below the FPS counter when that is on)
+            const std::string who = game_.lookedAtName(); const float ny = settings_.showFps ? 16.f : 6.f;
+            if (!who.empty()) {
+                SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+                SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 5.f, ny + 1.f, who.c_str());
+                SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
+                SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 6.f, ny, who.c_str());
+            }
+        }
+        if (game_.dead()) {
+            centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
+            if (game_.modeActive() && game_.modeConfig().mode == gm::Mode::Classic) centered("waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
+        }
+        SDL_SetRenderScale(renderer_, 1.f, 1.f);
+    }
+    {   // GoldSrc lights the viewmodel with the light at the player's feet: sample the lightmap below the eye, ease toward it.
+        float tgt[3] = {1.f, 1.f, 1.f}, eye[3] = {p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()};
+        if (game_.map() && wr::lightAtPoint(*game_.map(), eye, tgt)) for (float& c : tgt) c = c < 0.15f ? 0.15f : (c > 1.f ? 1.f : c);
+        else for (float& c : tgt) c = 1.f;
+        const float k = 1.f - std::exp(-10.f * float(dt > 0.25 ? 0.25 : dt));
+        for (int i = 0; i < 3; ++i) vmLight_[i] += (tgt[i] - vmLight_[i]) * k;
+    }
+    if (worldCamOk_ && game_.map() && !gpu_.ready() && inGame_) { dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.drops(), &worldFb_); dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.nadeBodies(), &worldFb_); }
+    if (worldCamOk_ && game_.map() && !gpu_.ready()) brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);   // behind the gun, over the world
+    viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    if (game_.arsenal().fov() <= 40) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
+        const float cx = w * .5f, cy = h * .5f, rad = h * .5f;
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+        const SDL_FRect left{0.f, 0.f, cx - rad, float(h)}, right{cx + rad, 0.f, w - cx - rad, float(h)};
+        SDL_RenderFillRect(renderer_, &left); SDL_RenderFillRect(renderer_, &right);
+        for (int i = 0; i < 4; ++i) {
+            const SDL_FRect d{cx - (i % 2 ? 0.f : rad), cy - (i / 2 ? 0.f : rad), rad, rad};
+            if (scope_[i]) SDL_RenderTexture(renderer_, scope_[i], nullptr, &d);
+        }
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+        SDL_RenderLine(renderer_, 0.f, cy, float(w), cy);
+        SDL_RenderLine(renderer_, cx, 0.f, cx, float(h));
+    }
+    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && game_.arsenal().fov() > 40)      // Options > Crosshair
+        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f), settings_.crossColor, settings_.crossSize);
+    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen()) {   // damage dealt: "(20)" floats up beside the crosshair, red for a headshot
+        const float sc = std::max(1.f, std::floor(float(h) / 360.f));
+        SDL_SetRenderScale(renderer_, sc, sc); SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        for (const DmgPop& d : dmgPops_) {
+            const float k = d.age / 0.9f, a = k < 0.6f ? 1.f : (1.f - k) / 0.4f;
+            char b[16]; std::snprintf(b, sizeof b, "%d", d.dmg);
+            const float tx = (w * .5f) / sc + 14.f + d.dx * .3f, ty = (h * .5f) / sc + 8.f - k * 22.f;
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, Uint8(a * 255.f)); SDL_RenderDebugText(renderer_, tx + 1.f, ty + 1.f, b);
+            if (d.head) SDL_SetRenderDrawColor(renderer_, 255, 70, 50, Uint8(a * 255.f)); else SDL_SetRenderDrawColor(renderer_, 255, 255, 255, Uint8(a * 255.f));
+            SDL_RenderDebugText(renderer_, tx, ty, b);
+        }
+        SDL_SetRenderScale(renderer_, 1.f, 1.f);
+    }
+    if (inGame_ && !showMenu_) {   // flashbang white-out and the grey of a smoke cloud, under the HUD
+        const float fl = game_.flashAmount(), sm = game_.smokeAmount();
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        const SDL_FRect full{0.f, 0.f, float(w), float(h)};
+        if (sm > 0.01f) { SDL_SetRenderDrawColor(renderer_, 40, 41, 46, Uint8(sm * 245.f)); SDL_RenderFillRect(renderer_, &full); }
+        if (fl > 0.01f) { SDL_SetRenderDrawColor(renderer_, 255, 255, 255, Uint8(fl * 255.f)); SDL_RenderFillRect(renderer_, &full); }
+    }
+    red_.track(game_.health());
+    red_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));   // under the HUD
+    touch_.draw(renderer_);
+    if (!buyMenu_.isOpen()) {
+        const auto& a = game_.arsenal(); const auto& eco = game_.economy();
+        const bool gun = a.clip() > 0 || a.reserve() > 0;
+        const bool melee = a.current() == cs::Id::Knife || a.current() == cs::Id::HEGrenade || a.current() == cs::Id::Flashbang || a.current() == cs::Id::Smoke;
+        hud_.showClock = game_.modeActive();   // the HUD clock follows the mode: round / match time left (freeze time counts toward the round)
+        if (hud_.showClock) {
+            const gm::Phase ph = game_.phase();
+            hud_.roundTime = ph == gm::Phase::Live ? game_.phaseTimeLeft() : ph == gm::Phase::Freeze ? game_.phaseTimeLeft() + game_.modeConfig().roundTime : 0.f;
+        }
+        hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(), eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
+    }
+    pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
+    buyMenu_.draw(renderer_, w, h, game_, float(dt > 0.25 ? 0.25 : dt));
+    if (inGame_) chat_.draw(renderer_, w, h);
+    SDL_RenderPresent(renderer_);
+}
+
+// assets/menu.cfg recolours the menus (see retro_ui.h). Read at start and every time a menu opens, so edits show up without a restart on desktop.
+static void loadMenuTheme(const std::string& assets) {
+    retro::resetTheme();
+    size_t n = 0; void* d = SDL_LoadFile((assets + "menu.cfg").c_str(), &n);
+    if (!d) return;
+    const int set = retro::loadTheme(std::string(static_cast<const char*>(d), n)); SDL_free(d);
+    static int last = -1; if (set != last) { SDL_Log("menu.cfg: %d colours", set); last = set; }
+}
+
+void Engine::drawWorld(int w, int h) {
+    // Internal resolution = Video > Resolution (Native = every pixel of the screen, never above it); the CPU rasteriser stays at 360 lines to remain playable.
+    const ui::Res& rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
+    int rw = rs.w > 0 ? rs.w : w, rh = rs.h > 0 ? rs.h : h;
+    if (nativeW_ > 0) { rw = std::min(rw, std::max(nativeW_, w)); rh = std::min(rh, std::max(nativeH_, h)); }
+    if (!gpu_.ready() && rh > 360) { rw = rw * 360 / rh; rh = 360; }
+    // Video > Aspect ratio: Widescreen = the resolution's own shape, Normal = 4:3 at that height.
+    const int ih = std::max(rh, 1);
+    int iw = settings_.aspect == 1 ? std::max(rw, 1) : (ih * 4 + 1) / 3;
+    // Video > Stretch to fill: the picture covers the whole screen (stretched if its shape differs); off = its shape is kept, black bars fill the rest.
+    int ox = 0, oy = 0, ow = w, oh = h;
+    if (!settings_.stretch && w > 0 && h > 0) {
+        if (w * ih >= h * iw) { ow = h * iw / ih; ox = (w - ow) / 2; } else { oh = w * ih / iw; oy = (h - oh) / 2; }
+    }
+    gpu_.setOutputOrigin(ox, oy);
+    const PlayerState& p = game_.player();
+    const cs::Vec3 punch = game_.viewPunch();
+    wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()}, (showMenu_ && !inGame_) ? 0.f : p.pitch + punch.x, ((showMenu_ && !inGame_) ? p.yaw + menuSpin_ : p.yaw + punch.y), punch.z,
+                   float(game_.arsenal().fov())};
+    if (game_.dead() && inGame_) deathCam(cam);      // dead: pull back behind your body, then follow your killer
+    // Horizontal fov like GoldSrc's 4:3 base: widen for wide screens so the vertical view matches 90 at 4:3.
+    const float k = 0.01745329252f;
+    cam.fov = 2.f * std::atan(std::tan(cam.fov * 0.5f * k) * (float(iw) / ih) / (4.f / 3.f)) / k;
+    if (!(showMenu_ && mainMenu_.previewModel() >= 0)) playerView_.setWeapon(cs::name(game_.arsenal().current()));   // stand-ins hold what you hold
+    collectActors();
+    worldCam_ = cam; worldCamOk_ = true;
+    if (gpu_.ready()) {
+        // CPU: cull + pose + skin, build the frame's item lists. GPU: every pixel of it.
+        meshItems_.clear();
+        playerView_.collect(game_.map(), actors_, cam, float(iw) / float(ih), meshItems_);
+        if (!showMenu_) brassView_.collect(cam, game_.casings(), vmLight_, meshItems_);
+        if (inGame_) { dropView_.collect(game_.map(), cam, game_.drops(), meshItems_); dropView_.collect(game_.map(), cam, game_.nadeBodies(), meshItems_); }
+        gpu_.setMap(game_.map());
+        {   // EF_MUZZLEFLASH dlight: a short warm light just in front of the muzzle, radius 100-131 units like the engine's, fading over ~0.1 s
+            const float lvl = (inGame_ && !showMenu_) ? viewModel_.flashLevel() : 0.f;
+            if (lvl > 0.f) {
+                float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
+                const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
+                const float col[3] = { 1.0f * lvl, 0.82f * lvl, 0.55f * lvl };
+                gpu_.setDlight(pos, 100.f + float(dlSeed_++ & 31), col);
+            } else { const float z[3] = {0, 0, 0}; gpu_.setDlight(z, 0.f, z); }
+        }
+        SDL_FlushRenderer(renderer_);                              // SDL's queued clear goes out before our GL draws
+        gpu_.render(cam, ow, oh, iw, ih, &game_.decals(), &game_.puffs(), meshItems_);
+        return;
+    }
+    worldFb_.resize(iw, ih);
+    wr::render(*game_.map(), cam, worldFb_, &sky_, &game_.decals(), &decalTex_, &game_.puffs(), &puffSpr_);
+    playerView_.render(game_.map(), actors_, cam, worldFb_);
+    {   // EF_MUZZLEFLASH dlight on the CPU fallback too (same position / radius / colour as the GPU path)
+        const float lvl = (inGame_ && !showMenu_) ? viewModel_.flashLevel() : 0.f;
+        if (lvl > 0.f) {
+            float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
+            const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
+            const float col[3] = { 1.0f * lvl, 0.82f * lvl, 0.55f * lvl };
+            wr::addDlight(worldFb_, cam, pos, 100.f + float(dlSeed_++ & 31), col);
+        }
+    }
+    if (!worldTex_ || worldTexW_ != iw || worldTexH_ != ih) {
+        if (worldTex_) SDL_DestroyTexture(worldTex_);
+        worldTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, iw, ih);
+        if (worldTex_) SDL_SetTextureScaleMode(worldTex_, SDL_SCALEMODE_NEAREST);
+        worldTexW_ = iw; worldTexH_ = ih;
+    }
+    if (!worldTex_) return;
+    SDL_UpdateTexture(worldTex_, nullptr, worldFb_.px.data(), iw * 4);
+    const SDL_FRect dst{float(ox), float(oy), float(ow), float(oh)};
+    SDL_RenderTexture(renderer_, worldTex_, nullptr, &dst);
+}
+
+// The dummies on the spawn points double as the game's killable targets.
+static SDL_EnumerationResult collectMapFile(void* ud, const char*, const char* fname) {
+    const std::string f = fname ? fname : "";
+    if (f.size() > 4 && f.compare(f.size() - 4, 4, ".glb") == 0) static_cast<std::vector<std::string>*>(ud)->push_back(f.substr(0, f.size() - 4));
+    return SDL_ENUM_CONTINUE;
+}
+
+// Maps are found two ways (Android's APK assets cannot always be listed): by scanning assets/maps/ for .glb files, and through the optional
+// assets/maps/maps.txt (one map name per line, '#' comments). The loaded map is always in the list.
+void Engine::scanMaps() {
+    maps_.clear();
+    SDL_EnumerateDirectory((assets_ + "maps/").c_str(), collectMapFile, &maps_);
+    size_t n = 0; void* d = SDL_LoadFile((assets_ + "maps/maps.txt").c_str(), &n);
+    if (d) {
+        std::string line; const std::string all(static_cast<const char*>(d), n); SDL_free(d);
+        for (size_t i = 0; i <= all.size(); ++i) {
+            if (i == all.size() || all[i] == '\n') {
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+                size_t st = line.find_first_not_of(" \t");
+                if (st != std::string::npos && line[st] != '#') maps_.push_back(line.substr(st));
+                line.clear();
+            } else line += all[i];
+        }
+    }
+    if (!curMap_.empty()) maps_.push_back(curMap_);
+    std::sort(maps_.begin(), maps_.end()); maps_.erase(std::unique(maps_.begin(), maps_.end()), maps_.end());
+    SDL_Log("maps: %zu available", maps_.size());
+}
+
+void Engine::buildStandIns() {
+    actors_.clear(); standIns_.clear();
+    if (game_.map()) {      // the static stand-in models on the spawn points: killable dummies when playing without bots (F7 cycles their animation)
+        int count[2] = {0, 0};
+        for (const map::Spawn& sp : game_.map()->spawns()) {
+            const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
+            const float a[3] = {sp.origin[0], sp.origin[1], sp.origin[2] + 36}, b[3] = {a[0], a[1], a[2] - 4096};
+            const SweepResult r = sweepWorld(game_.world(), a, b, mn, mx);
+            const float dx = r.endpos[0] - game_.player().origin[0], dy = r.endpos[1] - game_.player().origin[1];
+            if (dx*dx + dy*dy < 48.f * 48.f) continue;     // not inside the local player
+            standIns_.push_back({{r.endpos[0], r.endpos[1], r.endpos[2]}, sp.yaw, (sp.ct ? 4 : 0) + count[sp.ct]++ % 4});
+        }
+    }
+    standInsMaster_ = standIns_;
+}
+
+void Engine::setStandIns(bool on) {
+    standIns_ = on ? standInsMaster_ : std::vector<pv::Actor>{};
+    std::vector<Target> t;
+    for (const pv::Actor& x : standIns_) t.push_back({{x.pos[0], x.pos[1], x.pos[2]}, x.yaw, x.model >= 4});
+    game_.setTargets(std::move(t));
+    hp_.assign(standIns_.size(), 100);
+}
+
+// Bots as third-person players. Each bot keeps its own animation state (clock, action, flinch) in botAnim_; the pose comes from what it
+// is doing: dead -> death (holds its last frame until the respawn), just hit -> flinch, airborne -> jump, reloading / firing while standing,
+// else stand / walk / run, standing or crouched. The held weapon is the bot's own.
+void Engine::animateBots(float dt) {
+    std::map<int, BotAnim> keep;
+    for (const auto& bp : game_.bots()) {
+        const bot::Bot& b = *bp;
+        auto it = botAnim_.find(b.id);
+        BotAnim ba = it != botAnim_.end() ? it->second : BotAnim{};
+        if (it == botAnim_.end()) { ba.hp = b.health; ba.shots = b.shotsFired; ba.alive = b.alive; }
+        pv::Actor& a = ba.a;
+        for (int i = 0; i < 3; ++i) a.pos[i] = b.origin[i];
+        a.yaw = b.yaw; a.model = b.model; a.weapon = b.weapon;
+        if (!b.alive) {
+            if (ba.alive) { ba.alive = false; a.variant = (a.variant + 1) % 3; playerView_.play(a, b.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
+            else a.time += dt;
+        } else {
+            if (!ba.alive) { ba.alive = true; ba.hp = b.health; playerView_.play(a, pv::Action::Idle); }
+            const float spd = b.speed2D();
+            if (b.health < ba.hp) { ba.flinch = 0.35f; a.variant ^= 1; playerView_.play(a, pv::Action::Flinch); }
+            ba.hp = b.health;
+            if (b.shotsFired != ba.shots) { ba.shots = b.shotsFired; ba.shoot = 0.25f; }
+            pv::Action want = pv::Action::Idle;
+            if (ba.flinch > 0.f) want = pv::Action::Flinch;
+            else if (!b.onGround && b.velocity[2] > 120.f && !b.ducking) want = pv::Action::Jump;
+            else if (b.ducking) want = spd > 20.f ? pv::Action::CrouchRun : pv::Action::Crouch;
+            else if (spd > 150.f) want = pv::Action::Run;
+            else if (spd > 20.f) want = pv::Action::Walk;
+            else if (b.reloadingNow()) want = pv::Action::Reload;
+            else if (ba.shoot > 0.f) want = pv::Action::Shoot;
+            ba.flinch = std::max(0.f, ba.flinch - dt); ba.shoot = std::max(0.f, ba.shoot - dt);
+            if (want != a.action) playerView_.play(a, want); else a.time += dt;
+        }
+        keep[b.id] = ba;
+    }
+    botAnim_.swap(keep);
+    // Bullets test the hitboxes in the pose each bot / remote player is drawn in right now, not a static idle.
+    game_.clearActorPoses();
+    if (const mdl::Model* hm = game_.hitModel()) {
+        std::vector<mdl::Mat34> bones;
+        for (const auto& kv : botAnim_) if (kv.second.alive && playerView_.poseReference(*hm, kv.second.a, bones)) game_.setActorPose(kv.first, bones);
+    }
+}
+
+// Death camera. 0 - 2.5 s: the camera eases back and up from where you fell and looks at your body. After 2.5 s it follows the one who
+// killed you (a chase view behind them, turning with them); no live killer (suicide, fall, killer dead / kicked) keeps the body view.
+void Engine::deathCam(wr::Camera& cam) {
+    constexpr float kHold = 2.5f, kBack = 90.f, kUp = 28.f, kDeg = 57.2957795f, kRad = 0.01745329252f;
+    if (!selfWasDead_) collectActors();                                      // first dead frame: freezes the body where you fell
+    const float t = game_.deadFor();
+    const bot::Bot* kb = t >= kHold ? game_.killerBot() : nullptr;
+    if (kb && !kb->alive) kb = nullptr;
+    float focus[3], yaw;
+    if (kb) { for (int i = 0; i < 3; ++i) focus[i] = kb->origin[i]; focus[2] += 24.f; yaw = kb->yaw; }   // behind and a little above
+    else    { for (int i = 0; i < 3; ++i) focus[i] = selfBody_.pos[i]; yaw = selfBody_.yaw; }
+    const float ease = kb ? 1.f : 1.f - std::exp(-4.f * t);                 // pull-back eases out
+    const float back = kBack * ease, up = kUp * ease + (kb ? 6.f : 0.f);
+    const float cy = std::cos(yaw * kRad), sy = std::sin(yaw * kRad);
+    // both views sit behind the focus (the body, or the killer) relative to its facing
+    float to[3] = {focus[0] - cy * back, focus[1] - sy * back, focus[2] + up};
+    float from[3] = {focus[0], focus[1], focus[2]};
+    game_.clipCamera(from, to);
+    // aim at the focus point
+    const float dx = focus[0] - to[0], dy = focus[1] - to[1], dz = focus[2] - to[2];
+    const float flat = std::sqrt(dx * dx + dy * dy);
+    cam.eye[0] = to[0]; cam.eye[1] = to[1]; cam.eye[2] = to[2];
+    cam.yaw = flat > 1e-3f ? std::atan2(dy, dx) * kDeg : yaw;
+    cam.pitch = -std::atan2(dz, flat > 1e-3f ? flat : 1e-3f) * kDeg;         // GoldSrc: positive pitch looks down
+    cam.roll = 0.f;
+}
+
+void Engine::collectActors() {
+    actors_ = standIns_;
+    if (game_.dead() && inGame_) {                       // your body, in the model you picked, plays its death where you fell
+        const PlayerState& p = game_.player();
+        if (!selfWasDead_) { selfWasDead_ = true; selfBody_ = pv::Actor{}; selfBody_.variant = int(game_.deaths()) % 3;
+                             for (int i = 0; i < 3; ++i) selfBody_.pos[i] = p.origin[i]; selfBody_.yaw = p.yaw;   // the body stays where you fell
+                             playerView_.play(selfBody_, p.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
+        selfBody_.model = playerModel_; selfBody_.weapon = "knife";
+        actors_.push_back(selfBody_);
+    } else selfWasDead_ = false;
+    for (const auto& kv : botAnim_) actors_.push_back(kv.second.a);
+}
+
+void Engine::drawTopDown(int w, int h) {
+    // Top-down debug view (box test level): x right, y up, 1 unit = 0.5 px, camera follows the player.
+    const PlayerState& p = game_.player();
+    const float sc = 0.5f;
+    auto sx = [&](float x) { return w * 0.5f + (x - p.origin[0]) * sc; };
+    auto sy = [&](float y) { return h * 0.5f - (y - p.origin[1]) * sc; };
+    for (const Box& b : game_.world().boxes) {
+        if (b.mn[2] < -1) continue;                       // skip the floor slab
+        SDL_FRect r{ sx(b.mn[0]), sy(b.mx[1]), (b.mx[0] - b.mn[0]) * sc, (b.mx[1] - b.mn[1]) * sc };
+        int shade = 70 + int(b.mx[2]);                    // taller = lighter
+        SDL_SetRenderDrawColor(renderer_, shade > 255 ? 255 : shade, 90, 110, 255);
+        SDL_RenderFillRect(renderer_, &r);
+    }
+    for (const auto& b : game_.bots()) {                  // bots: red = T, blue = CT
+        SDL_FRect r{ sx(b->origin[0]) - 8, sy(b->origin[1]) - 8, 16, 16 };
+        SDL_SetRenderDrawColor(renderer_, b->ct ? 70 : 220, 70, b->ct ? 220 : 60, 255);
+        SDL_RenderFillRect(renderer_, &r);
+    }
+    SDL_FRect me{ sx(p.origin[0]) - 8, sy(p.origin[1]) - 8, 16, 16 };
+    SDL_SetRenderDrawColor(renderer_, 230, 180, 60, 255);
+    SDL_RenderFillRect(renderer_, &me);
+    float fx = std::cos(p.yaw * 0.0174533f), fy = std::sin(p.yaw * 0.0174533f);
+    SDL_RenderLine(renderer_, sx(p.origin[0]), sy(p.origin[1]), sx(p.origin[0]) + fx * 24, sy(p.origin[1]) - fy * 24);
+}
+
+static gm::Config netCfgToConfig(const Net::CfgMsg& m) {
+    gm::Config c; c.mode = m.mode == 1 ? gm::Mode::Deathmatch : gm::Mode::Classic; c.perTeam = m.perTeam; c.dmPlayers = m.dmPlayers; c.winRounds = m.winRounds; c.fragLimit = m.fragLimit;
+    c.timeLimit = m.timeLimit; c.freezeTime = m.freezeTime; c.roundTime = m.roundTime; c.endDelay = m.endDelay; c.matchEndDelay = m.matchEndDelay; c.startMoney = m.startMoney;
+    c.friendlyFire = m.friendlyFire != 0; c.botKnivesOnly = m.botKnives != 0; c.clamp(); return c;
+}
+
+bool Engine::switchMap(const std::string& name) {
+    if (name.empty() || name == curMap_ || std::find(maps_.begin(), maps_.end(), name) == maps_.end()) return false;
+    const std::string old = curMap_;
+    if (game_.changeMap(assets_, name)) curMap_ = name; else game_.changeMap(assets_, old);   // not loadable: back to the old one
+    gpu_.markMapDirty(); buildStandIns(); botAnim_.clear(); mainMenu_.setMaps(maps_, curMap_);
+    return curMap_ == name;
+}
+
+void Engine::applyNetCfg(const Net::CfgMsg& m) {
+    netCfg_ = m; hasNetCfg_ = true;
+    if (!inGame_) return;                                                       // not playing yet: used when this client starts its game
+    switchMap(m.map);
+    botAnim_.clear(); game_.setNoBots(true); game_.setNetRole(2);
+    game_.startMatch(netCfgToConfig(m), settings_.ct, settings_.botSkill);
+    { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
+    buyMenu_.close();
+}
+
+void Engine::leaveSession() {
+    netActor_.clear(); hasNetCfg_ = false; sentMatch_ = 0;
+    game_.removeAllRemotes(); game_.setNetOut(false); game_.setNetRole(0); game_.setNoBots(false);
+}
+
+void Engine::netSync(float dt) {
+    const bool conn = net_.connected();
+    if (wasNet_ && !conn) {                                                      // the session ended under us: the host closed the game / the link died
+        leaveSession();
+        if (inGame_) {
+            inGame_ = false; botAnim_.clear(); selfWasDead_ = false; setStandIns(true); chat_.closeBox();
+            loadMenuTheme(assets_); mainMenu_.setInGame(false); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true;
+        }
+        const std::string st = net_.status(); mainMenu_.setStatus(st.empty() ? std::string("Connection lost") : st);
+    }
+    wasNet_ = conn;
+    game_.setNetRole(!net_.connected() ? 0 : net_.mode() == Net::Mode::Host ? 1 : 2); game_.setNetId(net_.selfId());
+    if (net_.connected() && net_.mode() == Net::Mode::Client) { Net::CfgMsg m; while (net_.popCfg(m)) applyNetCfg(m); }
+    if (!net_.connected() || !inGame_) { game_.setNetOut(false); if (!net_.connected()) netActor_.clear(); return; }
+    const PlayerState& p = game_.player();
+    Net::State s;
+    for (int i = 0; i < 3; ++i) { s.o[i] = p.origin[i]; s.v[i] = p.velocity[i]; }
+    s.yaw = p.yaw; s.pitch = p.pitch;
+    s.flags = (unsigned char)((p.ducking ? Net::State::kDuck : 0) | (p.onGround ? Net::State::kGround : 0) | (game_.dead() ? 0 : Net::State::kAlive));
+    std::snprintf(s.weapon, sizeof s.weapon, "%s", cs::name(game_.arsenal().current()));
+    net_.setLocalState(s);
+    // the others: one actor each (created once their first state arrives), moved with a little smoothing toward the latest report
+    std::map<int, bool> present;
+    for (const Net::Player& q : net_.players()) {
+        if (q.id == net_.selfId()) continue;
+        if (!q.ready) continue;                                                    // still in the lobby / menu: no actor (an existing one is removed below)
+        present[q.id] = true;
+        auto it = netActor_.find(q.id);
+        if (it != netActor_.end() && (!game_.botManager().byId(it->second.actor) || it->second.ct != q.ct || it->second.model != q.model)) {   // gone, or changed team / model
+            game_.removeRemote(it->second.actor); netActor_.erase(it); it = netActor_.end(); }
+        if (!q.hasState) continue;
+        if (it == netActor_.end()) {
+            bot::Bot* b = game_.addRemote(q.ct, q.name, q.model);
+            if (!b) continue;
+            NetActor na; na.actor = b->id; na.ct = q.ct; na.model = q.model;
+            it = netActor_.emplace(q.id, na).first;
+        }
+        NetActor& na = it->second;
+        const bot::Bot* b = game_.botManager().byId(na.actor);
+        if (!b) continue;
+        // every new report goes into the actor's buffer; he is drawn buf.delay() (adaptive: 70-250 ms) in the past, blended between the two reports around that moment
+        if (q.stSeq != na.lastSeq) {
+            na.lastSeq = q.stSeq;
+            netinterp::Sample sm; sm.t = q.stMs / 1000.0;   // (arrival time; pushStamped swaps in the sender's clock)
+            for (int i = 0; i < 3; ++i) { sm.o[i] = q.st.o[i]; sm.v[i] = q.st.v[i]; }
+            sm.yaw = q.st.yaw; sm.pitch = q.st.pitch; sm.flags = q.st.flags; std::memcpy(sm.weapon, q.st.weapon, sizeof sm.weapon); sm.weapon[sizeof sm.weapon - 1] = 0;
+            if (q.st.sendMs) na.buf.pushStamped(q.st.sendMs / 1000.0, q.stMs / 1000.0, sm); else na.buf.push(sm);
+        }
+        netinterp::Sample cur;
+        if (!na.buf.sample(double(SDL_GetTicks()) / 1000.0 - na.buf.delay(), cur)) continue;
+        game_.setRemoteState(na.actor, cur.o, cur.v, cur.yaw, cur.pitch, (cur.flags & Net::State::kDuck) != 0, (cur.flags & Net::State::kGround) != 0, cur.weapon, (cur.flags & Net::State::kAlive) != 0);
+    }
+    for (auto it = netActor_.begin(); it != netActor_.end();) {                    // players who left
+        if (!present.count(it->first)) { game_.removeRemote(it->second.actor); it = netActor_.erase(it); } else ++it;
+    }
+    // ---- combat (phase 4) ----
+    game_.setNetOut(true);
+    auto actorOf = [&](int netId) { if (netId == net_.selfId()) return kActorPlayer; auto f = netActor_.find(netId); return f == netActor_.end() ? -1 : f->second.actor; };
+    auto netIdOf = [&](int actor) { if (actor == kActorPlayer) return net_.selfId(); for (const auto& kv : netActor_) if (kv.second.actor == actor) return kv.first; return -1; };
+    for (const Game::NetShot& s : game_.takeNetShots()) { Net::Shot m; m.weapon = (unsigned char)s.weapon; for (int i = 0; i < 3; ++i) { m.o[i] = s.o[i]; m.f[i] = s.f[i]; } net_.sendShot(m); }
+    for (const Game::NetHit& h : game_.takeNetHits()) {
+        const int v = netIdOf(h.victim); if (v < 0) continue;
+        Net::Hit m; m.other = v; m.dmg = h.dmg; m.hitgroup = (unsigned char)std::clamp(h.hitgroup, 0, 255); m.weapon = (unsigned char)h.weapon; net_.sendHit(m);
+    }
+    { int from; Net::Shot s; while (net_.popShot(from, s)) { const int a = actorOf(from); if (a > 0) game_.remoteShot(a, cs::Id(s.weapon), s.o, s.f); } }
+    { Net::Hit h; while (net_.popHit(h)) { const int a = actorOf(h.other); if (a > 0) game_.netHitMe(a, h.dmg, h.hitgroup, cs::Id(h.weapon)); } }
+    for (const Game::NetNade& n : game_.takeNetNades()) {                      // your grenades: thrown / went off
+        Net::NadeMsg m; m.kind = n.boom ? 1 : 0; m.weapon = (unsigned char)n.id; m.drop = n.drop ? 1 : 0; m.uid = n.uid; m.age = n.age;
+        for (int i = 0; i < 3; ++i) { m.pos[i] = n.pos[i]; m.fwd[i] = n.fwd[i]; }
+        net_.sendNade(m);
+    }
+    { int from; Net::NadeMsg m; float delay;                                    // theirs: fly a copy / make it go off where he says
+      while (net_.popNade(from, m, delay)) {
+          const int a = actorOf(from); if (a <= 0) continue;
+          if (m.weapon == 0 || m.weapon >= unsigned(cs::Id::Count)) continue;
+          Game::NetNade n{}; n.boom = m.kind == 1; n.id = cs::Id(m.weapon); n.uid = m.uid; n.age = m.age; n.drop = m.drop != 0;
+          for (int i = 0; i < 3; ++i) { n.pos[i] = m.pos[i]; n.fwd[i] = m.fwd[i]; }
+          game_.netNadeIn(a, n, delay);
+      } }
+    { Net::Kill k; while (net_.popKill(k)) { const int v = actorOf(k.victim); if (v > 0) game_.netKill(k.killer < 0 ? -1 : actorOf(k.killer), v, cs::Id(k.weapon), k.headshot); } }
+    // ---- rounds, rules, weapons on the floor (phase 5) ----
+    if (net_.mode() == Net::Mode::Host) {
+        if (game_.matchSerial() != sentMatch_) {                                  // a match (re)started: everybody gets the rules
+            sentMatch_ = game_.matchSerial();
+            const gm::Config& c = game_.modeConfig(); Net::CfgMsg m;
+            m.mode = c.mode == gm::Mode::Deathmatch ? 1 : 0; m.perTeam = (unsigned char)c.perTeam; m.dmPlayers = (unsigned char)c.dmPlayers; m.friendlyFire = c.friendlyFire; m.botKnives = c.botKnivesOnly;
+            m.winRounds = c.winRounds; m.fragLimit = c.fragLimit; m.startMoney = c.startMoney; m.timeLimit = c.timeLimit; m.freezeTime = c.freezeTime; m.roundTime = c.roundTime;
+            m.endDelay = c.endDelay; m.matchEndDelay = c.matchEndDelay; std::snprintf(m.map, sizeof m.map, "%s", curMap_.c_str());
+            net_.sendCfg(m);
+        }
+        for (const Game::NetRound& r : game_.takeNetRound()) {
+            Net::RoundMsg m; m.phase = (unsigned char)r.phase; m.clock = r.clock; m.winner = (signed char)r.winner; m.round = r.round; m.wins[0] = r.wins[0]; m.wins[1] = r.wins[1]; m.phaseT = r.phaseT;
+            std::snprintf(m.banner, sizeof m.banner, "%s", r.banner.c_str());
+            net_.sendRound(m, !r.clock);
+        }
+    } else {
+        Net::RoundMsg m;
+        while (net_.popRound(m)) { Game::NetRound r; r.phase = m.phase; r.winner = m.winner; r.clock = m.clock != 0; r.round = m.round; r.wins[0] = m.wins[0]; r.wins[1] = m.wins[1]; r.phaseT = m.phaseT; r.banner = m.banner; game_.netRoundIn(r); }
+    }
+    for (const Game::NetDrop& d : game_.takeNetDrops()) {
+        Net::DropMsg m; m.kind = d.taken ? 1 : 0; m.uid = d.uid; m.weapon = (unsigned char)d.id; m.clip = (short)d.clip; m.reserve = (short)d.reserve; m.yaw = d.yaw;
+        for (int i = 0; i < 3; ++i) { m.pos[i] = d.pos[i]; m.vel[i] = d.vel[i]; }
+        net_.sendDrop(m);
+    }
+    { Net::DropMsg m; while (net_.popDrop(m)) { if (m.kind == 1) game_.netDropTaken(m.uid); else if (m.weapon > 0 && m.weapon < unsigned(cs::Id::Count)) game_.netDropCreate(m.uid, cs::Id(m.weapon), m.clip, m.reserve, m.pos, m.vel, m.yaw); } }
+}
+
+void Engine::shutdown() {
+    net_.stop();
+    audio_.shutdown();
+    if (worldTex_) SDL_DestroyTexture(worldTex_);
+    gpu_.shutdown();
+    buyMenu_.shutdown();
+    pain_.shutdown();
+    red_.shutdown();
+    if (previewTex_) SDL_DestroyTexture(previewTex_);
+    hud_.shutdown();
+    for (auto* t : scope_) if (t) SDL_DestroyTexture(t);
+    viewModel_.unload();
+    brassView_.unload(); dropView_.unload();
+    if (renderer_) SDL_DestroyRenderer(renderer_);
+    if (window_) SDL_DestroyWindow(window_);
+    SDL_Quit();
+}

@@ -1,0 +1,1446 @@
+#include "game/game.h"
+#include <cmath>
+#include <cstring>
+#include <cstdlib>
+#include <algorithm>
+#include <array>
+#include <sstream>
+#include <SDL3/SDL_log.h>
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_stdinc.h>
+#include "render/mdl.h"   // mdl::defaultFileReader (SDL_LoadFile, works for APK assets)
+
+void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
+    std::string err;
+    hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
+    loadHitboxes(assets);
+    {   // bot names: assets/botm.cfg (optional, falls back to the built-in list)
+        size_t n = 0; void* d = SDL_LoadFile((assets + "botm.cfg").c_str(), &n);
+        if (d) { const int k = bots_.loadNames(std::string(static_cast<const char*>(d), n)); SDL_free(d); SDL_Log("botm.cfg: %d bot names", k); }
+        else SDL_Log("botm.cfg not found, using built-in bot names");
+    }
+    world_.boxes.clear(); world_.mesh.clear();
+    if (hasMap_) {
+        for (const map::Tri& t : map_.tris()) if (t.solid) world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
+        world_.mesh.build();
+        SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(), map_.spawns().size());
+    } else {
+        if (!mapName.empty()) SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());
+        world_.buildTestLevel();
+    }
+    const float spawn[3] = {0, 0, 40};
+    pm_.init(&world_, spawn);
+    pm_.setActorId(kActorPlayer);
+    bots_.kickAll();
+    respawn(false);
+    arsenal_.reset();
+    arsenal_.setSeed(0xC516u);
+    brass_.setSeed(0xB1A55u);
+    eco_.reset(); buyTimeLeft_ = eco::kBuyTime;
+    arsenal_.give(cs::Id::Knife);
+    if (debugLoadout) { arsenal_.give(cs::Id::USP); arsenal_.give(cs::Id::AK47); }   // test loadout (matches the touch slot icons)
+    else giveDefaultPistol();
+    tick(UserCmd{}, 0.01f);
+}
+
+bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) const {
+    const float s[3] = {a.x, a.y, a.z}, e[3] = {b.x, b.y, b.z}, z[3] = {0, 0, 0};
+    SweepResult r = sweepWorld(world_, s, e, z, z);        // zero-size hull = a ray against the box world
+    const bool worldHit = r.hit || r.startsolid;
+    float worldT = !worldHit ? 2.f : (r.startsolid ? 0.f : r.fraction);
+    // fighters (player / bots, by actor id) and stand-in targets (id kTargetBase + index): the ray against each live hull (slab test);
+    // the nearest one in front of the world hit wins
+    const float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
+    float bestT = worldT; int bestId = -1; float bestZ = 0; float bestLo = 0, bestHi = 1; int bestGroup = -1;
+    auto slab = [&](const float* mn, const float* mx, float& tin) {
+        tin = 0.f; float tout = 1.f;
+        for (int i = 0; i < 3; ++i) {
+            if (std::fabs(d[i]) < 1e-9f) { if (s[i] < mn[i] || s[i] > mx[i]) return false; continue; }
+            float t1 = (mn[i] - s[i]) / d[i], t2 = (mx[i] - s[i]) / d[i];
+            if (t1 > t2) std::swap(t1, t2);
+            tin = std::max(tin, t1); tout = std::min(tout, t2);
+            if (tin > tout) return false;
+        }
+        return true;
+    };
+    for (const ActorBox& ab : world_.actors) {
+        if (ab.id == shooter_ || ab.box.mn[2] < -1e5f) continue;
+        float tin;
+        if (!slab(ab.box.mn, ab.box.mx, tin) || tin >= bestT) continue;       // hull = broad phase
+        int grp = -1; float ht = tin;
+        const int hb = actorHitboxes(ab, s, e, ht, grp);
+        if (hb == 0) continue;                                                 // inside the hull but through no hitbox: the bullet flies on
+        if (hb > 0) { if (ht >= bestT) continue; tin = ht; }
+        bestT = tin; bestId = ab.id; bestLo = ab.box.mn[2]; bestHi = ab.box.mx[2]; bestGroup = hb > 0 ? grp : -1;
+    }
+    for (int i = 0; i < int(targets_.size()); ++i) {
+        const Target& t = targets_[i];
+        if (t.health <= 0) continue;
+        const float mn[3] = {t.pos[0] - 16, t.pos[1] - 16, t.pos[2] - 36}, mx[3] = {t.pos[0] + 16, t.pos[1] + 16, t.pos[2] + 36};
+        float tin;
+        if (!slab(mn, mx, tin) || tin >= bestT) continue;
+        bestT = tin; bestId = kTargetBase + i; bestLo = mn[2]; bestHi = mx[2]; bestGroup = -1;
+    }
+    if (bestId >= 0) {
+        bestZ = s[2] + d[2] * bestT;
+        out = cs::TraceHit{};
+        out.fraction = bestT;
+        out.endPos = {s[0] + d[0] * bestT, s[1] + d[1] * bestT, bestZ};
+        out.normal = {0, 0, 1};
+        out.entity = bestId; out.texture = 'F';
+        out.hitgroup = bestGroup > 0 ? bestGroup : hitgroupAt((bestZ - bestLo) / std::max(1.f, bestHi - bestLo));
+        out.solidBsp = false;                              // bullets carry on through bodies (damage is applied by the callback)
+        return true;
+    }
+    if (!worldHit) return false;
+    out = cs::TraceHit{};
+    out.fraction = r.startsolid ? 0.f : r.fraction;
+    out.endPos = {r.endpos[0], r.endpos[1], r.endpos[2]};
+    out.normal = {r.normal[0], r.normal[1], r.normal[2]};
+    out.entity = -1;
+    out.solidBsp = true;
+    out.texture = r.surf ? r.surf : 'C';                  // material of the triangle the ray hit (box world / start-solid: concrete)
+    return true;
+}
+
+void Game::loadHitboxes(const std::string& assets) {
+    hbReady_ = false; hbStand_.clear(); hbDuck_.clear();
+    std::string err;
+    if (!hbModel_.load(assets + "models/player/leet/leet.mdl", &err, mdl::defaultFileReader())) { SDL_Log("hitboxes: leet.mdl not loaded (%s), using hull height groups", err.c_str()); return; }
+    if (hbModel_.hitboxes().empty()) { SDL_Log("hitboxes: leet.mdl has none, using hull height groups"); return; }
+    const int idle = hbModel_.findSequence("idle1"), duck = hbModel_.findSequence("crouch_idle");
+    const int fallback = hbModel_.sequences().empty() ? -1 : 0;
+    hbModel_.pose(idle >= 0 ? idle : fallback, 0.f, hbStand_);
+    hbModel_.pose(duck >= 0 ? duck : (idle >= 0 ? idle : fallback), 0.f, hbDuck_);
+    hbReady_ = true;
+    SDL_Log("hitboxes: %zu boxes from leet.mdl", hbModel_.hitboxes().size());
+}
+
+// The ray against an actor's hitboxes: the model stands on the hull's floor, centred on it, turned by the actor's yaw.
+int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], float& t, int& group) const {
+    if (!hbReady_) return -1;
+    float yaw;
+    if (ab.id == kActorPlayer) yaw = player_.yaw;
+    else if (const bot::Bot* b = bots_.byId(ab.id)) yaw = b->yaw;
+    else return -1;
+    const bool duck = ab.box.mx[2] - ab.box.mn[2] < 54.f;                       // 72 standing, 36 crouched
+    const float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f, oz = ab.box.mn[2];
+    const float k = 0.0174532925f, c = std::cos(yaw * k), sn = std::sin(yaw * k);
+    auto toModel = [&](const float* p, float* o) { const float dx = p[0] - ox, dy = p[1] - oy; o[0] = dx * c + dy * sn; o[1] = -dx * sn + dy * c; o[2] = p[2] - oz; };
+    float ms[3], me[3]; toModel(s, ms); toModel(e, me);
+    float tt = 0.f; int g = 0;
+    const auto ap = actorPose_.find(ab.id);                                       // the animated pose when the engine supplied one
+    const std::vector<mdl::Mat34>& pose = (ap != actorPose_.end() && !ap->second.empty()) ? ap->second : (duck ? hbDuck_ : hbStand_);
+    if (!hbModel_.traceHitboxes(pose, ms, me, tt, &g)) return 0;
+    t = tt; group = g;
+    return 1;
+}
+
+// Hit group from how high on the hull the bullet landed (CS: 1 head, 2 chest, 3 stomach, 6 legs; arms are not modelled).
+int Game::hitgroupAt(float f) { return f > 0.82f ? 1 : f > 0.60f ? 2 : f > 0.42f ? 3 : 6; }
+
+void Game::addImpactDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceHit& h) {
+    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f) return;           // world hits only, and a real surface hit
+    const float nl = std::sqrt(h.normal.x*h.normal.x + h.normal.y*h.normal.y + h.normal.z*h.normal.z);
+    if (nl < 0.5f) return;                                                          // no usable normal (start solid)
+    float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; const float dl = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (dl < 1e-4f) return;
+    const float nx = h.normal.x / nl, ny = h.normal.y / nl, nz = h.normal.z / nl;
+    if ((nx*dx + ny*dy + nz*dz) / dl > -0.02f) return;                              // back face (inside a wall): the hole belongs to the front side
+    const float pos[3] = {h.endPos.x, h.endPos.y, h.endPos.z}, n[3] = {nx, ny, nz};
+    pushDecal(pos, n, true);
+    if (sndNext() % 5u < 2u) {                                                      // a bullet hit the wall: sometimes it whines off (metal rings, everything else cracks)
+        const char surf = hasMap_ ? world_.mesh.surfaceNear(pos, 4.f) : 0;
+        const bool metal = surf == 'M' || surf == 'V' || surf == 'G';
+        queueWorldSound(std::string(metal ? "weapons/ric_metal-" : "weapons/ric_conc-") + (sndNext() & 1u ? "1" : "2") + ".wav", pos, 0.9f, 1.f, 0.96f + float(sndNext() % 16u) / 100.f, false);
+    }
+}
+
+void Game::pushDecal(const float pos[3], const float n[3], bool withPuff) {
+    auto rnd = [this]() { decalRng_ ^= decalRng_ << 13; decalRng_ ^= decalRng_ >> 17; decalRng_ ^= decalRng_ << 5; return decalRng_; };
+    decal::Instance d;
+    for (int i = 0; i < 3; ++i) { d.pos[i] = pos[i]; d.n[i] = n[i]; }
+    d.variant = int(rnd() % decal::kGunshotVariants);                               // DECAL_GUNSHOT1 + RANDOM_LONG(0, 4)
+    d.roll = float(rnd() & 0xFFFF) * (6.2831853f / 65536.f);
+    if (decals_.size() >= size_t(decal::kMaxInstances)) decals_.erase(decals_.begin());
+    decals_.push_back(d);
+    if (!withPuff) return;
+    puff::Instance p;
+    for (int i = 0; i < 3; ++i) { p.pos[i] = d.pos[i] + d.n[i] * puff::kPushOut; p.vel[i] = d.n[i] * puff::kDrift; }
+    p.vel[2] += puff::kRise; p.age = 0; p.variant = int(rnd() % puff::kVariants);
+    if (puffs_.size() >= size_t(puff::kMaxInstances)) puffs_.erase(puffs_.begin());
+    puffs_.push_back(p);
+}
+
+void Game::pushBloodDecal(const float pos[3], const float n[3]) {
+    decalRng_ ^= decalRng_ << 13; decalRng_ ^= decalRng_ >> 17; decalRng_ ^= decalRng_ << 5; const uint32_t r1 = decalRng_;
+    decalRng_ ^= decalRng_ << 13; decalRng_ ^= decalRng_ >> 17; decalRng_ ^= decalRng_ << 5; const uint32_t r2 = decalRng_;
+    decal::Instance d;
+    for (int i = 0; i < 3; ++i) { d.pos[i] = pos[i]; d.n[i] = n[i]; }
+    d.variant = decal::kGunshotVariants + int(r1 % decal::kBloodVariants);          // DECAL_BLOOD1 + RANDOM_LONG(0, 5)
+    d.roll = float(r2 & 0xFFFF) * (6.2831853f / 65536.f);
+    if (decals_.size() >= size_t(decal::kMaxInstances)) decals_.erase(decals_.begin());
+    decals_.push_back(d);
+}
+
+// CBaseMonster::TraceBleed: 1 / 2 / 4 rays (by damage) leave the body along the bullet's direction with some noise and stamp a blood
+// decal on the first world surface within 172 units, i.e. the wall or floor behind the victim. Actors are ignored (world-only sweep).
+void Game::bleedOntoWorld(const cs::Vec3& at, const cs::Vec3& dir, float dmg) {
+    if (dmg <= 0.f) return;
+    const float dl = std::sqrt(dir.x*dir.x + dir.y*dir.y + dir.z*dir.z);
+    if (dl < 1e-4f) return;
+    const float ux = dir.x / dl, uy = dir.y / dl, uz = dir.z / dl;
+    const float noise = dmg < 10.f ? 0.1f : dmg < 25.f ? 0.2f : 0.3f;
+    const int count = dmg < 10.f ? 1 : dmg < 25.f ? 2 : 4;
+    auto jitter = [this, noise]() {
+        decalRng_ ^= decalRng_ << 13; decalRng_ ^= decalRng_ >> 17; decalRng_ ^= decalRng_ << 5;
+        return (float(decalRng_ & 0xFFFF) / 65535.f * 2.f - 1.f) * noise;                // RANDOM_FLOAT(-noise, noise)
+    };
+    for (int i = 0; i < count; ++i) {
+        const float v[3] = {ux + jitter(), uy + jitter(), uz + jitter()};
+        const float s[3] = {at.x, at.y, at.z}, e[3] = {at.x + v[0] * 172.f, at.y + v[1] * 172.f, at.z + v[2] * 172.f}, z[3] = {0, 0, 0};
+        const SweepResult r = sweepWorld(world_, s, e, z, z);
+        if (!r.hit || r.startsolid || r.fraction <= 0.f || r.fraction >= 1.f) continue;
+        const float nl = std::sqrt(r.normal[0]*r.normal[0] + r.normal[1]*r.normal[1] + r.normal[2]*r.normal[2]);
+        if (nl < 0.5f) continue;
+        const float n[3] = {r.normal[0] / nl, r.normal[1] / nl, r.normal[2] / nl};
+        if (n[0]*v[0] + n[1]*v[1] + n[2]*v[2] >= -0.02f) continue;                        // back face: the splat belongs to the other side
+        pushBloodDecal(r.endpos, n);
+    }
+}
+
+// A penetrating bullet's next segment ran into the far face of the wall it is inside (normal points along the bullet): exit hole there.
+bool Game::addExitDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceHit& h) {
+    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f) return false;
+    const float nl = std::sqrt(h.normal.x*h.normal.x + h.normal.y*h.normal.y + h.normal.z*h.normal.z);
+    float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; const float dl = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (nl < 0.5f || dl < 1e-4f) return false;
+    const float n[3] = {h.normal.x / nl, h.normal.y / nl, h.normal.z / nl};
+    if ((n[0]*dx + n[1]*dy + n[2]*dz) / dl < 0.02f) return false;                   // a normal facing the bullet is an ordinary hit, not an exit
+    const float pos[3] = {h.endPos.x, h.endPos.y, h.endPos.z};
+    pushDecal(pos, n, false);
+    return true;
+}
+
+// The bullet came out the other side without its next segment hitting the wall's back face (thin / one-sided wall, or it already passed it):
+// look back from where it resumed for the far surface, else mark the entry plane from behind.
+void Game::addPenetrationExit(const cs::Vec3& entry, const cs::Vec3& entryNormal, const cs::Vec3& resume) {
+    float dx = resume.x - entry.x, dy = resume.y - entry.y, dz = resume.z - entry.z; const float dl = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (dl < 1e-3f) return;
+    dx /= dl; dy /= dl; dz /= dl;
+    cs::TraceHit bh;
+    if (traceRay(resume, entry, bh) && bh.entity < 0 && bh.fraction > 0.f && bh.fraction < 1.f && (1.f - bh.fraction) * dl > 1.5f) {
+        float nl = std::sqrt(bh.normal.x*bh.normal.x + bh.normal.y*bh.normal.y + bh.normal.z*bh.normal.z);
+        if (nl >= 0.5f) {
+            float n[3] = {bh.normal.x / nl, bh.normal.y / nl, bh.normal.z / nl};
+            if (n[0]*dx + n[1]*dy + n[2]*dz < 0.f) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; }   // face the far side (along the bullet)
+            const float pos[3] = {bh.endPos.x, bh.endPos.y, bh.endPos.z};
+            pushDecal(pos, n, false);
+            return;
+        }
+    }
+    cs::TraceHit probe;                                                              // resumed inside solid: the real far face is hit by the next segment
+    if (traceRay(resume, {resume.x + dx * 0.5f, resume.y + dy * 0.5f, resume.z + dz * 0.5f}, probe) && probe.fraction <= 0.f) return;
+    const float n[3] = {-entryNormal.x, -entryNormal.y, -entryNormal.z}, pos[3] = {entry.x, entry.y, entry.z};
+    pushDecal(pos, n, false);                                                        // zero-thickness wall: the hole seen from the other side
+}
+
+namespace {
+// ArmorRatio per weapon (ReGameDLL weapon constants); the damage that reaches health is dmg * ratio / 2, the rest is soaked by armor.
+float armorRatio(cs::Id id) {
+    switch (id) {
+        case cs::Id::AK47: case cs::Id::Galil: return 1.55f; case cs::Id::M4A1: case cs::Id::AUG: case cs::Id::SG552: case cs::Id::Famas: return 1.4f;
+        case cs::Id::AWP: return 1.95f; case cs::Id::Scout: return 1.7f; case cs::Id::G3SG1: return 1.65f; case cs::Id::SG550: return 1.45f;
+        case cs::Id::Deagle: return 1.4f; case cs::Id::FiveSeven: case cs::Id::P90: return 1.5f; case cs::Id::M249: return 1.5f;
+        case cs::Id::Glock18: case cs::Id::P228: case cs::Id::Elite: return 1.05f; default: return 1.0f;
+    }
+}
+}  // namespace
+
+bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weapon) {
+    bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
+    bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
+    if (victim == kActorPlayer ? dead_ : (!vb || !vb->alive)) return false;
+    const bool vct = victim == kActorPlayer ? ct_ : vb->ct;
+    const bool act = attacker == kActorPlayer ? ct_ : (ab ? ab->ct : !vct);
+    if (attacker != victim && vct == act && !freeForAll() && !(active_ && cfg_.friendlyFire)) return false;   // mp_friendlyfire off (Deathmatch: everybody is an enemy)
+    if (vb && vb->remote) {                                                  // a human on another device: his own client applies the damage
+        if (attacker == kActorPlayer && netOut_ && netHits_.size() < 64) netHits_.push_back({victim, dmg, hitgroup, weapon});
+        if (attacker == kActorPlayer && dmg > 0.f) dmgDealt_.push_back({int(std::ceil(dmg * cs::hitgroupMultiplier(hitgroup))), hitgroup == 1});   // his client applies it; show the unarmored number
+        return false;
+    }
+    dmg *= cs::hitgroupMultiplier(hitgroup);
+    if (bleed_.valid) bleedOntoWorld(bleed_.pos, bleed_.dir, dmg);                  // blood on the wall behind the victim (not for blocked friendly fire)
+    eco::Economy& ve = victim == kActorPlayer ? eco_ : vb->eco;
+    const bool armored = ve.armor() > 0 && (hitgroup != 6 && hitgroup != 7) && (hitgroup != 1 || ve.helmet());
+    {   // CBasePlayer::Pain: head -> helmet clank or headshot thud, armored body -> kevlar, else flesh; heard at the victim (inside your own head if it is you)
+        const unsigned r = sndNext() % 3u;
+        const std::string n = hitgroup == 1 ? (armored ? std::string("player/bhit_helmet-1.wav") : "player/headshot" + std::to_string(r + 1) + ".wav")
+                                            : (armored ? std::string("player/bhit_kevlar-1.wav") : "player/bhit_flesh-" + std::to_string(r + 1) + ".wav");
+        const float* vp = victim == kActorPlayer ? player_.origin : vb->origin;
+        queueWorldSound(n, vp, 1.f, 0.8f, 1.f, victim == kActorPlayer);
+    }
+    if (armored) {                                                            // CS: ratio of the damage goes to health, a half of the rest wears the armor
+        const float ratio = armorRatio(weapon) * 0.5f, toHealth = dmg * ratio;
+        float soak = (dmg - toHealth) * 0.5f;
+        if (soak > float(ve.armor())) { soak = float(ve.armor()) * 2.f; dmg = dmg - soak; ve.setArmor(0, false); }
+        else { dmg = toHealth; ve.setArmor(ve.armor() - int(soak), ve.helmet()); }
+    }
+    if (attacker == kActorPlayer && victim != kActorPlayer && dmg > 0.f) dmgDealt_.push_back({int(std::ceil(dmg)), hitgroup == 1});   // crosshair damage number
+    bool died;
+    if (victim == kActorPlayer) {
+        health_ -= int(std::ceil(dmg)); died = health_ <= 0; ++painSerial_;
+        if (ab) { painFrom_[0] = ab->origin[0]; painFrom_[1] = ab->origin[1]; } else { painFrom_[0] = player_.origin[0]; painFrom_[1] = player_.origin[1]; }
+        if (died) { killerId_ = attacker == kActorPlayer ? 0 : attacker; killPlayer(); }
+    }
+    else died = vb->takeDamage(dmg, hitgroup, time_);
+    if (!died) return false;
+    if (hitgroup == 1) queueWorldSound("player/headshot.wav", victim == kActorPlayer ? player_.origin : vb->origin, 1.f, 0.4f, 1.f, victim == kActorPlayer);   // headshot kill: whoever dies (you or a bot)
+    if (vb) queueWorldSound(deathSound(), vb->origin, 1.f, 0.8f, 1.f, false);                // DeathSound: die1-3 / death6 (the player's own comes from killPlayer)
+    if (vb && !vb->knivesOnly) dropOnDeath(vb->arsenal, vb->origin, vb->yaw, vb->velocity, false, nullptr, attacker == kActorPlayer);   // a dying bot leaves its primary (else its pistol) behind
+    // credit + feed
+    const std::string vn = victim == kActorPlayer ? "You" : vb->name, an = attacker == kActorPlayer ? "You" : (ab ? ab->name : "World");
+    if (attacker == kActorPlayer) { ++kills_; eco_.onKill(weapon); }
+    else if (ab) { ++ab->kills; ab->eco.onKill(weapon); }
+    feed_.push_back({an + " killed " + vn + " [" + cs::name(weapon) + (hitgroup == 1 ? ", headshot]" : "]"), 0.f, attacker == kActorPlayer, victim == kActorPlayer});
+    killEvents_.push_back({attacker == kActorPlayer ? playerName_ : (ab ? ab->name : std::string("World")), victim == kActorPlayer ? playerName_ : vb->name, cs::name(weapon),
+                           hitgroup == 1, attacker == kActorPlayer ? ct_ : (ab ? ab->ct : false), victim == kActorPlayer ? ct_ : vb->ct, attacker == kActorPlayer, victim == kActorPlayer});
+    if (killEvents_.size() > 32) killEvents_.erase(killEvents_.begin());
+    if (feed_.size() > 5) feed_.erase(feed_.begin());
+    SDL_Log("%s", feed_.back().text.c_str());
+    return true;
+}
+
+void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
+    shooter_ = shooter;
+    // one place that routes a hit: stand-in targets (ids >= kTargetBase) or a fighter (player / bot)
+    auto hit = [this, shooter, &s](int ent, float d, int hg) {
+        if (ent >= kTargetBase) {
+            if (bleed_.valid) bleedOntoWorld(bleed_.pos, bleed_.dir, d * cs::hitgroupMultiplier(hg));
+            damageTarget(ent - kTargetBase, int(d * cs::hitgroupMultiplier(hg)), shooter == kActorPlayer);
+        }
+        else damage(shooter, ent, d, hg, s.id);
+        bleed_.valid = false;
+    };
+    if (s.id == cs::Id::Knife) {                       // melee: a small fan of short traces (CS uses a hull), nearest fighter wins; no bullet holes
+        const float fl = std::sqrt(s.forward.x*s.forward.x + s.forward.y*s.forward.y);
+        const cs::Vec3 right{fl > 1e-4f ? s.forward.y / fl : 0.f, fl > 1e-4f ? -s.forward.x / fl : 1.f, 0.f};
+        const cs::Vec3 up{0.f, 0.f, 1.f};
+        static const float off[5][2] = {{0, 0}, {-9, 0}, {9, 0}, {0, -9}, {0, 9}};
+        cs::TraceHit k; bool got = false; float best = 2.f;
+        for (const auto& o : off) {
+            const cs::Vec3 to{s.origin.x + s.forward.x*s.distance + right.x*o[0] + up.x*o[1], s.origin.y + s.forward.y*s.distance + right.y*o[0] + up.y*o[1],
+                              s.origin.z + s.forward.z*s.distance + right.z*o[0] + up.z*o[1]};
+            cs::TraceHit t;
+            if (traceRay(s.origin, to, t) && t.entity >= 0 && t.fraction < best) { best = t.fraction; k = t; got = true; }
+        }
+        if (got) {
+            float vy = 0.f; bool known = true;
+            if (k.entity >= kTargetBase) vy = targets_[k.entity - kTargetBase].yaw;
+            else if (k.entity == kActorPlayer) vy = player_.yaw;
+            else if (const bot::Bot* vb = bots_.byId(k.entity)) vy = vb->yaw;
+            else known = false;
+            const float len = std::sqrt(s.forward.x*s.forward.x + s.forward.y*s.forward.y) + 1e-6f;
+            const bool back = known && (s.forward.x*std::cos(vy * 0.0174533f) + s.forward.y*std::sin(vy * 0.0174533f)) / len > 0.8f;   // same facing = hit from behind
+            bleed_ = Bleed{true, k.endPos, s.forward};
+            hit(k.entity, s.damage * (back && s.distance < 40.f ? 3.f : 1.f), 0);   // stab from behind x3 (65 -> 195)
+        }
+        if (shooter == kActorPlayer) SDL_Log("knife %s (%.0f)%s", s.distance < 40.f ? "stab" : "slash", s.damage, got ? " hit" : " miss");
+        shooter_ = -1;
+        return;
+    }
+    bool penPending = false; cs::Vec3 penEntry{}, penNormal{};                 // last world hit; a later segment that resumes past it = penetration
+    auto trace = [&](const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& o) {
+        const float ox = a.x - s.origin.x, oy = a.y - s.origin.y, oz = a.z - s.origin.z;
+        const bool resumed = penPending && ox*ox + oy*oy + oz*oz > 0.25f;       // pellets all start at the muzzle: never a continuation
+        penPending = false;
+        const bool any = traceRay(a, b, o);
+        if (resumed) {
+            const bool farFace = any && addExitDecal(a, b, o);                   // next segment hits the wall's back face: hole there
+            if (!farFace) addPenetrationExit(penEntry, penNormal, a);
+        }
+        if (!any) return false;
+        if (o.entity >= 0) bleed_ = Bleed{true, o.endPos, cs::Vec3{b.x - a.x, b.y - a.y, b.z - a.z}};   // body hit: remembered for the damage call that follows
+        addImpactDecal(a, b, o);                       // every bullet segment / pellet that ends on the world
+        if (o.entity < 0 && o.fraction > 0.f && o.fraction < 1.f) {
+            const float nl = std::sqrt(o.normal.x*o.normal.x + o.normal.y*o.normal.y + o.normal.z*o.normal.z);
+            const float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, dl = std::sqrt(dx*dx + dy*dy + dz*dz);
+            if (nl >= 0.5f && dl > 1e-4f && (o.normal.x*dx + o.normal.y*dy + o.normal.z*dz) / (nl * dl) < -0.02f) {   // front-face entry only
+                penPending = true; penEntry = o.endPos; penNormal = {o.normal.x / nl, o.normal.y / nl, o.normal.z / nl};
+            }
+        }
+        return true;
+    };
+    auto dmg = [&](int ent, float d, int hg, bool) { hit(ent, d, hg); };
+    cs::resolve(s, trace, dmg);
+    bleed_.valid = false;
+    shooter_ = -1;
+}
+
+void Game::respawnPlayer() {
+    dead_ = false; health_ = 100;
+    eco_.add(eco::kLossBase);                                                  // deathmatch economy: the round-loss bonus for a new life
+    float o[3], yaw = 0;
+    if (freeForAll() && pickDmSpawn(kActorPlayer, o, yaw)) { newRound(); brass_.clear(); puffs_.clear(); clearNades(); placePlayerAt(o, yaw); }
+    else respawn(ct_);
+    arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol();
+}
+
+void Game::respawnBot(bot::Bot& b) {
+    syncActors();
+    float o[3], yaw = 0;
+    if (freeForAll() ? !pickDmSpawn(b.id, o, yaw) : !findSpawn(b.ct, o, yaw, b.id)) { SDL_Log("respawn %s: no free spawn spot", b.name.c_str()); return; }
+    b.respawn(o, yaw);
+    syncActors();
+}
+
+// A bot asked to throw: find the low arc to the target, fly a copy of the grenade to see where it really ends up, throw only if
+// that is near the target and (HE) not near the thrower or a teammate.
+void Game::botGrenades(bot::Bot& b) {
+    const cs::Id id = b.wantNade; b.wantNade = cs::Id::None;
+    if (id == cs::Id::None) return;
+    const float eye[3] = {b.origin[0], b.origin[1], b.origin[2] + 17.f};
+    const float dx = b.nadeTarget[0] - eye[0], dy = b.nadeTarget[1] - eye[1], dz = b.nadeTarget[2] - eye[2];
+    const float x = std::hypot(dx, dy), v = nade::kThrowSpeed, g = nade::kGravity;
+    const float root = v * v * v * v - g * (g * x * x + 2.f * dz * v * v);
+    if (x < 1.f || root < 0.f) return;                                 // out of reach
+    const float low = std::atan((v * v - std::sqrt(root)) / (g * x));
+    for (const float lift : {0.f, 0.2f, 0.4f}) {                       // higher arcs if something is in the way
+        const float el = low + lift, fwd[3] = {dx / x * std::cos(el), dy / x * std::cos(el), std::sin(el)};
+        nade::World probe; probe.throwNade(world_, eye, fwd, v, time_, b.id, id);
+        nade::Grenade n = probe.nades.front();
+        for (float t = 0.1f; t < float(cs::nadeFuse(id)); t += nade::kStepMs / 1000.f) nade::step(world_, n, nade::kStepMs);
+        if (std::hypot(n.pos[0] - b.nadeTarget[0], n.pos[1] - b.nadeTarget[1]) > 220.f) continue;
+        if (id == cs::Id::HEGrenade) {
+            auto close = [&](const float* p) { return std::hypot(p[0] - n.pos[0], p[1] - n.pos[1]) < 320.f && std::fabs(p[2] - n.pos[2]) < 200.f; };
+            if (close(b.origin) || (!freeForAll() && !dead_ && ct_ == b.ct && close(player_.origin))) continue;
+            bool mate = false;
+            for (const auto& o : bots_.bots()) if (!freeForAll() && o->id != b.id && o->alive && o->ct == b.ct && close(o->origin)) mate = true;
+            if (mate) continue;
+        }
+        nades_.throwNade(world_, eye, fwd, v, time_, b.id, id);
+        --(id == cs::Id::HEGrenade ? b.heNades : b.flashNades);
+        b.yaw = std::fmod(std::atan2(dy, dx) * 57.29578f + 360.f, 360.f);
+        queueWorldSound("weapons/pinpull.wav", b.origin, 0.8f, 0.8f, 1.f, false);
+        return;
+    }
+}
+
+// Swap to a better (pricier) primary: walk to one within 350 units, take it when standing on it; the old gun is dropped.
+void Game::botLoot(bot::Bot& b) {
+    b.hasLoot = false;
+    if (b.knivesOnly) return;
+    const cs::Id have = b.arsenal.inSlot(cs::Slot::Primary);
+    const int worth = have == cs::Id::None ? 0 : cs::def(have).price;
+    size_t best = drops_.size(); float bd = 350.f;
+    for (size_t i = 0; i < drops_.size(); ++i) {
+        const WeaponDrop& d = drops_[i];
+        if (d.thrown || time_ < d.pickupAt || cs::def(d.id).slot != cs::Slot::Primary || cs::def(d.id).price <= worth || d.clip + d.reserve <= 0) continue;
+        if (std::fabs(d.pos[2] - b.origin[2]) > drops::kPickupZ) continue;
+        const float r = std::hypot(d.pos[0] - b.origin[0], d.pos[1] - b.origin[1]);
+        if (r < bd) { bd = r; best = i; }
+    }
+    if (best >= drops_.size()) return;
+    const WeaponDrop d = drops_[best];
+    if (bd > drops::kPickupRange) { b.hasLoot = true; for (int k = 0; k < 3; ++k) b.loot[k] = d.pos[k]; return; }
+    drops_.erase(drops_.begin() + long(best));
+    if (netOut_ && d.uid && netDrops_.size() < 64) { NetDrop e{true, d.uid, d.id, 0, 0, {0, 0, 0}, {0, 0, 0}, 0}; netDrops_.push_back(e); }
+    cs::Arsenal::Slotted old;
+    if (have != cs::Id::None && b.arsenal.remove(have, &old)) {
+        const float vel[3] = {0, 0, 60.f};
+        spawnDrop(have, old.clip, old.reserve, b.origin, vel, b.yaw, 1.0f);
+    }
+    b.arsenal.give(d.id); b.arsenal.setAmmo(d.id, d.clip, d.reserve); b.arsenal.select(d.id);
+    b.weapon = cs::name(d.id);
+}
+
+// after the bots moved: resolve their trigger pulls, then bring the dead back after the respawn delay
+void Game::bots_afterTick() {
+    for (const auto& bp : bots_.bots()) {
+        bot::Bot& b = *bp;
+        std::vector<cs::ShotEvent> shots; shots.swap(b.shots());
+        for (const cs::ShotEvent& s : shots) {
+            const float at[3] = {s.origin.x, s.origin.y, s.origin.z};
+            queueShotSound(s.id, s.silenced, at);
+            resolveShot(b.id, s);
+        }
+        if (!b.remote && b.alive && !inputLocked()) { botGrenades(b); botLoot(b); }
+    }
+    if (!classic()) {                                              // Classic: the dead wait for the next round
+        for (const auto& bp : bots_.bots()) if (!bp->remote && !bp->alive && time_ - bp->diedAt >= kRespawnDelay) respawnBot(*bp);
+        if (dead_ && time_ - diedAt_ >= kRespawnDelay && !(active_ && phase_ == gm::Phase::MatchEnd)) respawnPlayer();
+    }
+    for (KillMsg& m : feed_) m.age += 0.f;
+}
+
+void Game::tick(const UserCmd& cmdIn, float dt) {
+    UserCmd cmd = cmdIn;
+    if (dead_ || inputLocked()) { cmd.forwardmove = cmd.sidemove = cmd.upmove = 0; cmd.jump = cmd.fire = cmd.attack2 = cmd.reload = cmd.use = false; cmd.duck = false; }   // dead, frozen at round start, or the match is over
+    for (Target& t : targets_) if (t.health <= 0 && (t.dead -= dt) <= 0) t.health = 100;
+    const float fallSpeed = -player_.velocity[2]; const bool wasAir = !player_.onGround;
+    pm_.step(cmd, dt);                          // real GoldSrc PM_Move
+    { const float at[3] = {pm_.origin()[0], pm_.origin()[1], pm_.origin()[2]}; if (dead_) pm_.takeSounds(); else queuePmSounds(pm_, at, true); }   // footsteps, jump, landing
+    std::memcpy(player_.origin, pm_.origin(), sizeof player_.origin);
+    std::memcpy(player_.velocity, pm_.velocity(), sizeof player_.velocity);
+    player_.yaw = cmd.yaw; player_.pitch = cmd.pitch;
+    player_.onGround = pm_.onGround();
+    player_.ducking = pm_.ducking();
+    if (dt <= 0.f) return;
+    if (world_.actors.size() != size_t(bots_.count()) + 1) syncActors();
+    { const float h = player_.ducking ? 18.f : 36.f;            // the player's hull for the bots (and for the next tick's own trace: skipped by id)
+      world_.actors[0] = {dead_ ? Box{{0, 0, -1e6f}, {1, 1, -1e6f + 1}} : Box{{player_.origin[0] - 16, player_.origin[1] - 16, player_.origin[2] - h}, {player_.origin[0] + 16, player_.origin[1] + 16, player_.origin[2] + h}}, kActorPlayer}; }
+    {   // the player as something bots can see
+        std::vector<bot::Contact> pl;
+        pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_});
+        bots_.tick(world_, dt, time_, pl);
+    }
+    for (const auto& bp : bots_.bots()) {                          // bots' footsteps / jumps / landings, 3D at their feet
+        if (bp->remote) { remoteFootsteps(*bp, dt); continue; }
+        if (!bp->alive) { bp->takeSounds(); continue; }
+        const float at[3] = {bp->origin[0], bp->origin[1], bp->origin[2]};
+        for (const PmGlue::Sound& s : bp->takeSounds()) queueWorldSound(s.name, at, s.volume, s.attenuation, float(s.pitch) / 100.f, false);
+    }
+    bots_afterTick();
+    modeTick(dt);
+    netRoundEmit(dt);
+    for (KillMsg& m : feed_) m.age += dt;
+    while (!feed_.empty() && feed_.front().age > 6.f) feed_.erase(feed_.begin());
+
+    // Stand-up camera ease: PM_UnDuck snaps the eye up ~23 units in one tick; blend that over kStandEase seconds.
+    const float eyeZ = pm_.origin()[2] + pm_.viewHeight();
+    if (wasDucking_ && !player_.ducking && !cmd.duck) { eyeStart_ = lastEyeZ_ - eyeZ; eyeT_ = 0; }
+    if (cmd.duck) { eyeStart_ = 0; eyeT_ = kStandEase; }                // ducking again: the duck has its own ease
+    if (eyeT_ < kStandEase) {
+        eyeT_ += dt; float u = eyeT_ >= kStandEase ? 1.f : eyeT_ / kStandEase;
+        eyeOffset_ = eyeStart_ * (1.f - u * u * (3.f - 2.f * u));       // smoothstep
+    } else eyeOffset_ = 0;
+    wasDucking_ = player_.ducking; lastEyeZ_ = eyeZ;
+
+    // ---- weapon logic (ported from ReGameDLL_CS) ----
+    time_ += dt;
+    if (buyTimeLeft_ > 0.f) buyTimeLeft_ = buyTimeLeft_ > dt ? buyTimeLeft_ - dt : 0.f;
+    cs::PlayerInput in;
+    if (wasAir && player_.onGround && fallSpeed > 580.f)           // fall damage ignores armor
+        hurt(int((fallSpeed - 580.f) * (100.f / 444.f) * 1.25f), false);
+    in.onGround = player_.onGround; in.ducking = player_.ducking;
+    in.speed2D = std::sqrt(player_.velocity[0]*player_.velocity[0] + player_.velocity[1]*player_.velocity[1]);
+    in.attack = cmd.fire; in.attack2 = cmd.attack2; in.reload = cmd.reload;
+    in.viewAngles = {cmd.pitch, cmd.yaw, 0};                       // pitch + = down, like usercmd.viewangles
+    in.eye = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
+    cs::Events ev;
+    arsenal_.update(time_, in, ev);
+    pickupTick(cmd.use);
+    pm_.setMaxSpeed(arsenal_.maxSpeed());                          // takes effect next tick, like the server's ItemPostFrame order
+
+    for (const cs::ShotEvent& s : ev.shots) {
+        if (netOut_ && netShots_.size() < 32) { NetShot ns; ns.weapon = s.id; ns.o[0] = s.origin.x; ns.o[1] = s.origin.y; ns.o[2] = s.origin.z; ns.f[0] = s.forward.x; ns.f[1] = s.forward.y; ns.f[2] = s.forward.z; netShots_.push_back(ns); }
+        resolveShot(kActorPlayer, s);
+        cs::TraceHit h; ShotLog L{s.id, s.origin, s.origin, 0};
+        const cs::Vec3 end{s.origin.x + s.forward.x*s.distance, s.origin.y + s.forward.y*s.distance, s.origin.z + s.forward.z*s.distance};
+        shooter_ = kActorPlayer;                                   // the tracer must not hit the player's own hull
+        if (traceRay(s.origin, end, h)) L.to = h.endPos; else L.to = end;
+        shooter_ = -1;
+        shotLog_.push_back(L); if (shotLog_.size() > 64) shotLog_.erase(shotLog_.begin());
+    }
+    ev.shots.clear();
+    throwNades(ev);
+    {   // grenades in flight: move, go off when the fuse runs out; bots lose sight through the thick part of a cloud
+        std::vector<nade::Blast> blasts;
+        nades_.update(world_, time_, blasts);
+        for (nade::Grenade& g : nades_.nades) {                                    // bounce clinks (not the tiny contacts of rolling)
+            if (g.impact > 60.f) {
+                const std::string n = g.id == cs::Id::HEGrenade ? std::string("weapons/he_bounce-1.wav")
+                                                                : "weapons/grenade_hit" + std::to_string(1 + sndNext() % 3u) + ".wav";
+                queueWorldSound(n, g.pos, std::min(1.f, 0.35f + g.impact / 600.f), 0.8f, 1.f, false);
+            }
+            g.impact = 0;
+        }
+        smoke_.update(time_);
+        for (const nade::Blast& b : blasts) {
+            explodeNade(b);
+            if (netOut_ && b.uid && !b.mirror && b.owner == kActorPlayer && netNades_.size() < 64) {   // tell the others where yours went off (they only show a copy until then)
+                NetNade n{}; n.boom = true; n.id = b.id; n.uid = b.uid; for (int k = 0; k < 3; ++k) n.pos[k] = b.pos[k];
+                netNades_.push_back(n);
+            }
+        }
+        for (const auto& bp : bots_.bots()) bp->smoke = &smoke_;
+    }
+    pending_.animThrow |= ev.animThrow;
+    pending_.animFire |= ev.animFire; pending_.animReload |= ev.animReload; pending_.animDeploy |= ev.animDeploy;
+    pending_.animIdle |= ev.animIdle; pending_.animSilencer |= ev.animSilencer; pending_.animStab |= ev.animStab;
+    pending_.sfx.insert(pending_.sfx.end(), ev.sfx.begin(), ev.sfx.end());
+}
+
+void Game::ejectBrass(brass::Shell s, const float port[3], const float fwd[3], const float right[3], const float up[3]) {
+    brass_.eject(s, port, player_.velocity, fwd, right, up, player_.yaw);
+}
+
+void Game::updateEffects(float dt) {
+    updateDrops(dt);
+    for (puff::Instance& p : puffs_) { p.age += dt; for (int i = 0; i < 3; ++i) p.pos[i] += p.vel[i] * dt; }
+    puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(), [](const puff::Instance& p) { return puff::frameOf(p) >= 30; }), puffs_.end());
+    {   // grenades: tumbling bodies for the renderer, and the smoke clouds keep puffing while they live
+        nadeBodies_.clear();
+        for (const nade::Grenade& g : nades_.nades) {
+            WeaponDrop d; d.id = g.id; d.thrown = true; d.yaw = g.yaw; d.pitch = g.pitch;
+            for (int i = 0; i < 3; ++i) d.pos[i] = g.pos[i];
+            nadeBodies_.push_back(d);
+        }
+        auto rnd = [this]() { nadeRng_ ^= nadeRng_ << 13; nadeRng_ ^= nadeRng_ >> 17; nadeRng_ ^= nadeRng_ << 5; return nadeRng_; };
+        auto unit = [&rnd]() { return float(rnd() & 0xFFFF) / 65535.f; };
+        for (nade::SmokeCloud& c : smoke_.clouds) {
+            const double age = time_ - c.born;
+            while (c.nextPuff <= time_ && c.nextPuff < c.born + nade::kSmokeLife) {
+                c.nextPuff += 0.05;
+                const double a = c.nextPuff - c.born;
+                if (nade::Smoke::density(a) < 0.15f || nade::Smoke::radiusAt(a) < 8.f) continue;
+                const float r = nade::Smoke::radiusAt(a) * 0.75f * std::cbrt(unit());
+                const float th = unit() * 6.2831853f, ph = std::acos(2.f * unit() - 1.f);
+                const float pos[3] = {c.pos[0] + r * std::sin(ph) * std::cos(th), c.pos[1] + r * std::sin(ph) * std::sin(th), c.pos[2] + r * std::cos(ph) * 0.6f};
+                const float vel[3] = {(unit() - .5f) * 8.f, (unit() - .5f) * 8.f, 4.f + unit() * 6.f};
+                nadePuff(pos, vel, 3.8f + unit() * 1.6f, 4.5f, true);
+            }
+            (void)age;
+        }
+    }
+    brass_.update(dt, [this](const float a[3], const float b[3], brass::Hit& h) {
+        const float z[3] = {0, 0, 0};
+        SweepResult r = sweepWorld(world_, a, b, z, z);               // point trace against the same collision world as the player
+        if (!r.hit && !r.startsolid) return false;
+        h.fraction = r.startsolid ? 0.f : r.fraction;
+        for (int i = 0; i < 3; ++i) { h.endpos[i] = r.endpos[i]; h.normal[i] = r.normal[i]; }
+        return true;
+    });
+}
+
+void Game::giveDefaultPistol() { arsenal_.give(ct_ ? cs::Id::USP : cs::Id::Glock18); }
+
+bool Game::changeMap(const std::string& assets, const std::string& mapName) {
+    std::string err;
+    bots_.kickAll(true); nav_ = nav::Graph(); bots_.setNav(nullptr);
+    hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
+    world_.boxes.clear(); world_.mesh.clear();
+    if (hasMap_) {
+        for (const map::Tri& t : map_.tris()) if (t.solid) world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
+        world_.mesh.build();
+        SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(), map_.spawns().size());
+    } else {
+        SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());
+        world_.buildTestLevel();
+    }
+    decals_.clear(); puffs_.clear(); brass_.clear(); drops_.clear(); clearNades();
+    return hasMap_;
+}
+
+void Game::clipCamera(const float from[3], float to[3]) const {
+    const float mn[3] = {-4, -4, -4}, mx[3] = {4, 4, 4};
+    const SweepResult r = sweepMove(world_, from, to, mn, mx, -1);
+    if (!r.startsolid) for (int i = 0; i < 3; ++i) to[i] = r.endpos[i];
+}
+
+std::string Game::deathSound() {
+    static const char* const k[4] = {"player/die1.wav", "player/die2.wav", "player/die3.wav", "player/death6.wav"};
+    return k[sndNext() % 4u];
+}
+
+void Game::killPlayer() {
+    queueWorldSound(deathSound(), player_.origin, 1.f, 0.8f, 1.f, true);
+    health_ = 0; dead_ = true; diedAt_ = time_; ++deaths_; eco_.onDeath();
+    const float vel[3] = {player_.velocity[0], player_.velocity[1], player_.velocity[2]};
+    dropOnDeath(arsenal_, player_.origin, player_.yaw, vel, true, &arsenal_);                  // your primary (else pistol) stays where you fell
+}
+
+// Fall damage etc. (armor optional). Dying starts the respawn countdown; the new life comes from respawnPlayer().
+void Game::hurt(int dmg, bool useArmor) {
+    if (dmg <= 0 || dead_) return;
+    if (!useArmor) queueWorldSound(sndNext() & 1u ? "player/pl_fallpain3.wav" : "player/pl_fallpain2.wav", player_.origin, 1.f, 0.8f, 1.f, true);   // fall damage
+    health_ -= useArmor ? eco_.absorb(dmg) : dmg;
+    if (health_ <= 0) { killerId_ = 0; killPlayer(); }
+}
+
+void Game::damageTarget(int i, int dmg, bool reward) {
+    if (i < 0 || i >= int(targets_.size()) || dmg <= 0 || targets_[i].health <= 0) return;
+    Target& t = targets_[i];
+    t.health -= dmg;
+    if (t.health > 0) return;
+    t.dead = 5.f;                               // comes back after 5 seconds
+    if (reward) eco_.add(t.ct == ct_ ? -500 : 500);
+}
+
+void Game::newRound() { buyTimeLeft_ = eco::kBuyTime; }
+
+void Game::newGame(bool ct, int bots, int botSkill) {
+    active_ = false; banner_.clear(); bots_.setFreeForAll(false); bots_.setCombat(true); bots_.setWander(true);
+    for (Target& t : targets_) t.health = 100;
+    bots_.kickAll(true); drops_.clear();          // computer bots leave, humans on other devices stay
+    health_ = 100; dead_ = false; kills_ = deaths_ = 0; feed_.clear(); killEvents_.clear();
+    if (bots > 0) ensureNav();
+    bots_.setSkill(botSkill);
+    spawnIdx_[0] = spawnIdx_[1] = 0; swapSpawns_ = false;
+    respawn(ct);
+    arsenal_.reset();
+    eco_.reset(); buyTimeLeft_ = eco::kBuyTime;
+    arsenal_.give(cs::Id::Knife);
+    giveDefaultPistol();
+    bots = std::clamp(bots, 0, bot::kMaxBots);
+    const int mates = bots / 2, enemies = bots - mates;          // balanced sides: you + mates vs enemies
+    for (int i = 0; i < enemies; ++i) addBot(!ct);
+    for (int i = 0; i < mates; ++i) addBot(ct);
+}
+
+void Game::syncActors() {
+    world_.actors.clear();
+    const float h = player_.ducking ? 18.f : 36.f;
+    world_.actors.push_back({Box{{player_.origin[0] - 16, player_.origin[1] - 16, player_.origin[2] - h}, {player_.origin[0] + 16, player_.origin[1] + 16, player_.origin[2] + h}}, kActorPlayer});
+    bots_.appendBoxes(world_.actors);
+}
+
+// Next free spawn spot of one side. Base spawns come from the map (de_dust2 only has 3 per team), so when they are taken the search
+// walks outwards in rings around them; every candidate is dropped onto the floor and must not overlap a wall or another player / bot.
+bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
+    struct Base { float p[3]; float yaw; };
+    std::vector<Base> list;
+    if (hasMap_) {
+        const bool spawnSide = ct != swapSpawns_;                      // Classic: the sides trade spawn points every round
+        for (const map::Spawn& sp : map_.spawns()) if (sp.ct == spawnSide) list.push_back({{sp.origin[0], sp.origin[1], sp.origin[2]}, sp.yaw});
+        if (list.empty()) for (const map::Spawn& sp : map_.spawns()) list.push_back({{sp.origin[0], sp.origin[1], sp.origin[2]}, sp.yaw});
+    }
+    if (list.empty()) list.push_back({{0.f, 0.f, 40.f}, 0.f});                                        // box test level / map without spawns: spread around the origin
+    static const float ring[][2] = {{0, 0}, {40, 0}, {-40, 0}, {0, 40}, {0, -40}, {40, 40}, {-40, 40}, {40, -40}, {-40, -40},
+                                    {80, 0}, {-80, 0}, {0, 80}, {0, -80}, {80, 80}, {-80, 80}, {80, -80}, {-80, -80},
+                                    {120, 0}, {-120, 0}, {0, 120}, {0, -120}, {120, 60}, {-120, 60}, {60, 120}, {-60, -120}};
+    const int nr = int(sizeof ring / sizeof ring[0]);
+    const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
+    const size_t start = size_t(spawnIdx_[ct]);
+    for (int k = 0; k < nr * int(list.size()); ++k) {
+        const Base& b = list[(start + size_t(k)) % list.size()];
+        const float* off = ring[k / int(list.size())];
+        const float a[3] = {b.p[0] + off[0], b.p[1] + off[1], b.p[2] + 36}, z[3] = {a[0], a[1], a[2] - 4096};
+        SweepResult dn = sweepWorld(world_, a, z, mn, mx);       // drop onto the floor below the spawn point
+        if (dn.startsolid || !dn.hit) continue;
+        const float p[3] = {dn.endpos[0], dn.endpos[1], dn.endpos[2] + 1};
+        if (sweepMove(world_, p, p, mn, mx, skipActor).startsolid) continue;   // inside a wall or another player
+        spawnIdx_[ct] = int(start) + k + 1;
+        o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; yaw = b.yaw;
+        return true;
+    }
+    return false;
+}
+
+void Game::ensureNav() {
+    if (!hasMap_ || nav_.ready()) { bots_.setNav(nav_.ready() ? &nav_ : nullptr); return; }
+    std::vector<std::array<float, 3>> seeds;
+    for (const map::Spawn& sp : map_.spawns()) seeds.push_back({sp.origin[0], sp.origin[1], sp.origin[2]});
+    nav_.build(world_, map_.mins(), map_.maxs(), seeds);
+    SDL_Log("nav: %d nodes, %d edges, built in %.0f ms", nav_.count(), nav_.edgeCount(), nav_.buildMs());
+    if (nav_.ready() && !map_.navData().empty()) {
+        if (nav_.applyMesh(map_.navData(), map_.navScale(), map_.navOffset())) SDL_Log("nav: mesh applied, %d hiding spots", int(nav_.spots().size()));
+        else SDL_Log("nav: the .nav file could not be read");
+    }
+    bots_.setNav(nav_.ready() ? &nav_ : nullptr);
+}
+
+bot::Bot* Game::addBot(bool ct, int skill, const std::string& name) {
+    if (noBots_) return nullptr;
+    ensureNav();
+    syncActors();                                                // the player and the bots already here block spawn spots
+    bot::Bot* b = bots_.add(world_, [this](bool c, float o[3], float& y) { return findSpawn(c, o, y, -1); }, ct, skill, name);
+    if (b) syncActors();
+    else SDL_Log("bot_add: no free spawn spot or too many bots (max %d)", bot::kMaxBots);
+    return b;
+}
+
+bot::Bot* Game::addRemote(bool ct, const std::string& name, int model) {
+    ensureNav(); syncActors();
+    bot::Bot* b = bots_.add(world_, [this](bool c, float o[3], float& y) { return findSpawn(c, o, y, -1); }, ct, -1, name);
+    if (!b) return nullptr;
+    b->remote = true; b->model = std::clamp(model, 0, 7); b->knivesOnly = true;
+    syncActors();
+    return b;
+}
+void Game::layDownRemote(bot::Bot& b) {
+    if (!b.alive) return;
+    b.alive = false; b.health = 0; ++b.deaths; b.diedAt = time_;
+    for (int k = 0; k < 3; ++k) b.velocity[k] = 0;
+    syncActors();
+}
+// Footstep, jump and landing sounds for a player on another device, rebuilt from his reported state with pm_shared's rules
+// (PM_UpdateStepSound / PM_Jump / PM_CheckFalling).
+void Game::remoteFootsteps(bot::Bot& b, float dt) {
+    if (!b.alive) { b.stepTimer = 0; b.airFallSpeed = 0; b.stepWasGround = true; return; }
+    if (b.stepTimer > 0.f) b.stepTimer -= dt;
+    const float* v = b.velocity;
+    const float speed = std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+    const bool jumped = b.stepWasGround && !b.onGround && v[2] > 100.f && speed >= 150.f;
+    const bool landed = !b.stepWasGround && b.onGround && b.airFallSpeed >= 350.f;
+    const float fall = b.airFallSpeed;
+    b.stepWasGround = b.onGround;
+    if (b.onGround) b.airFallSpeed = 0; else b.airFallSpeed = std::max(b.airFallSpeed, -v[2]);
+
+    const bool walking = b.onGround && speed > 150.f && b.stepTimer <= 0.f;
+    if (!jumped && !landed && !walking) return;
+
+    const char t = world_.mesh.surfaceBelow(b.origin[0], b.origin[1], b.origin[2], b.origin[2] - 64.f);
+    const char* base = "step"; float vol = 0.5f;
+    switch (t) {
+        case 'M': base = "metal"; break;
+        case 'D': base = "dirt"; vol = 0.55f; break;
+        case 'V': base = "duct"; vol = 0.7f; break;
+        case 'G': base = "grate"; break;
+        case 'T': base = "tile"; break;
+        case 'S': base = "slosh"; break;
+        case 'N': base = "snow"; break;
+        default: break;
+    }
+    if (jumped) vol = 1.f;
+    else if (landed) vol = fall > 580.f ? 1.f : 0.85f;
+    else if (b.ducking) vol *= 0.35f;
+
+    b.stepLeft = !b.stepLeft;
+    const int n = 1 + int(sndNext() & 1u) * 2 + (b.stepLeft ? 1 : 0);   // 1/3 one foot, 2/4 the other
+    queueWorldSound("player/pl_" + std::string(base) + std::to_string(n) + ".wav", b.origin, vol, 0.8f, 1.f, false);
+    b.stepTimer = b.ducking ? 0.4f : 0.3f;
+}
+void Game::setRemoteState(int id, const float origin[3], const float vel[3], float yaw, float pitch, bool ducking, bool onGround, const std::string& weapon, bool alive) {
+    bot::Bot* b = bots_.byId(id);
+    if (!b || !b->remote) return;
+    if (!alive) { layDownRemote(*b); return; }
+    if (!b->alive) {
+        if (time_ - b->diedAt < 0.75) return;                              // a late "alive" report from before he died
+        b->spawn(origin, yaw);                        // his respawn: he stands up where his own client put him
+    }
+    b->setRemoteState(origin, vel, yaw, pitch, ducking, onGround, weapon);
+}
+bool Game::netHitMe(int attackerActor, float dmg, int hitgroup, cs::Id weapon) {
+    const bot::Bot* ab = bots_.byId(attackerActor);
+    if (!ab || !ab->remote || !ab->alive || !(dmg > 0.f && dmg < 1000.f) || inputLocked()) return false;
+    if (int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count)) return false;
+    return damage(attackerActor, kActorPlayer, dmg, hitgroup, weapon);
+}
+void Game::netKill(int killerActor, int victimActor, cs::Id weapon, bool headshot) {
+    bot::Bot* vb = bots_.byId(victimActor);
+    if (!vb || !vb->remote) return;
+    layDownRemote(*vb);                                                      // no-op when his "dead" report came first (deaths already counted)
+    if (headshot) queueWorldSound("player/headshot.wav", vb->origin, 1.f, 0.4f, 1.f, false);   // a remote player died to a headshot
+    bot::Bot* kb = killerActor > 0 ? bots_.byId(killerActor) : nullptr;
+    const bool killerYou = killerActor == kActorPlayer;
+    if (killerYou) { ++kills_; eco_.onKill(weapon); }
+    else if (kb) { ++kb->kills; kb->eco.onKill(weapon); }
+    const std::string an = killerYou ? "You" : kb ? kb->name : "World";
+    feed_.push_back({an + " killed " + vb->name + " [" + cs::name(weapon) + (headshot ? ", headshot]" : "]"), 0.f, killerYou, false});
+    killEvents_.push_back({killerYou ? playerName_ : kb ? kb->name : std::string("World"), vb->name, cs::name(weapon), headshot,
+                           killerYou ? ct_ : kb ? kb->ct : false, vb->ct, killerYou, false});
+    if (killEvents_.size() > 32) killEvents_.erase(killEvents_.begin());
+    if (feed_.size() > 5) feed_.erase(feed_.begin());
+}
+void Game::remoteShot(int actor, cs::Id weapon, const float origin[3], const float fwd[3]) {
+    bot::Bot* b = bots_.byId(actor);
+    if (!b || !b->remote || !b->alive) return;
+    ++b->shotsFired;                                                         // the third-person model plays its shoot animation
+    if (int(weapon) > 0 && int(weapon) < int(cs::Id::Count)) queueShotSound(weapon, false, origin);   // the wire has no silencer flag: remote M4A1 / USP sound unsilenced
+    if (weapon == cs::Id::Knife || int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count)) return;
+    const float l = std::sqrt(fwd[0]*fwd[0] + fwd[1]*fwd[1] + fwd[2]*fwd[2]);
+    if (l < 1e-3f) return;
+    const cs::Vec3 a{origin[0], origin[1], origin[2]}, e{origin[0] + fwd[0] / l * 8192.f, origin[1] + fwd[1] / l * 8192.f, origin[2] + fwd[2] / l * 8192.f};
+    shooter_ = actor;
+    cs::TraceHit t;
+    if (traceRay(a, e, t)) addImpactDecal(a, e, t);                          // one hole where the bullet ended (no penetration / spread: just a mark)
+    shooter_ = -1;
+}
+
+void Game::removeRemote(int id) { if (bots_.kickById(id)) syncActors(); }
+
+void Game::respawn(bool ct) {
+    ct_ = ct;
+    health_ = 100;
+    newRound();
+    brass_.clear(); puffs_.clear(); clearNades();
+    float o[3] = {0, 0, 40}; float yaw = 0;
+    syncActors();
+    bool found = false;
+    if (hasMap_ && map_.spawns().empty()) {                  // no spawns in the .cfg: drop at the map centre
+        o[0] = (map_.mins()[0] + map_.maxs()[0]) * 0.5f; o[1] = (map_.mins()[1] + map_.maxs()[1]) * 0.5f; o[2] = map_.maxs()[2] + 40;
+        found = true;
+    }
+    if (!hasMap_) {                                          // box test level: the old fixed spawn, unless a bot stands there
+        const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
+        found = !sweepMove(world_, o, o, mn, mx, kActorPlayer).startsolid;
+    }
+    if (!found) found = findSpawn(ct, o, yaw, kActorPlayer);
+    if (!found) SDL_Log("respawn: no free spawn spot, using %.0f %.0f %.0f", o[0], o[1], o[2]);
+    placePlayerAt(o, yaw);
+}
+
+void Game::placePlayerAt(const float o[3], float yaw) {
+    pm_.setOrigin(o[0], o[1], o[2]);
+    eyeOffset_ = eyeStart_ = 0; eyeT_ = kStandEase;
+    spawnYaw_ = yaw; spawnYawPending_ = true;
+}
+
+// ---- grenades (CS-Droid grenades.cpp + the throw / blast glue of main.cpp, in GoldSrc units) ---------------------------------------------
+void Game::clearNades() { nades_.clear(); smoke_.clear(); nadeBodies_.clear(); flashHold_ = flashEnd_ = 0; }
+
+bool Game::nadeLos(const float a[3], const float b[3]) const {
+    const float z[3] = {0, 0, 0};
+    const SweepResult r = sweepWorld(world_, a, b, z, z);
+    return !r.startsolid && !r.hit;
+}
+
+void Game::nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark) {
+    nadeRng_ ^= nadeRng_ << 13; nadeRng_ ^= nadeRng_ >> 17; nadeRng_ ^= nadeRng_ << 5;
+    puff::Instance p;
+    for (int i = 0; i < 3; ++i) { p.pos[i] = pos[i]; p.vel[i] = vel[i]; }
+    p.age = 0; p.variant = int(nadeRng_ % puff::kVariants); p.scale = scale; p.life = life; p.dark = dark;
+    if (puffs_.size() >= size_t(puff::kMaxInstances)) puffs_.erase(puffs_.begin());
+    puffs_.push_back(p);
+}
+
+void Game::throwNades(const cs::Events& ev) {
+    for (const cs::ThrowEvent& t : ev.throws) {
+        const float eye[3] = {t.origin.x, t.origin.y, t.origin.z}, fwd[3] = {t.forward.x, t.forward.y, t.forward.z};
+        unsigned uid = 0;
+        if (netOut_) {
+            uid = (unsigned(netId_ + 1) << 20) | (++nadeSeq_ & 0xFFFFFu);
+            if (netNades_.size() < 64) {
+                NetNade n{}; n.boom = false; n.id = t.id; n.uid = uid; n.drop = t.drop; n.age = float(std::max(0.0, time_ - t.born));
+                for (int k = 0; k < 3; ++k) { n.pos[k] = eye[k]; n.fwd[k] = fwd[k]; }
+                netNades_.push_back(n);
+            }
+        }
+        nades_.throwNade(world_, eye, fwd, t.drop ? 0.f : nade::kThrowSpeed, t.born, kActorPlayer, t.id, uid);
+    }
+}
+
+bool Game::teamBlocks(int attacker, int victim) {
+    if (attacker == victim) return false;
+    const bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
+    const bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
+    const bool vct = victim == kActorPlayer ? ct_ : (vb ? vb->ct : false);
+    const bool act = attacker == kActorPlayer ? ct_ : (ab ? ab->ct : !vct);      // a thrower who has left the game counts as an enemy, like in damage()
+    return vct == act && !freeForAll() && !(active_ && cfg_.friendlyFire);
+}
+
+// A grenade thrown on another device: he decides where it goes off (net kind boom); until then we fly a copy of it.
+void Game::netNadeIn(int actor, const NetNade& n, float delaySec) {
+    bot::Bot* b = bots_.byId(actor);
+    if (!b || !b->remote || !n.uid) return;
+    if (n.id != cs::Id::HEGrenade && n.id != cs::Id::Flashbang && n.id != cs::Id::Smoke) return;
+    const float delay = std::clamp(delaySec, 0.f, 1.5f);
+    if (!n.boom) {
+        for (const nade::Grenade& g : nades_.nades) if (g.uid == n.uid) return;                       // already have it
+        const float len = std::sqrt(n.fwd[0] * n.fwd[0] + n.fwd[1] * n.fwd[1] + n.fwd[2] * n.fwd[2]);
+        if (len < 1e-3f) return;
+        const float fwd[3] = {n.fwd[0] / len, n.fwd[1] / len, n.fwd[2] / len};
+        nades_.throwNade(world_, n.pos, fwd, n.drop ? 0.f : nade::kThrowSpeed, time_ - double(std::clamp(n.age, 0.f, 10.f)) - double(delay), actor, n.id, n.uid, true, delay * 1000.f);
+    } else {
+        nade::Grenade g;
+        if (!nades_.take(n.uid, g)) return;                                                        // cleared by a new round / respawn since: nothing goes off
+        nade::Blast bl; for (int k = 0; k < 3; ++k) bl.pos[k] = n.pos[k];
+        bl.owner = actor; bl.id = g.id; bl.uid = n.uid; bl.mirror = true;
+        explodeNade(bl);
+    }
+}
+
+void Game::explodeNade(const nade::Blast& b) {
+    auto unit = [this]() { nadeRng_ ^= nadeRng_ << 13; nadeRng_ ^= nadeRng_ >> 17; nadeRng_ ^= nadeRng_ << 5; return float(nadeRng_ & 0xFFFF) / 65535.f; };
+    {   // the bang: low attenuation, so it carries across the map
+        const char* n = b.id == cs::Id::Smoke ? "weapons/sg_explode.wav"
+                      : b.id == cs::Id::Flashbang ? (sndNext() & 1u ? "weapons/flashbang-1.wav" : "weapons/flashbang-2.wav")
+                                                  : (sndNext() & 1u ? "weapons/hegrenade-1.wav" : "weapons/hegrenade-2.wav");
+        queueWorldSound(n, b.pos, 1.f, 0.4f, 1.f, false);
+    }
+    if (b.id == cs::Id::Smoke) {
+        smoke_.add(b.pos, time_, b.owner);
+        for (int i = 0; i < 18; ++i) {                                              // the burst out of the canister
+            const float v[3] = {(unit() - .5f) * 160.f, (unit() - .5f) * 160.f, unit() * 60.f};
+            nadePuff(b.pos, v, 3.f + unit(), 3.5f, true);
+        }
+        return;
+    }
+    if (b.id == cs::Id::Flashbang) {
+        for (int i = 0; i < 6; ++i) { const float v[3] = {(unit() - .5f) * 200.f, (unit() - .5f) * 200.f, unit() * 100.f}; nadePuff(b.pos, v, 1.6f, 0.6f); }
+        auto blind = [&](const float eye[3], float yaw, float pitch, double& holdOut, double& endOut) {
+            const nade::FlashResult f = nade::flashExposure(b.pos, eye, yaw, pitch, nadeLos(b.pos, eye));
+            if (!f.hit()) return;
+            holdOut = std::max(holdOut, time_ + double(f.hold)); endOut = std::max(endOut, time_ + double(f.total));
+        };
+        if (!dead_) { const float eye[3] = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()}; blind(eye, player_.yaw, player_.pitch, flashHold_, flashEnd_); }
+        for (const auto& bp : bots_.bots()) {
+            bot::Bot& bt = *bp; if (!bt.alive) continue;
+            const float eye[3] = {bt.origin[0], bt.origin[1], bt.origin[2] + (bt.ducking ? 12.f : 17.f)};
+            double hold = bt.blindUntil, end = 0;
+            blind(eye, bt.yaw, bt.pitch, hold, end);
+            bt.blindUntil = hold;                                                    // a blinded bot cannot see anybody until the white is gone
+        }
+        return;
+    }
+    // HE: burst of smoke, then damage everybody the blast reaches (a wall in between stops it)
+    for (int i = 0; i < 16; ++i) {
+        const float v[3] = {(unit() - .5f) * 320.f, (unit() - .5f) * 320.f, unit() * 220.f};
+        nadePuff(b.pos, v, 2.4f + unit() * 1.6f, 1.2f);
+    }
+    auto reaches = [&](const float body[3]) {
+        const float head[3] = {body[0], body[1], body[2] + 20.f};
+        return nadeLos(b.pos, body) || nadeLos(b.pos, head);
+    };
+    // The blast hurts (and pushes) whoever is on THIS device: you, and the computer players. Humans on other devices are skipped on purpose: their own
+    // device runs the same blast and applies it to them (the victim applies damage), so nobody is hurt twice.
+    if (!dead_ && !teamBlocks(b.owner, kActorPlayer)) {
+        const float c[3] = {player_.origin[0], player_.origin[1], player_.origin[2]};
+        const nade::BlastHit h = nade::blastOnBody(b.pos, c);
+        if (h.hit && reaches(c)) {
+            damage(b.owner, kActorPlayer, h.damage, 0, cs::Id::HEGrenade);
+            if (!dead_) { float dv[3]; nade::blastImpulse(h, dv); pm_.addVelocity(dv); }          // knockback (a kill leaves no one to push)
+        }
+    }
+    std::vector<int> ids; for (const auto& bp : bots_.bots()) if (bp->alive && !bp->remote) ids.push_back(bp->id);
+    for (int id : ids) {
+        bot::Bot* bt = bots_.byId(id); if (!bt || !bt->alive || teamBlocks(b.owner, id)) continue;
+        const float c[3] = {bt->origin[0], bt->origin[1], bt->origin[2]};
+        const nade::BlastHit h = nade::blastOnBody(b.pos, c);
+        if (!h.hit || !reaches(c)) continue;
+        damage(b.owner, id, h.damage, 0, cs::Id::HEGrenade);
+        bt = bots_.byId(id);
+        if (bt && bt->alive) { float dv[3]; nade::blastImpulse(h, dv); bt->knock(dv); }
+    }
+    for (int i = 0; i < int(targets_.size()); ++i) {
+        if (targets_[i].health <= 0) continue;
+        const nade::BlastHit h = nade::blastOnBody(b.pos, targets_[i].pos);
+        if (h.hit && reaches(targets_[i].pos)) damageTarget(i, int(std::ceil(h.damage)), b.owner == kActorPlayer);
+    }
+}
+
+float Game::flashAmount() const {
+    if (time_ >= flashEnd_) return 0.f;
+    if (time_ <= flashHold_) return 1.f;
+    return float((flashEnd_ - time_) / std::max(flashEnd_ - flashHold_, 1e-3));
+}
+
+float Game::smokeAmount() const {
+    const float eye[3] = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
+    return std::min(1.f, smoke_.thicknessAt(eye) * 0.9f);
+}
+
+cs::Events Game::takeEvents() { cs::Events e = std::move(pending_); pending_ = cs::Events(); return e; }
+
+void Game::onCommand(const std::string& cmd) {
+    // Standard CS slots: 1 primary, 2 pistol, 3 knife, 4 grenades.
+    if (cmd == "slot1") arsenal_.selectSlot(1);
+    else if (cmd == "slot2") arsenal_.selectSlot(2);
+    else if (cmd == "slot3") arsenal_.selectSlot(3);
+    else if (cmd == "slot4") arsenal_.selectSlot(4);
+    else if (cmd == "nade_he") arsenal_.select(cs::Id::HEGrenade);
+    else if (cmd == "nade_flash") arsenal_.select(cs::Id::Flashbang);
+    else if (cmd == "nade_smoke") arsenal_.select(cs::Id::Smoke);
+    else if (cmd.rfind("give ", 0) == 0 || cmd.rfind("weapon ", 0) == 0) {          // debug: give <name> (until the buy menu is wired)
+        cs::Id id = cs::idFromName(cmd.substr(cmd.find(' ') + 1).c_str());
+        if (id != cs::Id::None) arsenal_.give(id); else SDL_Log("unknown weapon: %s", cmd.c_str());
+    }
+    else if (doBuy(cmd)) {}
+    else if (cmd.rfind("bot_", 0) == 0) { doBotCommand(cmd); }
+    else if (cmd.rfind("slj ", 0) == 0) { const bool on = cmd.size() > 4 && cmd[4] == '1'; pm_.setPhysinfo("slj", on ? "1" : "0"); SDL_Log("super long jump %s", on ? "on" : "off"); }
+    else if (cmd.rfind("autobhop ", 0) == 0) { const bool on = cmd.size() > 9 && cmd[9] == '1'; pm_.setAutoBhop(on); SDL_Log("autohop %s", on ? "on" : "off"); }
+    else if (cmd == "drop") dropWeapon();
+    else if (cmd == "pickup") pickupWeapon(true);
+    else if (cmd == "respawn" || cmd == "spawn_t") respawn(false);
+    else if (cmd == "spawn_ct") respawn(true);
+    else SDL_Log("command: %s", cmd.c_str());                                       // menu: not wired yet
+}
+
+// Buy commands (the menu, touch buttons and the console all use these):
+//   buy <weapon|hegrenade|flashbang|smokegrenade>, buyammo1 / buyammo2 (primary / pistol clip), vest, vesthelm, defuser, nvgs
+//   debug: money <n>, addmoney <n>, endround win|loss|bomb, killreward <weapon>
+bool Game::doBuy(const std::string& cmd) {
+    auto arg = [&](size_t n) { return cmd.size() > n ? cmd.substr(n) : std::string(); };
+    eco::Result r = eco::Result::Unknown;
+    if (cmd.rfind("buy ", 0) == 0) {
+        std::string n = arg(4);
+        if (n == "flash") n = "flashbang"; else if (n == "smoke" || n == "sgren") n = "smokegrenade";
+        r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver : eco_.buyWeapon(arsenal_, team(), cs::idFromName(n.c_str()));
+    }
+    else if (cmd == "buyammo1" || cmd == "primammo") r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver : eco_.buyAmmo(arsenal_, cs::Slot::Primary);
+    else if (cmd == "buyammo2" || cmd == "secammo")  r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver : eco_.buyAmmo(arsenal_, cs::Slot::Pistol);
+    else if (cmd == "vest" || cmd == "vesthelm" || cmd == "defuser" || cmd == "nvgs") {
+        const eco::Item it = cmd == "vest" ? eco::Item::Vest : cmd == "vesthelm" ? eco::Item::VestHelm : cmd == "defuser" ? eco::Item::Defuser : eco::Item::NVGs;
+        r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver : eco_.buyItem(it, team());
+    }
+    else if (cmd.rfind("money ", 0) == 0)    { eco_.setMoney(std::atoi(arg(6).c_str())); return true; }
+    else if (cmd.rfind("addmoney ", 0) == 0) { eco_.add(std::atoi(arg(9).c_str())); return true; }
+    else if (cmd.rfind("killreward ", 0) == 0) { eco_.onKill(cs::idFromName(arg(11).c_str())); return true; }
+    else if (cmd.rfind("endround ", 0) == 0) { const std::string w = arg(9); newRound(); eco_.onRoundEnd(w != "loss", w == "bomb"); return true; }
+    else return false;
+    lastBuy_ = r; ++buySerial_;
+    if (r != eco::Result::Ok) SDL_Log("buy '%s': %s", cmd.c_str(), eco::message(r));
+    return true;
+}
+
+// bot_add [t|ct] [skill] / bot_kick [name] / bot_kickall / bot_skill <skill> [name]
+void Game::doBotCommand(const std::string& cmd) {
+    std::istringstream in(cmd); std::string verb, a, b; in >> verb >> a >> b;
+    if (verb == "bot_add") {
+        bool ct = !ct_; int skill = -1;                          // default: an enemy
+        for (const std::string& t : {a, b}) {
+            if (t == "t") ct = false; else if (t == "ct") ct = true;
+            else if (!t.empty()) { const int s = bot::parseSkill(t); if (s >= 0) skill = s; else SDL_Log("bot_add: unknown argument '%s'", t.c_str()); }
+        }
+        if (bot::Bot* bt = addBot(ct, skill)) SDL_Log("bot_add: %s joined the %s (skill %s)", bt->name.c_str(), ct ? "CT" : "T", bot::skillName(bt->skill));
+    } else if (verb == "bot_kick") {
+        std::string who;
+        if (a.empty() ? bots_.kickLast(who) : bots_.kickByName(a, who)) { syncActors(); SDL_Log("bot_kick: %s left", who.c_str()); }
+        else SDL_Log("bot_kick: no such bot");
+    } else if (verb == "bot_kickall") { bots_.kickAll(true); syncActors(); SDL_Log("bot_kickall"); }
+    else if (verb == "bot_skill") {
+        const int s = bot::parseSkill(a);
+        if (s < 0) { SDL_Log("bot_skill: use best|good|medium|worse|bad|expert|mixed or 1-6"); return; }
+        bot::Bot* one = b.empty() ? nullptr : bots_.byName(b);
+        if (!b.empty() && !one) { SDL_Log("bot_skill: no bot named %s", b.c_str()); return; }
+        bots_.setSkill(s, one);
+    } else SDL_Log("unknown bot command: %s", cmd.c_str());
+}
+
+
+// ============================================================ game modes
+
+int Game::aliveCount(bool ct) const {
+    int n = (ct_ == ct && !dead_) ? 1 : 0;
+    for (const auto& b : bots_.bots()) n += b->ct == ct && b->alive;
+    return n;
+}
+
+std::vector<Game::Standing> Game::standings() const {
+    std::vector<Standing> v;
+    v.push_back({playerName_, kills_, deaths_, true, ct_});
+    for (const auto& b : bots_.bots()) v.push_back({b->name, b->kills, b->deaths, false, b->ct});
+    std::stable_sort(v.begin(), v.end(), [](const Standing& a, const Standing& b) { return a.kills != b.kills ? a.kills > b.kills : a.deaths < b.deaths; });
+    return v;
+}
+
+Game::MatchSummary Game::matchSummary() const {
+    MatchSummary s; s.wins[0] = wins_[0]; s.wins[1] = wins_[1];
+    s.winner = wins_[0] == wins_[1] ? -1 : (wins_[1] > wins_[0] ? 1 : 0);
+    s.table = standings();                                           // already best first (kills, then fewer deaths)
+    for (int i = 0; i < int(s.table.size()); ++i) {
+        if (s.mostKills < 0) s.mostKills = i;
+        if (s.mvp < 0 && (s.winner < 0 || s.table[size_t(i)].ct == (s.winner == 1))) s.mvp = i;
+    }
+    return s;
+}
+
+void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
+    cfg_ = cfgIn; cfg_.clamp(); botSkill_ = botSkill;
+    newGame(ct, 0, botSkill);                                      // fresh player, no bots, modes off for now
+    eco_.setMoney(cfg_.startMoney);                                // mp_startmoney
+    bots_.setStartMoney(cfg_.startMoney); bots_.setKnivesOnly(cfg_.botKnivesOnly);   // bot_knives_only
+    active_ = true; round_ = 0; wins_[0] = wins_[1] = 0; banner_.clear();
+    const bool dm = cfg_.mode == gm::Mode::Deathmatch;
+    bots_.setFreeForAll(dm);
+    ensureNav();
+    if (dm) {
+        for (int i = 0; i < cfg_.dmPlayers - 1; ++i) addBot(i % 2 == 0);          // both models, no sides
+        phase_ = gm::Phase::Live; phaseT_ = cfg_.timeLimit;
+        newRound(); buyTimeLeft_ = eco::kBuyTime;
+    } else {
+        for (int i = 0; i < cfg_.perTeam; ++i) addBot(!ct);                       // the enemy team
+        for (int i = 0; i < cfg_.perTeam - 1; ++i) addBot(ct);                    // your mates
+        beginRound();
+    }
+    ++matchSerial_; sentPhase_ = int(phase_); sentRound_ = round_; clockT_ = 0.f; netRounds_.clear();
+    for (const auto& b : bots_.bots()) { b->kills = b->deaths = 0; }                                   // humans on other devices start the match at 0 too
+    SDL_Log("match: %s, %d bots (%d v %d)", gm::name(cfg_.mode), bots_.count(), dm ? 1 : cfg_.perTeam, dm ? cfg_.dmPlayers - 1 : cfg_.perTeam);
+}
+
+// Classic: everybody back to their spawn with full health. The dead lose their gear and buy again, survivors keep theirs.
+void Game::beginRound() {
+    ++round_; drops_.clear(); lastWinner_ = -1;                    // the floor is swept clean every round
+    swapSpawns_ = classic() && ((round_ - 1) & 1) != 0;            // every round CT and T trade spawn locations (round 1 normal, 2 swapped, ...)
+    phase_ = gm::Phase::Freeze; phaseT_ = cfg_.freezeTime; banner_.clear();
+    spawnIdx_[0] = spawnIdx_[1] = 0;
+    bots_.setCombat(false); bots_.setWander(false);                // frozen: no shooting, no walking
+    for (const auto& bp : bots_.bots()) {
+        bot::Bot& b = *bp;
+        if (b.remote) continue;                                    // humans on other devices place themselves
+        syncActors();
+        float o[3], yaw = 0;
+        if (!findSpawn(b.ct, o, yaw, b.id)) { SDL_Log("round %d: no free spawn spot for %s", round_, b.name.c_str()); continue; }
+        const bool wasDead = !b.alive;
+        b.spawn(o, yaw);                                           // full health, back on its feet
+        if (wasDead) { b.eco.onDeath(); b.buyGear(); }             // new gear from the money it has (round bonus already paid)
+    }
+    syncActors();
+    if (dead_) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); }
+    health_ = 100;
+    respawn(ct_);                                                  // team spawn, buy timer back to full
+}
+
+void Game::applyRoundEnd(int winner) {
+    static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+    banner_ = winner >= 0 ? std::string(teamName[winner]) + " win the round" : std::string("Round draw");
+    eco_.onRoundEnd(winner == (ct_ ? 1 : 0));                      // win bonus / growing loss bonus, like CS
+    for (const auto& b : bots_.bots()) b->eco.onRoundEnd(winner == (b->ct ? 1 : 0));
+}
+
+void Game::finishRound(int winner) {
+    static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+    lastWinner_ = winner;
+    if (winner >= 0) ++wins_[winner];
+    applyRoundEnd(winner);
+    if ((winner >= 0 && wins_[winner] >= cfg_.winRounds) || round_ >= cfg_.maxRounds) {   // a team reached the win limit, or the last round was played
+        endMatch(wins_[0] == wins_[1] ? std::string("Match draw") : std::string(teamName[wins_[1] > wins_[0] ? 1 : 0]) + " win the match");
+        return;
+    }
+    phase_ = gm::Phase::RoundEnd; phaseT_ = cfg_.endDelay;
+    bots_.setCombat(false);
+}
+
+void Game::endMatch(const std::string& text) {
+    banner_ = text; phase_ = gm::Phase::MatchEnd; phaseT_ = cfg_.matchEndDelay;
+    bots_.setCombat(false); bots_.setWander(false);
+    SDL_Log("match over: %s", text.c_str());
+}
+
+bool Game::pickDmSpawn(int skip, float o[3], float& yaw) {
+    syncActors();
+    bool have = false; float bestD = -1.f;
+    for (int k = 0; k < 6; ++k) {                                  // a few candidates on both sides' spawns, keep the one farthest from everybody
+        float t[3], y = 0;
+        if (!findSpawn((k & 1) != 0, t, y, skip)) continue;
+        float d = 1e30f;
+        auto near = [&](const float* p) { const float dx = p[0] - t[0], dy = p[1] - t[1], dz = p[2] - t[2]; d = std::min(d, dx*dx + dy*dy + dz*dz); };
+        if (skip != kActorPlayer && !dead_) near(player_.origin);
+        for (const auto& b : bots_.bots()) if (b->alive && b->id != skip) near(b->origin);
+        if (d > bestD) { bestD = d; o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; yaw = y; have = true; }
+    }
+    return have;
+}
+
+void Game::modeTick(float dt) {
+    if (!active_) return;
+    phaseT_ -= dt;
+    if (netRole_ == 2) {                                           // client: the host decides everything, we only count the clock down for display
+        if (phaseT_ < 0.f) phaseT_ = 0.f;
+        if (cfg_.mode == gm::Mode::Deathmatch) buyTimeLeft_ = eco::kBuyTime;
+        return;
+    }
+    if (cfg_.mode == gm::Mode::Deathmatch) {
+        if (phase_ == gm::Phase::MatchEnd) { if (phaseT_ <= 0.f) startMatch(cfg_, ct_, botSkill_); return; }
+        buyTimeLeft_ = eco::kBuyTime;                              // buy any time
+        if (noBots_ && bots_.count() == 0) { phaseT_ = cfg_.timeLimit; return; }   // multiplayer: the match clock starts when somebody else is here
+        int best = kills_; std::string who = playerName_;
+        for (const auto& b : bots_.bots()) if (b->kills > best) { best = b->kills; who = b->name; }
+        if (best >= cfg_.fragLimit || phaseT_ <= 0.f) endMatch(best <= 0 ? std::string("Nobody scored") : (who == playerName_ ? std::string("You win the match") : who + " wins the match"));
+        return;
+    }
+    switch (phase_) {
+    case gm::Phase::Freeze:
+        if (phaseT_ <= 0.f) { phase_ = gm::Phase::Live; phaseT_ = cfg_.roundTime; banner_.clear(); bots_.setCombat(true); bots_.setWander(true); }
+        break;
+    case gm::Phase::Live: {
+        if (noBots_ && (members(false) == 0 || members(true) == 0)) { phaseT_ = cfg_.roundTime; break; }   // multiplayer: wait until both sides have a player
+        if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) break;                                          // let the others' "alive" reports of the new round arrive first
+        const int t = aliveCount(false), c = aliveCount(true);
+        if (t == 0 && c == 0) finishRound(-1);
+        else if (t == 0) finishRound(1);
+        else if (c == 0) finishRound(0);
+        else if (phaseT_ <= 0.f) finishRound(1);                   // time is up: Counter-Terrorists win (no bomb in this mode)
+        break; }
+    case gm::Phase::RoundEnd:
+        if (phaseT_ <= 0.f) beginRound();
+        break;
+    case gm::Phase::MatchEnd:
+        if (phaseT_ <= 0.f) startMatch(cfg_, ct_, botSkill_);
+        break;
+    }
+}
+
+void Game::netRoundEmit(float dt) {
+    if (netRole_ != 1 || !active_) return;
+    clockT_ += dt;
+    const bool changed = int(phase_) != sentPhase_ || round_ != sentRound_;
+    if (!changed && clockT_ < 1.f) return;
+    NetRound n; n.phase = int(phase_); n.winner = lastWinner_; n.clock = !changed; n.round = round_; n.wins[0] = wins_[0]; n.wins[1] = wins_[1];
+    n.phaseT = phaseT_ > 0.f ? phaseT_ : 0.f; n.banner = banner_;
+    if (netRounds_.size() < 16) netRounds_.push_back(n);
+    sentPhase_ = int(phase_); sentRound_ = round_; clockT_ = 0.f;
+}
+
+void Game::netRoundIn(const NetRound& n) {
+    if (netRole_ != 2 || !active_ || n.phase < 0 || n.phase > int(gm::Phase::MatchEnd)) return;
+    const gm::Phase ph = gm::Phase(n.phase);
+    const gm::Phase before = phase_;
+    if (classic()) {
+        if (ph == gm::Phase::Freeze && (n.round != round_ || before != gm::Phase::Freeze)) { round_ = n.round - 1; beginRound(); }   // a new round: back to the (swapped) spawn
+        else if (n.round != round_) {                                                                 // joined in the middle of a round / missed a message
+            round_ = n.round; swapSpawns_ = ((round_ - 1) & 1) != 0;
+            if (ph == gm::Phase::Live && !dead_) { dead_ = true; health_ = 0; diedAt_ = time_; }     // sit this round out
+        }
+        if (before == gm::Phase::Live && (ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) && n.winner >= -1 && n.winner <= 1) applyRoundEnd(n.winner);
+    }
+    wins_[0] = n.wins[0]; wins_[1] = n.wins[1];
+    phase_ = ph;
+    if (!n.clock || std::fabs(phaseT_ - n.phaseT) > 0.4f) phaseT_ = n.phaseT;
+    if (!n.clock || ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) banner_ = n.banner;
+    if (ph == gm::Phase::Live) banner_.clear();
+}
+
+void Game::switchTeam(bool ct) {
+    if (ct == ct_) return;
+    ct_ = ct;
+    if (!active_) { respawn(ct); return; }
+    if (freeForAll()) { if (!dead_) { dead_ = true; health_ = 0; diedAt_ = time_; } return; }       // the respawn timer brings you back
+    if (!dead_) { dead_ = true; health_ = 0; diedAt_ = time_; }                                    // Classic: out for the rest of this round (no death counted)
+}
+
+void Game::netDropCreate(unsigned uid, cs::Id id, int clip, int reserve, const float pos[3], const float vel[3], float yaw) {
+    for (const WeaponDrop& d : drops_) if (d.uid == uid) return;
+    suppressDropEv_ = true; spawnDrop(id, clip, reserve, pos, vel, yaw, 0.8f, false, uid); suppressDropEv_ = false;
+}
+void Game::netDropTaken(unsigned uid) {
+    for (size_t i = 0; i < drops_.size(); ++i) if (drops_[i].uid == uid) { drops_.erase(drops_.begin() + long(i)); return; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Dropped weapons
+// ---------------------------------------------------------------------------------------------------------------------
+void Game::spawnDrop(cs::Id id, int clip, int reserve, const float pos[3], const float vel[3], float yaw, float pickupDelay, bool byPlayer, unsigned uid) {
+    if (id == cs::Id::None || id == cs::Id::Knife) return;
+    if (!uid && netOut_) uid = (unsigned(netId_ + 1) << 20) | (++dropSeq_ & 0xFFFFFu);
+    if (netOut_ && !suppressDropEv_ && uid && netDrops_.size() < 64) { NetDrop e{false, uid, id, clip, reserve, {pos[0], pos[1], pos[2]}, {vel[0], vel[1], vel[2]}, yaw}; netDrops_.push_back(e); }
+    WeaponDrop d; d.uid = uid; d.id = id; d.clip = clip; d.reserve = reserve; d.yaw = yaw; d.born = time_; d.pickupAt = time_ + pickupDelay; d.byPlayer = byPlayer;
+    for (int i = 0; i < 3; ++i) { d.pos[i] = pos[i]; d.vel[i] = vel[i]; }
+    d.spin = (dropRnd() - 0.5f) * 540.f;
+    drops_.push_back(d);
+    while (int(drops_.size()) > drops::kMax) drops_.erase(drops_.begin());
+}
+
+// Primary weapon, else the pistol. `a` is read for the ammo; with removeFromArsenal the weapon also leaves `mut`.
+void Game::dropOnDeath(const cs::Arsenal& a, const float origin[3], float yaw, const float velocity[3], bool removeFromArsenal, cs::Arsenal* mut, bool byPlayer) {
+    cs::Id id = a.inSlot(cs::Slot::Primary);
+    if (id == cs::Id::None) id = a.inSlot(cs::Slot::Pistol);
+    if (id == cs::Id::None) return;
+    cs::Arsenal::Slotted st{id, 0, 0};
+    if (removeFromArsenal && mut) mut->remove(id, &st);
+    else { st.clip = a.clip(id); st.reserve = a.count(id); }
+    const float a0 = (dropRnd() * 360.f) * 0.0174533f, sp = 60.f + dropRnd() * 60.f;
+    const float vel[3] = {velocity[0] * 0.5f + std::cos(a0) * sp, velocity[1] * 0.5f + std::sin(a0) * sp, 120.f + dropRnd() * 60.f};
+    spawnDrop(id, st.clip, st.reserve, origin, vel, yaw, 0.8f, byPlayer);
+}
+
+std::string Game::droppableName() const {
+    if (dead_ || inputLocked()) return std::string();
+    const cs::Id id = arsenal_.current();
+    if (id == cs::Id::None || id == cs::Id::Knife) return std::string();
+    return cs::name(id);
+}
+
+bool Game::dropWeapon() {
+    if (droppableName().empty()) return false;
+    cs::Arsenal::Slotted st;
+    const cs::Id id = arsenal_.current();
+    if (!arsenal_.remove(id, &st)) return false;
+    const float yr = player_.yaw * 0.0174533f, pr = player_.pitch * 0.0174533f;     // GoldSrc: positive pitch looks down
+    const float fx = std::cos(yr) * std::cos(pr), fy = std::sin(yr) * std::cos(pr), fz = -std::sin(pr);
+    float pos[3] = {player_.origin[0] + fx * 18.f, player_.origin[1] + fy * 18.f, player_.origin[2] + pm_.viewHeight() - 6.f + fz * 18.f};
+    float to[3] = {pos[0], pos[1], pos[2]}, from[3] = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight() - 6.f};
+    const float mn[3] = {-drops::kHalfXY, -drops::kHalfXY, -drops::kHalfZ}, mx[3] = {drops::kHalfXY, drops::kHalfXY, drops::kHalfZ};
+    { const SweepResult r = sweepWorld(world_, from, to, mn, mx); if (!r.startsolid) for (int i = 0; i < 3; ++i) pos[i] = r.endpos[i]; else for (int i = 0; i < 3; ++i) pos[i] = from[i]; }
+    const float vel[3] = {fx * 260.f + player_.velocity[0], fy * 260.f + player_.velocity[1], fz * 260.f + 90.f + player_.velocity[2] * 0.5f};
+    spawnDrop(id, st.clip, st.reserve, pos, vel, player_.yaw, 1.6f); if (!drops_.empty()) drops_.back().noMagnet = true;
+    SDL_Log("dropped %s (%d/%d)", cs::name(id), st.clip, st.reserve);
+    return true;
+}
+
+// Moves the drops: gravity, bounce, slide to a stop; the oldest ones disappear.
+void Game::updateDrops(float dt) {
+    const float mn[3] = {-drops::kHalfXY, -drops::kHalfXY, -drops::kHalfZ}, mx[3] = {drops::kHalfXY, drops::kHalfXY, drops::kHalfZ};
+    for (size_t i = 0; i < drops_.size();) {
+        WeaponDrop& d = drops_[i];
+        if (time_ - d.born > drops::kLife || d.pos[2] < -9000.f) { drops_.erase(drops_.begin() + long(i)); continue; }
+        ++i;
+        if (d.resting) continue;
+        d.vel[2] -= 800.f * dt;
+        const float to[3] = {d.pos[0] + d.vel[0] * dt, d.pos[1] + d.vel[1] * dt, d.pos[2] + d.vel[2] * dt};
+        const SweepResult r = sweepWorld(world_, d.pos, to, mn, mx);
+        d.yaw += d.spin * dt;
+        if (r.startsolid) { d.vel[0] = d.vel[1] = d.vel[2] = 0.f; d.resting = true; d.spin = 0.f; continue; }   // wedged in geometry: stay
+        for (int k = 0; k < 3; ++k) d.pos[k] = r.endpos[k];
+        if (r.hit && r.fraction < 1.f) {
+            const float vn = d.vel[0] * r.normal[0] + d.vel[1] * r.normal[1] + d.vel[2] * r.normal[2];
+            for (int k = 0; k < 3; ++k) d.vel[k] -= 1.35f * vn * r.normal[k];                 // bounce, losing energy
+            if (r.normal[2] > 0.7f) {                                                            // floor: friction
+                d.vel[0] *= 0.6f; d.vel[1] *= 0.6f; d.spin *= 0.5f;
+                if (d.vel[0] * d.vel[0] + d.vel[1] * d.vel[1] + d.vel[2] * d.vel[2] < 40.f * 40.f) { d.vel[0] = d.vel[1] = d.vel[2] = 0.f; d.spin = 0.f; d.resting = true; }
+            }
+        }
+    }
+}
+
+// Picks up the weapon at drops_[index]. swap: a weapon already held in that slot is thrown down in exchange.
+bool Game::takeDrop(size_t index, bool swap) {
+    if (index >= drops_.size()) return false;
+    const WeaponDrop d = drops_[index];
+    const cs::WeaponDef& wd = cs::def(d.id);
+    auto announceTaken = [&] { if (netOut_ && d.uid && netDrops_.size() < 64) { NetDrop e{true, d.uid, d.id, 0, 0, {0, 0, 0}, {0, 0, 0}, 0}; netDrops_.push_back(e); } };
+    if (wd.slot == cs::Slot::Grenade) {
+        if (arsenal_.owns(d.id)) { if (!arsenal_.addAmmo(d.id, d.reserve)) return false; }
+        else { arsenal_.give(d.id); arsenal_.setAmmo(d.id, 0, d.reserve); }
+        drops_.erase(drops_.begin() + long(index)); announceTaken();
+        return true;
+    }
+    const cs::Id held = arsenal_.inSlot(wd.slot);
+    if (held != cs::Id::None && !swap) return false;
+    drops_.erase(drops_.begin() + long(index)); announceTaken();
+    if (held != cs::Id::None) {                                                                 // swap: the old gun drops at your feet
+        cs::Arsenal::Slotted st; arsenal_.remove(held, &st);
+        const float vel[3] = {0.f, 0.f, 40.f}, pos[3] = {player_.origin[0], player_.origin[1], player_.origin[2] - 30.f};
+        spawnDrop(held, st.clip, st.reserve, pos, vel, player_.yaw, 1.0f); if (!drops_.empty()) drops_.back().noMagnet = true;
+    }
+    arsenal_.give(d.id); arsenal_.setAmmo(d.id, d.clip, d.reserve);
+    SDL_Log("picked up %s (%d/%d)", cs::name(d.id), d.clip, d.reserve);
+    return true;
+}
+
+bool Game::pickupWeapon(bool swap) {
+    if (dead_ || inputLocked()) return false;
+    size_t best = drops_.size(); float bd = 1e9f;
+    for (size_t i = 0; i < drops_.size(); ++i) {
+        const WeaponDrop& d = drops_[i];
+        if (time_ < d.pickupAt) continue;
+        const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1], dz = d.pos[2] - player_.origin[2];
+        if (std::fabs(dz) > drops::kPickupZ) continue;
+        const float dd = std::sqrt(dx * dx + dy * dy);
+        if (dd < drops::kPickupRange && dd < bd) { bd = dd; best = i; }
+    }
+    return best < drops_.size() && takeDrop(best, swap);
+}
+
+// Every tick: walking over a weapon picks it up if that slot is empty (grenades: if there is room); the use key swaps.
+void Game::pickupTick(bool use) {
+    const bool useEdge = use && !useWas_; useWas_ = use;
+    if (dead_ || drops_.empty()) return;
+    if (useEdge && pickupWeapon(true)) return;
+    const bool noPrimary = arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None;
+    for (size_t i = 0; i < drops_.size(); ++i) {
+        const WeaponDrop& d = drops_[i];
+        if (time_ < d.pickupAt) continue;
+        const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1], dz = d.pos[2] - player_.origin[2];
+        // empty-handed (no primary): a primary lying close by -- or the one your kill just dropped -- comes to you by itself
+        float reach = drops::kPickupRange;
+        if (noPrimary && !d.noMagnet && cs::def(d.id).slot == cs::Slot::Primary) reach = d.byPlayer ? drops::kKillRange : drops::kAutoRange;
+        if (std::fabs(dz) > drops::kPickupZ || dx * dx + dy * dy > reach * reach) continue;
+        if (takeDrop(i, false)) return;
+    }
+}
+
+std::string Game::lookedAtName() const {
+    if (dead_ || !map()) return std::string();
+    const float d = 3.14159265f / 180.f, cp = std::cos(player_.pitch * d), sp = std::sin(player_.pitch * d);
+    const cs::Vec3 a{player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
+    const cs::Vec3 b{a.x + cp * std::cos(player_.yaw * d) * 8192.f, a.y + cp * std::sin(player_.yaw * d) * 8192.f, a.z - sp * 8192.f};
+    cs::TraceHit h;
+    shooter_ = kActorPlayer;                                  // the player's own hull is not hit
+    const bool got = traceRay(a, b, h);
+    shooter_ = -1;
+    if (!got || h.entity <= 0 || h.entity >= kTargetBase) return std::string();
+    const bot::Bot* bt = bots_.byId(h.entity);
+    return bt && bt->alive ? bt->name : std::string();
+}

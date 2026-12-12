@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = "com.cs.droid"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.cs.droid"
+        minSdk 24
+        targetSdk 35
+        versionCode (project.findProperty("versionCode") ?: "1").toInteger()
+        versionName (project.findProperty("versionName") ?: "0.1")
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_PLATFORM=android-24", "-DANDROID_STL=c++_static"
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+    signingConfigs {
+        release {                                  // filled by the CI workflow (KEYSTORE_PATH / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD)
+            def ks = System.getenv("KEYSTORE_PATH")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("KEYSTORE_PATH")) signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'   // repo root: builds libmain.so (+ libSDL3.so)
+        }
+    }
+    sourceSets.main {
+        assets.srcDirs = ['../../assets']  // game data packed into the APK
+    }
+    lint { abortOnError = false }
+    applicationVariants.all { variant ->
+        variant.outputs.all { outputFileName = "Counter-Droid${variant.buildType.name == 'release' ? '' : '-' + variant.buildType.name}.apk" }
+    }
+}
