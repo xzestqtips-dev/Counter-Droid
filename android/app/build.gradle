@@ -9,8 +9,8 @@ android {
         applicationId "com.cs.droid"
         minSdk 24
         targetSdk 35
-        versionCode (project.findProperty("versionCode") ?: "1").toInteger()
-        versionName (project.findProperty("versionName") ?: "0.1")
+        versionCode = (project.findProperty("versionCode") ?: "1").toInteger()
+        versionName = (project.findProperty("versionName") ?: "0.1")
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-24", "-DANDROID_STL=c++_static"
