@@ -422,6 +422,7 @@ void Game::botGrenades(bot::Bot& b) {
         --(id == cs::Id::HEGrenade ? b.heNades : b.flashNades);
         b.yaw = std::fmod(std::atan2(dy, dx) * 57.29578f + 360.f, 360.f);
         queueWorldSound("weapons/pinpull.wav", b.origin, 0.8f, 0.8f, 1.f, false);
+        if (id == cs::Id::HEGrenade) b.holdPosition(time_ + double(cs::nadeFuse(id)) + 0.3);   // do not run into your own blast while the fuse burns
         return;
     }
 }
@@ -492,7 +493,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     {   // the player as something bots can see
         std::vector<bot::Contact> pl;
         pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_});
-        constexpr float kTeammateSpeed = 0.8f;                  // 1 = same run speed as you
+        constexpr float kTeammateSpeed = 0.9f;                  // 1 = same run speed as you
         for (const auto& bp : bots_.bots()) bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
         bots_.tick(world_, dt, time_, pl);
     }

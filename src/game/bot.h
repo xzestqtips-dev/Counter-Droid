@@ -99,6 +99,7 @@ public:
         nav_ = g; wander_ = wander; if (!g || !wander) { path_.clear(); } sleeping_ = false; }
     void setKnowledge(nav::Knowledge* k) { know_ = k; }
     void setIntel(Intel* i) { intel_ = i; }                   // the team's shared last-seen-enemy report (null = none, e.g. free for all)       // the team's shared discovered-waypoint set (null = this bot keeps its own)
+    void holdPosition(double until) { holdUntil_ = until; holdYaw_ = yaw; spotGoal_ = false; }   // stand still (e.g. while its own grenade is in the air)
     int pathLeft() const { return int(path_.size()) - int(pathIdx_); }
     float stuckAt[3] = {0, 0, 0}, stuckTgt[3] = {0, 0, 0}, stuckPrev[3] = {0, 0, 0}; uint8_t stuckFlags = 0;   // where / on what kind of edge the last stuck event happened
     int goalsReached = 0, repaths = 0, stuckEvents = 0;   // counters for tests / debugging
@@ -131,6 +132,7 @@ private:
     uint32_t rng_ = 1;
     uint32_t rnd() { rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5; return rng_; }
     bool newGoal();
+    const std::vector<Contact>* others_ = nullptr; double now_ = 0, spawnT_ = -1;   // set every think(): used by newGoal() to hunt / follow the player / spread out
     bool spotGoal_ = false; double holdUntil_ = 0, nadeAt_ = 0, lootAt_ = 0; float holdYaw_ = 0;
     bool newGoalTo(int node);
     // combat

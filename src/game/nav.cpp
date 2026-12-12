@@ -8,7 +8,7 @@
 namespace nav {
 namespace {
 const float kMn[3] = {-20, -20, -36}, kMx[3] = {20, 20, 36};   // a bit fatter than the player hull (16): routes keep clear of wall corners   // a bit fatter than the player hull (16): routes keep clear of wall corners
-constexpr float kStep = 18.f, kJumpUp = 38.f, kMaxDrop = 150.f;
+constexpr float kStep = 16.f, kJumpUp = 38.f, kMaxDrop = 150.f;
 
 bool clear(const PmWorld& w, const float* a, const float* b) {
     const SweepResult r = sweepWorld(w, a, b, kMn, kMx);

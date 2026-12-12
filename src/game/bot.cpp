@@ -90,7 +90,7 @@ void Bot::spawn(const float o[3], float y) {
     pm_->setOrigin(o[0], o[1], o[2]);
     for (int i = 0; i < 3; ++i) { origin[i] = o[i]; velocity[i] = 0; }
     yaw = y; pitch = 0; alive = true; onGround = false; ducking = false; sleeping_ = false;
-    health = 100; enemyId = -1; histEnemy_ = -1; histN_ = 0; lookYawVel_ = lookPitchVel_ = 0.f; aimRollAt_ = aimOffAt_ = 0; for (int k = 0; k < 3; ++k) aimOff_[k] = aimOffGoal_[k] = 0.f; holdUntil_ = 0; spotGoal_ = false; wantNade = cs::Id::None; hasLoot = false; path_.clear(); chasing_ = false; lastSeenT_ = -100; ev_.clear();
+    health = 100; enemyId = -1; histEnemy_ = -1; histN_ = 0; lookYawVel_ = lookPitchVel_ = 0.f; aimRollAt_ = aimOffAt_ = 0; for (int k = 0; k < 3; ++k) aimOff_[k] = aimOffGoal_[k] = 0.f; holdUntil_ = 0; spawnT_ = -1; spotGoal_ = false; wantNade = cs::Id::None; hasLoot = false; path_.clear(); chasing_ = false; lastSeenT_ = -100; ev_.clear();
 }
 
 void Bot::giveLoadout(cs::Id primary) {
@@ -226,7 +226,32 @@ bool Bot::newGoalTo(int node) {
 // Pick a random far-away goal and a path to it (a few tries). Spread over time: a failed attempt waits before the next one.
 bool Bot::newGoal() {
     spotGoal_ = false;
-    if (!nav_->spots().empty() && rnd() % 5u < 2u) {                   // now and then: go and hold one of the mesh's hiding spots
+    // Hunt: nothing seen or heard for a while (the round drags on) -> go to where a living enemy is, instead of roaming at random.
+    if (combat_ && others_ && now_ - std::max(lastSeenT_, spawnT_) > 25.0 && (rnd() & 1u)) {
+        std::vector<const Contact*> foes;
+        for (const Contact& o : *others_) if (hostile(o)) foes.push_back(&o);
+        if (!foes.empty()) {
+            const Contact& f = *foes[size_t(rnd() % unsigned(foes.size()))];
+            const int n = nav_->nearest(f.pos, 300.f);
+            if (n >= 0 && std::hypot(f.pos[0] - origin[0], f.pos[1] - origin[1]) > 300.f && newGoalTo(n)) { lastSeenT_ = now_ - 20.0; return true; }   // retry the hunt in ~5 s
+        }
+    }
+    // Stay with the player: his team mates sometimes walk to where he is instead of wandering off alone.
+    if (others_ && !ffa && (rnd() % 3u) == 0) {
+        for (const Contact& o : *others_) {
+            if (o.id != kActorPlayer || !o.alive || o.ct != ct) continue;
+            if (std::hypot(o.pos[0] - origin[0], o.pos[1] - origin[1]) < 350.f) break;
+            nav_->nearby(o.pos, 300.f, 60.f, nearTmp_);
+            for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
+                const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
+                const float* q = nav_->node(n).p;
+                if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 100.f) continue;      // not on top of him
+                if (newGoalTo(n)) return true;
+            }
+            break;
+        }
+    }
+    if (!nav_->spots().empty() && rnd() % 4u < 1u) {                   // now and then: go and hold one of the mesh's hiding spots
         const int to = nav_->spots()[size_t(rnd() % unsigned(nav_->spots().size()))];
         const float* a = nav_->node(to).p;
         if (std::hypot(a[0] - origin[0], a[1] - origin[1]) > 400.f && newGoalTo(to)) { spotGoal_ = true; return true; }
@@ -249,22 +274,29 @@ bool Bot::newGoal() {
             return true;
         }
     }                                                                  // everything found (or no luck): roam anywhere
-    for (int tries = 0; tries < 6; ++tries) {
+    // roam: of a few reachable far goals take the one farthest from the bot's team mates, so they spread out instead of walking in a line
+    std::vector<int> bestP; float bestScore = -1.f; int found = 0;
+    for (int tries = 0; tries < 8 && found < 3; ++tries) {
         const int to = int(rnd() % unsigned(nav_->count()));
         const float* a = nav_->node(from).p; const float* b = nav_->node(to).p;
         if ((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]) < 600.f * 600.f) continue;
         if (!nav_->findPath(from, to, p) || p.size() < 2) continue;
-        path_ = p; pathIdx_ = 1; pathFlags_.assign(p.size(), 0);
-        for (size_t i = 1; i < p.size(); ++i) pathFlags_[i] = nav_->edgeFlags(p[i - 1], p[i]);
-        ++repaths;
-        return true;
+        ++found;
+        float score = 1e9f;
+        if (others_ && !ffa) for (const Contact& o : *others_) if (o.id != id && o.alive && o.ct == ct) score = std::min(score, std::hypot(o.pos[0] - b[0], o.pos[1] - b[1]));
+        if (score > bestScore) { bestScore = score; bestP = p; }
     }
-    return false;
+    if (bestP.empty()) return false;
+    path_ = bestP; pathIdx_ = 1; pathFlags_.assign(path_.size(), 0);
+    for (size_t i = 1; i < path_.size(); ++i) pathFlags_[i] = nav_->edgeFlags(path_[i - 1], path_[i]);
+    ++repaths;
+    return true;
 }
 
 UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     UserCmd c; c.yaw = yaw; c.pitch = pitch;
     if (!alive) return c;
+    others_ = &others; now_ = now; if (spawnT_ < 0) spawnT_ = now;
     const Skill& sk = bot::skill(skill);
     if (nav_ && nav_->ready() && now >= discoverAt_) {            // waypoints within reach are now known to the whole team
         discoverAt_ = now + 0.2;
@@ -416,7 +448,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     }
     if (pathIdx_ >= path_.size()) {
         if (!path_.empty()) ++goalsReached;
-        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + 1.5 + double(rnd() % 350u) / 100.0; return c; }   // face back the way it came
+        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + 1.0 + double(rnd() % 200u) / 100.0; return c; }   // face back the way it came
         if (retryT_ > 0.f) return c;
         if (!newGoal()) { retryT_ = 0.4f; return c; }
     }
