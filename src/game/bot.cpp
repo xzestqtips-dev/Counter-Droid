@@ -433,6 +433,27 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         const int n = nav_->nearest(loot, 80.f);
         if (n >= 0) newGoalTo(n);
     }
+    // follow the human: a teammate with no recent fight goes to the player and stays close (walks over when far, waits when near)
+    if (followHuman && others_ && !ffa && now - lastSeenT_ > 2.0) {
+        for (const Contact& o : *others_) {
+            if (o.id != kActorPlayer || !o.alive || o.ct != ct) continue;
+            const float d = std::hypot(o.pos[0] - origin[0], o.pos[1] - origin[1]);
+            if (d < 220.f && std::fabs(o.pos[2] - origin[2]) < 80.f) {          // close enough: wait here and look around
+                if (now >= holdUntil_) holdYaw_ = yaw;
+                holdUntil_ = now + 0.3; path_.clear(); spotGoal_ = false; chasing_ = false;
+            } else if (now >= followAt_) {                                        // too far: (re)route to a waypoint near him, about once a second
+                followAt_ = now + 1.0; holdUntil_ = 0;
+                nav_->nearby(o.pos, 200.f, 60.f, nearTmp_);
+                for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
+                    const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
+                    const float* q = nav_->node(n).p;
+                    if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 80.f) continue;   // not on top of him
+                    if (newGoalTo(n)) break;
+                }
+            }
+            break;
+        }
+    }
     if (now < holdUntil_) {                                     // holding a spot: stay put and look around
         yaw = std::fmod(holdYaw_ + 70.f * std::sin(float(now) * 1.3f + float(id)) + 360.f, 360.f);
         c.yaw = yaw; c.pitch = pitch = 0; stuckT_ = 0;
@@ -579,7 +600,7 @@ Bot* Manager::add(PmWorld& world, const SpawnPicker& pick, bool ct, int skill_, 
         if (m == reservedModel_) { int k = 1 + int(rnd() % 3u); m = base + ((m - base + k) % 4); }
         return m; };
     b->init(&world, nextId_++, ct, skill_ < 0 ? pickSkill() : skill_, nm, pickModel(ct), "knife");
-    b->knivesOnly = knives_; b->eco.setMoney(startMoney_);
+    b->knivesOnly = knives_; b->followHuman = follow_; b->setAutoBhop(autoBhop_); for (const auto& kv : physinfo_) b->setPhysinfo(kv.first.c_str(), kv.second.c_str()); b->eco.setMoney(startMoney_);
     b->giveLoadout((ct ? ctGuns : tGuns)[rnd() % unsigned(ng)]);       // round-one gear: a rifle / SMG for free
     b->buyNades();
     b->spawn(o, yaw);

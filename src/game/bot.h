@@ -9,6 +9,7 @@
 // files, pickups) is not used: this engine has a triangle map and no .wpt files.
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -106,6 +107,7 @@ public:
     void step(float dt, double now, const std::vector<Contact>& others);   // think + weapon logic + one PM_Move (skipped while at rest)
     void respawn(const float origin[3], float yaw);   // full health, fresh gear (knife + pistol, then buy with the money it has)
     bool knivesOnly = false;                       // bot_knives_only: no guns, ever
+    bool followHuman = true;                       // bot_follow: teammates stick with the human player (not in free for all)
     void giveLoadout(cs::Id primary);              // free round-one gear: knife, team pistol, a primary
     void buyGear();                                // spend money like a CS bot: best affordable primary, then armor
     // Applies damage (hitgroup / armor already considered by the caller's multiplier). Returns true if this killed the bot.
@@ -116,6 +118,8 @@ public:
     bool firedRecently(double now) const { return now - lastFire_ < 0.25; }
     bool reloadingNow() const { return arsenal.reloading(); }
     void setCombat(bool on) { combat_ = on; }
+    void setPhysinfo(const char* k, const char* v) { if (pm_) pm_->setPhysinfo(k, v); }   // same movement rules as the player (slj ...)
+    void setAutoBhop(bool on) { if (pm_) pm_->setAutoBhop(on); }
     Box hull() const;                             // movement hull as an AABB at the current origin
     float speed2D() const;
     float eyeHeight() const;
@@ -124,7 +128,7 @@ private:
     bool sleeping_ = false;
     // navigation (phase 2)
     const nav::Graph* nav_ = nullptr; bool wander_ = true; PmWorld* world_ = nullptr;
-    nav::Knowledge own_, *know_ = nullptr; double discoverAt_ = 0; std::vector<int> nearTmp_;   // discovered waypoints (shared with the team unless free for all)
+    nav::Knowledge own_, *know_ = nullptr; double discoverAt_ = 0, followAt_ = 0; std::vector<int> nearTmp_;   // discovered waypoints (shared with the team unless free for all)
     Intel* intel_ = nullptr; double chasedIntel_ = -100;
     nav::Knowledge& kn() { return know_ ? *know_ : own_; }
     std::vector<int> path_; std::vector<uint8_t> pathFlags_; size_t pathIdx_ = 0;   // pathFlags_[i] = flags of the edge into path_[i]
@@ -165,6 +169,10 @@ public:
     int defaultSkill() const { return defaultSkill_; }
     void setReservedModel(int m) { reservedModel_ = m; }                                    // the player's model (0..7, -1 = none): new bots avoid it
     void setStartMoney(int m) { startMoney_ = m; }                                          // mp_startmoney for bots added from now on
+    // Movement rules shared with the human player: applied to every bot now and to bots added later.
+    void setPhysinfo(const char* k, const char* v) { physinfo_[k] = v; for (auto& b : bots_) b->setPhysinfo(k, v); }
+    void setAutoBhop(bool on) { autoBhop_ = on; for (auto& b : bots_) b->setAutoBhop(on); }
+    void setFollowHuman(bool on) { follow_ = on; for (auto& b : bots_) b->followHuman = on; }   // bot_follow
     void setKnivesOnly(bool on) { knives_ = on; for (auto& b : bots_) b->knivesOnly = on; }   // bot_knives_only
     // Loads bot names from a botm.cfg text (one per line, '#' comments, max kMaxNameLen chars). Returns how many were loaded;
     // 0 keeps the built-in fallback list.
@@ -194,7 +202,7 @@ private:
     int nextId_ = 1;
     int defaultSkill_ = 1;                          // a skill row, or kSkillMixed
     int pickSkill() { return defaultSkill_ == kSkillMixed ? int(rnd() % unsigned(kNumSkills)) : defaultSkill_; }
-    int startMoney_ = 800; bool knives_ = false; int reservedModel_ = -1;
+    int startMoney_ = 800; bool knives_ = false; bool follow_ = true; bool autoBhop_ = false; std::map<std::string, std::string> physinfo_; int reservedModel_ = -1;
     uint32_t rng_ = 0xB0757u;
     uint32_t rnd() { rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5; return rng_; }
     std::string pickName(bool ct);

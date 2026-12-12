@@ -493,7 +493,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     {   // the player as something bots can see
         std::vector<bot::Contact> pl;
         pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_});
-        constexpr float kTeammateSpeed = 0.9f;                  // 1 = same run speed as you
+        constexpr float kTeammateSpeed = 1.0f;                  // 1 = same run speed as you
         for (const auto& bp : bots_.bots()) bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
         bots_.tick(world_, dt, time_, pl);
     }
@@ -1066,8 +1066,8 @@ void Game::onCommand(const std::string& cmd) {
     }
     else if (doBuy(cmd)) {}
     else if (cmd.rfind("bot_", 0) == 0) { doBotCommand(cmd); }
-    else if (cmd.rfind("slj ", 0) == 0) { const bool on = cmd.size() > 4 && cmd[4] == '1'; pm_.setPhysinfo("slj", on ? "1" : "0"); SDL_Log("super long jump %s", on ? "on" : "off"); }
-    else if (cmd.rfind("autobhop ", 0) == 0) { const bool on = cmd.size() > 9 && cmd[9] == '1'; pm_.setAutoBhop(on); SDL_Log("autohop %s", on ? "on" : "off"); }
+    else if (cmd.rfind("slj ", 0) == 0) { const bool on = cmd.size() > 4 && cmd[4] == '1'; pm_.setPhysinfo("slj", on ? "1" : "0"); bots_.setPhysinfo("slj", on ? "1" : "0"); SDL_Log("super long jump %s", on ? "on" : "off"); }
+    else if (cmd.rfind("autobhop ", 0) == 0) { const bool on = cmd.size() > 9 && cmd[9] == '1'; pm_.setAutoBhop(on); bots_.setAutoBhop(on); SDL_Log("autohop %s", on ? "on" : "off"); }
     else if (cmd == "drop") dropWeapon();
     else if (cmd == "pickup") pickupWeapon(true);
     else if (cmd == "respawn" || cmd == "spawn_t") respawn(false);

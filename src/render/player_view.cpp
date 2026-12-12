@@ -86,7 +86,12 @@ bool PlayerView::setWeapon(const std::string& name) {
 
 int PlayerView::load(const std::string& dir, const mdl::FileReader& rd) {
     static const char* const names[kModels] = {"terror", "leet", "arctic", "guerilla", "urban", "gsg9", "sas", "gign"};
-    modelDir_ = dir + "../"; rd_ = rd; weaponName_.clear();
+    {   // parent folder of the player dir, resolved here: APK assets do not understand "models/player/../p_x.mdl"
+        std::string d = dir; while (!d.empty() && (d.back() == '/' || d.back() == '\\')) d.pop_back();
+        const size_t cut = d.find_last_of("/\\");
+        modelDir_ = cut == std::string::npos ? std::string() : d.substr(0, cut + 1);
+    }
+    rd_ = rd; weaponName_.clear();
     int n = 0;
     for (int i = 0; i < kModels; ++i) {
         const std::string nm = names[i];
