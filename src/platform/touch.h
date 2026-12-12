@@ -29,6 +29,11 @@ public:
     void loadTextures(SDL_Renderer* r, const std::string& dir); // dir/<basename>.png via stb_image
     void setScreen(int w, int h);                               // recompute pixel rects
     void event(const SDL_Event& e);
+    bool onControl(float x, float y) const {                    // is this pixel on a button or the joystick?
+        for (const Button& b : buttons_)
+            if ((b.kind == Kind::Button || b.kind == Kind::Joy) && x >= b.px.x && x <= b.px.x + b.px.w && y >= b.px.y && y <= b.px.y + b.px.h) return true;
+        return false;
+    }
     void loadWeaponIcons(SDL_Renderer* r, const std::string& dir);   // dir/<weapon>.png
     void setSlotIcon(const std::string& buttonName, const std::string& weapon);  // e.g. ("slot_primary","m4a1")
     void takeLook(float& dyaw, float& dpitch);                  // accumulated look since last call
@@ -53,6 +58,7 @@ private:
     std::unordered_map<std::string, SDL_Texture*> weaponIcons_;      // weapon name -> texture
     std::unordered_map<std::string, std::string> slotIcon_;          // button name -> weapon name
     static constexpr float kLookDegPerPx = 0.12f;
+    static constexpr float kButtonScale = 0.8f;                 // size of buttons and joystick; 1 = as in the layout file
     void press(Button& b);
     void release(Button& b);
     bool isHeld(const char* cmd) const;

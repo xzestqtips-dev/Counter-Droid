@@ -65,7 +65,8 @@ public:
             SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(127 * a)); const SDL_FRect bg{x0, y, cw, lh}; SDL_RenderFillRect(r, &bg);
             put(r, rows[size_t(i)].t, x0 + 2.f * S, y + 0.5f * S, S, rows[size_t(i)].c, a);
         }
-        box_ = {x0, bottom - float(maxRows) * lh, cw, float(maxRows) * lh + 4.f * S};
+        const int shown = last - first;                                                  // only the lines on screen can be tapped
+        box_ = shown > 0 ? SDL_FRect{x0, bottom - float(shown) * lh, cw, float(shown) * lh} : SDL_FRect{-1.f, -1.f, 0.f, 0.f};
         if (open_) {
             const float by = float(h) - 14.f * S;
             SDL_SetRenderDrawColor(r, 0, 0, 0, 127); const SDL_FRect bar{2.f * S, by, float(w) - 4.f * S, 12.f * S}; SDL_RenderFillRect(r, &bar);

@@ -40,10 +40,15 @@ bool Engine::init(int w, int h, const char* title) {
 #endif
     if (!forceCpu) SDL_SetHint(SDL_HINT_RENDER_DRIVER, glDriver);
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-    if (!SDL_CreateWindowAndRenderer(title, w, h, SDL_WINDOW_RESIZABLE, &window_, &renderer_)) {
+#ifdef __ANDROID__
+    const SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN;   // hides the status and navigation bars
+#else
+    const SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE;
+#endif
+    if (!SDL_CreateWindowAndRenderer(title, w, h, winFlags, &window_, &renderer_)) {
         SDL_Log("Window/renderer (%s) failed: %s - retrying with SDL's default renderer", forceCpu ? "default" : glDriver, SDL_GetError());
         SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
-        if (!SDL_CreateWindowAndRenderer(title, w, h, SDL_WINDOW_RESIZABLE, &window_, &renderer_)) {
+        if (!SDL_CreateWindowAndRenderer(title, w, h, winFlags, &window_, &renderer_)) {
             SDL_Log("Window failed: %s", SDL_GetError());
             return false;
         }
@@ -429,10 +434,11 @@ void Engine::event(const SDL_Event& e) {
             if (k != Chat::Key::None) SDL_StopTextInput(window_);
             return; }
         if (e.type == SDL_EVENT_MOUSE_WHEEL) { chat_.wheel(e.wheel.y); return; }
-        if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION) return;
+        if (e.type == SDL_EVENT_FINGER_DOWN) { chat_.closeBox(); SDL_StopTextInput(window_); return; }   // tap the screen to leave the chat
+        if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_MOTION) return;
     } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {   // T opens the chat (a tap on the chat area does too, for touch screens)
         bool openIt = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T;
-        if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); openIt = chat_.hit(e.tfinger.x * float(rw), e.tfinger.y * float(rh)); }
+        if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh); openIt = chat_.hit(fx, fy) && !touch_.onControl(fx, fy); }
         if (openIt) { chat_.openBox(); SDL_StartTextInput(window_); return; }
     }
     if (showMenu_) {   // the main menu owns all presses; releases still reach the controls so nothing sticks

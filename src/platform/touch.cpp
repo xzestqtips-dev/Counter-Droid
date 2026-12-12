@@ -62,6 +62,10 @@ void TouchControls::setScreen(int w, int h) {
         // Xash keeps the button's pixel aspect (height/width) when the screen shape changes.
         if (b.aspect > 0 && b.kind == Kind::Button) h01 = w01 * scrW_ / scrH_ * b.aspect;
         b.px = { b.x1 * scrW_, b.y1 * scrH_, w01 * scrW_, h01 * scrH_ };
+        if (b.kind == Kind::Button || b.kind == Kind::Joy) {    // shrink around the centre
+            const float dx = b.px.w * (1.f - kButtonScale), dy = b.px.h * (1.f - kButtonScale);
+            b.px = { b.px.x + dx * .5f, b.px.y + dy * .5f, b.px.w - dx, b.px.h - dy };
+        }
     }
 }
 
