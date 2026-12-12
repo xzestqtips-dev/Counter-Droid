@@ -17,6 +17,8 @@ namespace gw { class GpuWorld; }
 
 // How much a muzzle flash brightens the gun at its peak (the engine adds a dlight at the eye for ~0.1 s). 0 disables it.
 static constexpr float kFlashGunLight = 0.3f;
+// Speed of the firing animation (the "shoot*" sequences) relative to the model's own fps: 1 = stock, lower = slower. Reload / draw / idle are not touched.
+static constexpr float kFireAnimSpeed = 0.75f;
 
 // The gun is rasterized on the CPU; above this many screen lines it is rendered smaller and upscaled (linear) to keep phones fast.
 // Raise it (or set it huge) for full-resolution rendering.

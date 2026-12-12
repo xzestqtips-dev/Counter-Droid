@@ -199,7 +199,8 @@ void ViewModel::update(float dt) {
     if (flash_.shown) flash_.life -= dt;                          // lives until it has been drawn once, then 0.01 s
     flashLight_ = flashLight_ > 0.f ? std::max(0.f, flashLight_ - dt / 0.1f) : 0.f;
     if (!cur_ || seq_ < 0) return;
-    const bool finished = cur_->model.advance(seq_, frame_, dt);
+    const float animDt = seqName_.compare(0, 5, "shoot") == 0 ? dt * kFireAnimSpeed : dt;   // firing animation: tunable speed
+    const bool finished = cur_->model.advance(seq_, frame_, animDt);
     {   // studio events between the previous and the new frame (frame 0 included on the first update of a sequence)
         const float last = float(cur_->model.sequences()[seq_].numFrames);
         const bool wrapped = frame_ < evFrame_;
