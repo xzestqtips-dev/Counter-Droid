@@ -539,9 +539,14 @@ void Engine::frame() {
         const SDL_Color col = ev.killerYou ? SDL_Color{255, 235, 140, 255} : ev.victimYou ? SDL_Color{255, 120, 100, 255} : SDL_Color{230, 230, 230, 255};
         chat_.add(killmsg::make(ev.killer, ev.victim, ev.weapon, ev.headshot, killCount_), col);
     }
+    {   // weapon pictures on the slot buttons follow what you actually own
+        const cs::Id pri = game_.arsenal().inSlot(cs::Slot::Primary), sec = game_.arsenal().inSlot(cs::Slot::Pistol);
+        touch_.setSlotIcon("slot_primary", pri == cs::Id::None ? "" : cs::name(pri));
+        touch_.setSlotIcon("slot_pistol", sec == cs::Id::None ? "" : cs::name(sec));
+    }
     std::vector<std::string> cmds = touch_.takeCommands();
     for (std::string& c : input_.takeCommands()) cmds.push_back(std::move(c));      // gamepad buttons
-    for (const std::string& c : cmds) { if (c == "buy") { loadMenuTheme(assets_); buyMenu_.toggle(); } else if (c == "menu") { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; } else game_.onCommand(c); }
+    for (const std::string& c : cmds) { if (c == "buy") { loadMenuTheme(assets_); buyMenu_.toggle(); } else if (c == "menu" || c == "cancelselect") { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; } else game_.onCommand(c); }
     { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
     {
         const PlayerState& ps = game_.player();

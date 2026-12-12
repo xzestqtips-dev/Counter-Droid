@@ -1,5 +1,5 @@
 #pragma once
-// Minecraft Java style chat: bottom-left, newest line at the bottom, each line on a translucent black strip.
+// Minecraft Java style chat: bottom-left, newest line at the bottom, drop-shadowed text, no background.
 // Closed: the last 10 lines show for 10 s, then fade out.  Open (T): the input bar sits along the bottom edge, the older lines stay visible
 // (20 rows, history of 100 lines, mouse wheel / PageUp / PageDown scroll), Up / Down walk through what you sent, Enter sends, Esc closes.
 #include <SDL3/SDL.h>
@@ -39,7 +39,7 @@ public:
     bool hit(float x, float y) const { return x >= box_.x && x <= box_.x + box_.w && y >= box_.y && y <= box_.y + box_.h; }   // last drawn chat area (tap = open)
 
     void draw(SDL_Renderer* r, int w, int h) {
-        const int sc = std::clamp(h / 240, 1, 4); const float S = float(sc), lh = 9.f * S;
+        const int sc = std::clamp(h / 360, 1, 3); const float S = float(sc), lh = 9.f * S;
         const int cols = std::clamp(int((float(w) * .6f) / (8.f * S)), 20, 70);               // chat width in characters
         const float cw = float(cols) * 8.f * S + 4.f * S, x0 = 2.f * S;
         struct Row { std::string t; SDL_Color c; float age; };
@@ -62,14 +62,12 @@ public:
             if (!open_) a = std::clamp((10.f - rows[size_t(i)].age) / 1.f, 0.f, 1.f);          // fades over the last second
             if (a <= 0.f) continue;
             const float y = bottom - float(last - i) * lh;
-            SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(127 * a)); const SDL_FRect bg{x0, y, cw, lh}; SDL_RenderFillRect(r, &bg);
             put(r, rows[size_t(i)].t, x0 + 2.f * S, y + 0.5f * S, S, rows[size_t(i)].c, a);
         }
         const int shown = last - first;                                                  // only the lines on screen can be tapped
         box_ = shown > 0 ? SDL_FRect{x0, bottom - float(shown) * lh, cw, float(shown) * lh} : SDL_FRect{-1.f, -1.f, 0.f, 0.f};
         if (open_) {
             const float by = float(h) - 14.f * S;
-            SDL_SetRenderDrawColor(r, 0, 0, 0, 127); const SDL_FRect bar{2.f * S, by, float(w) - 4.f * S, 12.f * S}; SDL_RenderFillRect(r, &bar);
             std::string shown = input_; const size_t cap = size_t(std::max(1.f, (float(w) - 12.f * S) / (8.f * S)) - 1);
             if (shown.size() > cap) shown = shown.substr(shown.size() - cap);
             blink_ = int(float(SDL_GetTicks()) / 300.f) & 1;
