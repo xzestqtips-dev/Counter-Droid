@@ -468,8 +468,69 @@ void Engine::event(const SDL_Event& e) {
             buyMenu_.onMove(c.motion.x, c.motion.y, rw, rh, game_); return; }
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) return;
     }
+    if (inGame_ && !showMenu_ && game_.dead()) {   // spectating: pick whom to watch
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+            const SDL_Scancode k = e.key.scancode;
+            if (k == SDL_SCANCODE_LEFT || k == SDL_SCANCODE_A || k == SDL_SCANCODE_Q) { specCycle(-1); return; }
+            if (k == SDL_SCANCODE_RIGHT || k == SDL_SCANCODE_D || k == SDL_SCANCODE_E || k == SDL_SCANCODE_SPACE) { specCycle(+1); return; }
+        }
+        if (!touch_.enabled && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (e.button.button == SDL_BUTTON_LEFT) specCycle(+1); else if (e.button.button == SDL_BUTTON_RIGHT) specCycle(-1);
+            return; }
+        if (e.type == SDL_EVENT_FINGER_DOWN) {
+            int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
+            const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh);
+            for (int i = 0; i < 2; ++i) { const SDL_FRect& b = specBtn_[i]; if (fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h) { specCycle(i ? +1 : -1); return; } }
+        }
+    }
     input_.handleEvent(e);
     touch_.event(e);
+}
+
+// Living players you can watch: your mates in a team game (everybody still alive when none of them is, and in free for all).
+std::vector<const bot::Bot*> Engine::specList() const {
+    std::vector<const bot::Bot*> all, mates;
+    for (const auto& b : game_.bots()) {
+        if (!b->alive) continue;
+        all.push_back(b.get());
+        if (!game_.freeForAll() && b->ct == game_.isCT()) mates.push_back(b.get());
+    }
+    return (!game_.freeForAll() && !mates.empty()) ? mates : all;
+}
+
+// dir = +1 next, -1 previous. Starts from whoever the camera follows now (your killer until you pick someone).
+void Engine::specCycle(int dir) {
+    const std::vector<const bot::Bot*> v = specList();
+    if (v.empty()) { specManual_ = false; return; }
+    int cur = -1, from = specManual_ ? specId_ : (game_.killerBot() ? game_.killerBot()->id : -1);
+    for (size_t i = 0; i < v.size(); ++i) if (v[i]->id == from) cur = int(i);
+    const int n = int(v.size());
+    const int idx = cur < 0 ? (dir > 0 ? 0 : n - 1) : ((cur + dir) % n + n) % n;
+    specId_ = v[size_t(idx)]->id; specManual_ = true;
+}
+
+void Engine::drawSpectatorUi(int w, int h) {
+    const float u = std::max(1.f, float(h) / 360.f);                       // 1 unit = one 8-px debug glyph cell at 1x
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    auto text = [&](const std::string& s, float cx, float cy, float sc, Uint8 r, Uint8 g, Uint8 b) {
+        const float len = float(s.size()) * 8.f * sc;
+        SDL_SetRenderScale(renderer_, sc, sc);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255); SDL_RenderDebugText(renderer_, (cx - len * .5f) / sc + 1.f, cy / sc + 1.f, s.c_str());
+        SDL_SetRenderDrawColor(renderer_, r, g, b, 255); SDL_RenderDebugText(renderer_, (cx - len * .5f) / sc, cy / sc, s.c_str());
+        SDL_SetRenderScale(renderer_, 1.f, 1.f);
+    };
+    if (!specName_.empty()) {
+        text("SPECTATING", w * .5f, 6.f * u, u, 190, 196, 170);
+        text(specName_, w * .5f, 6.f * u + 12.f * u, u * 1.5f, 255, 235, 140);
+    }
+    const float bw = 34.f * u, bh = 24.f * u, y = h - bh - 10.f * u, gap = 70.f * u;
+    specBtn_[0] = {w * .5f - gap - bw, y, bw, bh}; specBtn_[1] = {w * .5f + gap, y, bw, bh};
+    for (int i = 0; i < 2; ++i) {
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 130); SDL_RenderFillRect(renderer_, &specBtn_[i]);
+        SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 200); SDL_RenderRect(renderer_, &specBtn_[i]);
+        text(i ? ">" : "<", specBtn_[i].x + bw * .5f, specBtn_[i].y + bh * .5f - 4.f * u * 1.5f, u * 1.5f, 255, 255, 255);
+    }
+    text(touch_.enabled ? "tap < > to change player" : "Left / Right or click: change player", w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
 }
 
 void Engine::frame() {
@@ -545,6 +606,7 @@ void Engine::frame() {
         touch_.setSlotIcon("slot_pistol", sec == cs::Id::None ? "" : cs::name(sec));
     }
     if (buyMenu_.isOpen() && !game_.canShop()) buyMenu_.close();   // left the base / buy time over
+    touch_.setSuppressed(inGame_ && game_.dead());
     touch_.setVisible("shop", game_.canShop());
     touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
@@ -706,8 +768,9 @@ void Engine::frame() {
     }
     if (worldCamOk_ && game_.map() && !gpu_.ready() && inGame_) { dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.drops(), &worldFb_); dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.nadeBodies(), &worldFb_); }
     if (worldCamOk_ && game_.map() && !gpu_.ready()) brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);   // behind the gun, over the world
-    viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
-    if (game_.arsenal().fov() <= 40) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
+    const bool spectating = inGame_ && game_.dead();                          // dead: no gun in your hands, no scope
+    if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    if (game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
         const float cx = w * .5f, cy = h * .5f, rad = h * .5f;
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
         const SDL_FRect left{0.f, 0.f, cx - rad, float(h)}, right{cx + rad, 0.f, w - cx - rad, float(h)};
@@ -744,7 +807,7 @@ void Engine::frame() {
     }
     red_.track(game_.health());
     red_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));   // under the HUD
-    touch_.draw(renderer_);
+    if (inGame_ && game_.dead() && !showMenu_) drawSpectatorUi(w, h); else touch_.draw(renderer_);
     if (!buyMenu_.isOpen()) {
         const auto& a = game_.arsenal(); const auto& eco = game_.economy();
         const bool gun = a.clip() > 0 || a.reserve() > 0;
@@ -805,7 +868,7 @@ void Engine::drawWorld(int w, int h) {
         if (inGame_) { dropView_.collect(game_.map(), cam, game_.drops(), meshItems_); dropView_.collect(game_.map(), cam, game_.nadeBodies(), meshItems_); }
         gpu_.setMap(game_.map());
         {   // EF_MUZZLEFLASH dlight: a short warm light just in front of the muzzle, radius 100-131 units like the engine's, fading over ~0.1 s
-            const float lvl = (inGame_ && !showMenu_) ? viewModel_.flashLevel() : 0.f;
+            const float lvl = (inGame_ && !showMenu_ && !game_.dead()) ? viewModel_.flashLevel() : 0.f;
             if (lvl > 0.f) {
                 float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
                 const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
@@ -821,7 +884,7 @@ void Engine::drawWorld(int w, int h) {
     wr::render(*game_.map(), cam, worldFb_, &sky_, &game_.decals(), &decalTex_, &game_.puffs(), &puffSpr_);
     playerView_.render(game_.map(), actors_, cam, worldFb_);
     {   // EF_MUZZLEFLASH dlight on the CPU fallback too (same position / radius / colour as the GPU path)
-        const float lvl = (inGame_ && !showMenu_) ? viewModel_.flashLevel() : 0.f;
+        const float lvl = (inGame_ && !showMenu_ && !game_.dead()) ? viewModel_.flashLevel() : 0.f;
         if (lvl > 0.f) {
             float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
             const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
@@ -944,12 +1007,17 @@ void Engine::deathCam(wr::Camera& cam) {
     constexpr float kHold = 2.5f, kBack = 90.f, kUp = 28.f, kDeg = 57.2957795f, kRad = 0.01745329252f;
     if (!selfWasDead_) collectActors();                                      // first dead frame: freezes the body where you fell
     const float t = game_.deadFor();
-    const bot::Bot* kb = t >= kHold ? game_.killerBot() : nullptr;
+    const bot::Bot* kb = nullptr;
+    if (specManual_) {                                                       // you picked someone: follow him at once; when he dies, move on to the next
+        kb = game_.botManager().byId(specId_);
+        if (!kb || !kb->alive) { specCycle(+1); kb = specManual_ ? game_.botManager().byId(specId_) : nullptr; }
+    } else if (t >= kHold) kb = game_.killerBot();
     if (kb && !kb->alive) kb = nullptr;
+    specName_ = kb ? kb->name : std::string();
     float focus[3], yaw;
     if (kb) { for (int i = 0; i < 3; ++i) focus[i] = kb->origin[i]; focus[2] += 24.f; yaw = kb->yaw; }   // behind and a little above
     else    { for (int i = 0; i < 3; ++i) focus[i] = selfBody_.pos[i]; yaw = selfBody_.yaw; }
-    const float ease = kb ? 1.f : 1.f - std::exp(-4.f * t);                 // pull-back eases out
+    const float ease = kb || specManual_ ? 1.f : 1.f - std::exp(-4.f * t);                 // pull-back eases out
     const float back = kBack * ease, up = kUp * ease + (kb ? 6.f : 0.f);
     const float cy = std::cos(yaw * kRad), sy = std::sin(yaw * kRad);
     // both views sit behind the focus (the body, or the killer) relative to its facing
@@ -974,7 +1042,7 @@ void Engine::collectActors() {
                              playerView_.play(selfBody_, p.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
         selfBody_.model = playerModel_; selfBody_.weapon = "knife";
         actors_.push_back(selfBody_);
-    } else selfWasDead_ = false;
+    } else { selfWasDead_ = false; specManual_ = false; specId_ = -1; specName_.clear(); }
     for (const auto& kv : botAnim_) actors_.push_back(kv.second.a);
 }
 

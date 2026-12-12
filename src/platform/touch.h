@@ -30,8 +30,10 @@ public:
     void loadTextures(SDL_Renderer* r, const std::string& dir); // dir/<basename>.png via stb_image
     void setScreen(int w, int h);                               // recompute pixel rects
     void event(const SDL_Event& e);
+    void setSuppressed(bool on);                                // dead / spectating: nothing drawn, nothing pressable, held buttons let go
     void setVisible(const std::string& buttonName, bool on) { if (on) hidden_.erase(buttonName); else hidden_.insert(buttonName); }
     bool onControl(float x, float y) const {                    // is this pixel on a button or the joystick?
+        if (suppressed_) return false;
         for (const Button& b : buttons_)
             if ((b.kind == Kind::Button || b.kind == Kind::Joy) && !hidden_.count(b.name) && x >= b.px.x && x <= b.px.x + b.px.w && y >= b.px.y && y <= b.px.y + b.px.h) return true;
         return false;
@@ -55,6 +57,7 @@ private:
     std::vector<std::string> commands_;
     float scrW_ = 1920, scrH_ = 1080, lookYaw_ = 0, lookPitch_ = 0;
     int joyIdx_ = -1, moveIdx_ = -1, lookIdx_ = -1;
+    bool suppressed_ = false;
     bool duckToggled_ = false;                  // "toggleduck" button: tap to crouch, tap again to stand
     SDL_Texture* joyTex_ = nullptr;
     std::unordered_map<std::string, SDL_Texture*> textures_owned_;

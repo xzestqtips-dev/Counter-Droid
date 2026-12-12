@@ -59,6 +59,11 @@ private:
     SDL_Texture* previewTex_ = nullptr;
     float previewT_ = 0;
     void deathCam(wr::Camera& cam);
+    // Spectating (while dead): the camera follows a living player you pick (Left / Right, click, or the < > buttons); until you pick one it follows your killer.
+    int specId_ = -1; bool specManual_ = false; std::string specName_; SDL_FRect specBtn_[2] = {};
+    std::vector<const bot::Bot*> specList() const;
+    void specCycle(int dir);
+    void drawSpectatorUi(int w, int h);
     void buildStandIns();                // dummies on the spawn points of the loaded map
     void scanMaps();                     // maps_ = every maps/<name>.glb (+ maps/maps.txt), curMap_ included
     std::string assets_, curMap_;

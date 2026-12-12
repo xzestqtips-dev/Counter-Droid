@@ -126,8 +126,17 @@ void TouchControls::release(Button& b) {
 
 static bool inside(const SDL_FRect& r, float x, float y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
 
+void TouchControls::setSuppressed(bool on) {
+    if (on == suppressed_) return;
+    suppressed_ = on;
+    if (!on) return;
+    for (auto& kv : fingers_) if (kv.second.role == Finger::Btn) release(buttons_[kv.second.btn]);   // let go of everything that was held
+    fingers_.clear(); held_.clear(); duckToggled_ = false; lookYaw_ = lookPitch_ = 0;
+}
+
 void TouchControls::event(const SDL_Event& e) {
     if (!enabled) return;
+    if (suppressed_ && e.type == SDL_EVENT_FINGER_DOWN) return;
     const bool down = e.type == SDL_EVENT_FINGER_DOWN;
     const bool up = e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED;
     const bool move = e.type == SDL_EVENT_FINGER_MOTION;
@@ -189,7 +198,7 @@ void TouchControls::analog(float& fwd, float& side) const {
 }
 
 void TouchControls::merge(UserCmd& c) const {
-    if (!enabled) return;
+    if (!enabled || suppressed_) return;
     float fwd, side; analog(fwd, side);
     if (fwd != 0 || side != 0) { c.forwardmove = fwd; c.sidemove = side; }
     c.fire    |= isHeld("+attack");
@@ -202,7 +211,7 @@ void TouchControls::merge(UserCmd& c) const {
 }
 
 void TouchControls::draw(SDL_Renderer* r) const {
-    if (!enabled) return;
+    if (!enabled || suppressed_) return;
     for (const auto& b : buttons_) {
         if (b.kind == Kind::Look || b.kind == Kind::Move || hidden_.count(b.name)) continue;
         const bool on = b.pressCount > 0;
