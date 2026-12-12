@@ -116,7 +116,7 @@ void Game::loadHitboxes(const std::string& assets) {
     SDL_Log("hitboxes: %zu boxes from leet.mdl", hbModel_.hitboxes().size());
 }
 
-// The ray against an actor's hitboxes: the model stands on the hull's floor, centred on it, turned by the actor's yaw.
+// The ray against an actor's hitboxes. Player models have their origin at the hull centre (feet at -36), the same place they are drawn.
 int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], float& t, int& group) const {
     if (!hbReady_) return -1;
     float yaw;
@@ -124,7 +124,7 @@ int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], 
     else if (const bot::Bot* b = bots_.byId(ab.id)) yaw = b->yaw;
     else return -1;
     const bool duck = ab.box.mx[2] - ab.box.mn[2] < 54.f;                       // 72 standing, 36 crouched
-    const float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f, oz = ab.box.mn[2];
+    const float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f, oz = (ab.box.mn[2] + ab.box.mx[2]) * .5f;
     const float k = 0.0174532925f, c = std::cos(yaw * k), sn = std::sin(yaw * k);
     auto toModel = [&](const float* p, float* o) { const float dx = p[0] - ox, dy = p[1] - oy; o[0] = dx * c + dy * sn; o[1] = -dx * sn + dy * c; o[2] = p[2] - oz; };
     float ms[3], me[3]; toModel(s, ms); toModel(e, me);
