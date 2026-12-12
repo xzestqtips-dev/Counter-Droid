@@ -39,6 +39,7 @@ bool Engine::init(int w, int h, const char* title) {
     const char* glDriver = "opengl";
 #endif
     if (!forceCpu) SDL_SetHint(SDL_HINT_RENDER_DRIVER, glDriver);
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     if (!SDL_CreateWindowAndRenderer(title, w, h, SDL_WINDOW_RESIZABLE, &window_, &renderer_)) {
         SDL_Log("Window/renderer (%s) failed: %s - retrying with SDL's default renderer", forceCpu ? "default" : glDriver, SDL_GetError());
         SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
