@@ -246,7 +246,7 @@ private:
     std::vector<KillMsg> feed_;
     std::vector<KillEvent> killEvents_;
     std::vector<DmgDealt> dmgDealt_;
-    int netRole_ = 0, netId_ = 0; unsigned matchSerial_ = 0, dropSeq_ = 0; bool swapSpawns_ = false, suppressDropEv_ = false;
+    int netRole_ = 0, netId_ = 0; unsigned matchSerial_ = 0, dropSeq_ = 0; mutable std::vector<float> spawnFloor_; bool swapSpawns_ = false, suppressDropEv_ = false;
     int sentPhase_ = -1, sentRound_ = -1, lastWinner_ = -1; float clockT_ = 0;
     std::vector<NetRound> netRounds_; std::vector<NetDrop> netDrops_;
     void netRoundEmit(float dt);

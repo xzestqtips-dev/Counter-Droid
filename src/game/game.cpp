@@ -637,10 +637,24 @@ bool Game::inBuyZone() const {
     constexpr float kRadius = 450.f, kHeight = 150.f;
     if (!hasMap_ || map_.spawns().empty()) return true;         // test level: no bases
     const bool side = ct_ != swapSpawns_;                      // Classic: the sides trade bases every round
-    for (const map::Spawn& sp : map_.spawns()) {
+    // The .cfg spawn z is a DROP height (dust2: 400), not the floor: find the floor under each spawn once, like findSpawn() does.
+    std::vector<float> fl = spawnFloor_;
+    if (fl.size() != map_.spawns().size()) {
+        fl.clear(); bool allHit = true;
+        const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
+        for (const map::Spawn& sp : map_.spawns()) {
+            const float a[3] = {sp.origin[0], sp.origin[1], sp.origin[2] + 36}, z[3] = {a[0], a[1], a[2] - 4096};
+            const SweepResult dn = sweepWorld(world_, a, z, mn, mx);
+            const bool ok = dn.hit && !dn.startsolid; allHit = allHit && ok;
+            fl.push_back(ok ? dn.endpos[2] + 1 : sp.origin[2]);
+        }
+        if (allHit) spawnFloor_ = fl;                            // keep it only when every spawn found its floor (else try again next call)
+    }
+    for (size_t i = 0; i < map_.spawns().size(); ++i) {
+        const map::Spawn& sp = map_.spawns()[i];
         if (sp.ct != side) continue;
         const float dx = player_.origin[0] - sp.origin[0], dy = player_.origin[1] - sp.origin[1];
-        if (dx * dx + dy * dy <= kRadius * kRadius && std::fabs(player_.origin[2] - sp.origin[2]) <= kHeight) return true;
+        if (dx * dx + dy * dy <= kRadius * kRadius && std::fabs(player_.origin[2] - fl[i]) <= kHeight) return true;
     }
     return false;
 }
@@ -657,7 +671,7 @@ bool Game::weaponInReach() const {
 
 bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     std::string err;
-    bots_.kickAll(true); nav_ = nav::Graph(); bots_.setNav(nullptr);
+    bots_.kickAll(true); nav_ = nav::Graph(); bots_.setNav(nullptr); spawnFloor_.clear();
     hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     world_.boxes.clear(); world_.mesh.clear();
     if (hasMap_) {
