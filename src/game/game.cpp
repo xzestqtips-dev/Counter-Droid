@@ -492,6 +492,8 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     {   // the player as something bots can see
         std::vector<bot::Contact> pl;
         pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_});
+        constexpr float kTeammateSpeed = 0.8f;                  // 1 = same run speed as you
+        for (const auto& bp : bots_.bots()) bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
         bots_.tick(world_, dt, time_, pl);
     }
     for (const auto& bp : bots_.bots()) {                          // bots' footsteps / jumps / landings, 3D at their feet

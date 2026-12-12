@@ -52,6 +52,7 @@ constexpr int kMaxNameLen = 15;
 // ---- one bot ----------------------------------------------------------------------------------------------------------
 class Bot {
 public:
+    float speedScale = 1.f;   // run speed multiplier (the player's teammates are slowed down)
     int id = 0;                                   // actor id (>= 1); the human player is kActorPlayer (0)
     std::string name = "Bot";
     bool ct = false;

@@ -475,7 +475,7 @@ void Bot::step(float dt, double now, const std::vector<Contact>& others) {
     ev_.sfx.clear();
     arsenal.update(now, in, ev_);
     if (!ev_.shots.empty()) { lastFire_ = now; shotsFired += int(ev_.shots.size()); }
-    pm_->setMaxSpeed(arsenal.maxSpeed());
+    pm_->setMaxSpeed(arsenal.maxSpeed() * speedScale);
     weapon = cs::name(arsenal.current());
     const bool idle = (!nav_ || !wander_) && !combat_ && c.forwardmove == 0 && c.sidemove == 0 && !c.jump && !c.duck && !c.fire && !c.reload;
     sleeping_ = idle && onGround && std::fabs(velocity[0]) < 0.5f && std::fabs(velocity[1]) < 0.5f && std::fabs(velocity[2]) < 0.5f;
