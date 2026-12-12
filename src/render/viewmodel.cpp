@@ -281,7 +281,7 @@ void ViewModel::drawFlash(SDL_Renderer* r, const vm::Placement& pl, const vm::Vi
     float p[3]; cur_->model.attachmentPos(att, bones_, p);        // model space, same bones the mesh was built with
     float c[3]; for (int i = 0; i < 3; ++i) c[i] = pl.R[i][0]*p[0] + pl.R[i][1]*p[1] + pl.R[i][2]*p[2] + pl.t[i];
     if (c[0] < 1.f) return;
-    const float f = (v.w * 0.5f) / std::tan(v.fov * 0.5f * 0.01745329252f), k = f / c[0];
+    const float k = vm::focal(v) / c[0];
     const spr::Frame& fr = st.spr.frames[flash_.frame];
     const float sc = flash_.scale, th = flash_.roll * 0.01745329252f, ct = std::cos(th), sn = std::sin(th);
     const float cx = v.w * 0.5f + (-c[1]) * k, cy = v.h * 0.5f - c[2] * k;      // sprite origin on screen (camera y is left)

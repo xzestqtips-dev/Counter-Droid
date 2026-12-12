@@ -1,4 +1,5 @@
 #include "render/zlayer.h"
+#include <algorithm>
 
 namespace zr {
 
@@ -11,7 +12,9 @@ void Layer::present(SDL_Renderer* r) {
     const int bw = tgt_.bufW(), bh = tgt_.bufH();
     if (bw <= 0 || bh <= 0) return;
     if (!tex_ || bw > texW_ || bh > texH_) {
-        const int nw = bw > texW_ ? bw : texW_, nh = bh > texH_ ? bh : texH_;
+        // Allocate screen-sized once: re-creating the texture as the knife turns (inspect) blanked it for a frame.
+        int ow = 0, oh = 0; SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
+        const int nw = std::max({bw, texW_, ow + 2}), nh = std::max({bh, texH_, oh + 2});
         release();
         tex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, nw, nh);
         if (!tex_) { SDL_Log("zlayer: %s", SDL_GetError()); return; }

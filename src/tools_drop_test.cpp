@@ -25,7 +25,7 @@ int main() {
     CHECK(!g.dead(), "the test player is alive");
 
     // ---- Drop button / G ----
-    CHECK(g.droppableName().empty(), "a new life starts with the knife in hand: nothing droppable");
+    CHECK(g.arsenal().current() == Id::Glock18, "a new life starts with the pistol in hand");
     g.arsenal().selectSlot(2); run(g, 1.0);
     CHECK(g.droppableName() == "glock18", "pistol in hand: droppable \"%s\"", g.droppableName().c_str());
     g.arsenal().selectSlot(3); run(g, 1.0);

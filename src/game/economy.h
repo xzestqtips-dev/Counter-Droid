@@ -12,7 +12,7 @@ constexpr float kBuyTime  = 90.f;    // mp_buytime 1.5 min
 
 enum class Team { T, CT };
 enum class Item { Vest, VestHelm, Defuser, NVGs };
-enum class Result { Ok, NoMoney, WrongTeam, AlreadyOwned, AmmoFull, NoWeapon, BuyTimeOver, Unknown };
+enum class Result { Ok, NoMoney, WrongTeam, AlreadyOwned, AmmoFull, NoWeapon, BuyTimeOver, NotInBase, Unknown };
 const char* message(Result r);
 
 // Which team may buy a weapon: all of them, for both teams (CS 1.6's T/CT-only guns are unlocked). Defuse kit is still CT-only.

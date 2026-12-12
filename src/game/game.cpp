@@ -613,7 +613,32 @@ void Game::updateEffects(float dt) {
     });
 }
 
-void Game::giveDefaultPistol() { arsenal_.give(ct_ ? cs::Id::USP : cs::Id::Glock18); }
+void Game::giveDefaultPistol() {                               // spawn with the pistol in hand, not the knife
+    const cs::Id id = ct_ ? cs::Id::USP : cs::Id::Glock18;
+    arsenal_.give(id); arsenal_.select(id);
+}
+
+bool Game::inBuyZone() const {
+    constexpr float kRadius = 450.f, kHeight = 150.f;
+    if (!hasMap_ || map_.spawns().empty()) return true;         // test level: no bases
+    const bool side = ct_ != swapSpawns_;                      // Classic: the sides trade bases every round
+    for (const map::Spawn& sp : map_.spawns()) {
+        if (sp.ct != side) continue;
+        const float dx = player_.origin[0] - sp.origin[0], dy = player_.origin[1] - sp.origin[1];
+        if (dx * dx + dy * dy <= kRadius * kRadius && std::fabs(player_.origin[2] - sp.origin[2]) <= kHeight) return true;
+    }
+    return false;
+}
+
+bool Game::weaponInReach() const {
+    if (dead_) return false;
+    for (const WeaponDrop& d : drops_) {
+        const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1];
+        if (time_ >= d.pickupAt && std::fabs(d.pos[2] - player_.origin[2]) <= drops::kPickupZ &&
+            dx * dx + dy * dy < drops::kPickupRange * drops::kPickupRange) return true;
+    }
+    return false;
+}
 
 bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     std::string err;
@@ -1053,6 +1078,9 @@ void Game::onCommand(const std::string& cmd) {
 bool Game::doBuy(const std::string& cmd) {
     auto arg = [&](size_t n) { return cmd.size() > n ? cmd.substr(n) : std::string(); };
     eco::Result r = eco::Result::Unknown;
+    const bool purchase = cmd.rfind("buy", 0) == 0 || cmd == "primammo" || cmd == "secammo" ||
+                          cmd == "vest" || cmd == "vesthelm" || cmd == "defuser" || cmd == "nvgs";
+    if (purchase && !inBuyZone()) { lastBuy_ = eco::Result::NotInBase; ++buySerial_; return true; }
     if (cmd.rfind("buy ", 0) == 0) {
         std::string n = arg(4);
         if (n == "flash") n = "flashbang"; else if (n == "smoke" || n == "sgren") n = "smokegrenade";
@@ -1170,6 +1198,7 @@ void Game::beginRound() {
     if (dead_) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); }
     health_ = 100;
     respawn(ct_);                                                  // team spawn, buy timer back to full
+    if (arsenal_.current() == cs::Id::Knife) arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
 }
 
 void Game::applyRoundEnd(int winner) {

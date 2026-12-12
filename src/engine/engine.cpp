@@ -453,7 +453,7 @@ void Engine::event(const SDL_Event& e) {
         if (e.type != SDL_EVENT_KEY_UP && e.type != SDL_EVENT_FINGER_UP && e.type != SDL_EVENT_MOUSE_BUTTON_UP) return;
     } else if (esc && !buyMenu_.isOpen()) { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; return; }   // Esc in game = pause menu
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-        if (e.key.scancode == SDL_SCANCODE_B) { loadMenuTheme(assets_); buyMenu_.toggle(); }
+        if (e.key.scancode == SDL_SCANCODE_B) { if (buyMenu_.isOpen() || game_.canShop()) { loadMenuTheme(assets_); buyMenu_.toggle(); } }
         else if (buyMenu_.isOpen()) runBuy(buyMenu_.onKey(e.key.scancode, game_));      // 1-9 pick, 0 back/exit, Esc closes
         if (e.key.scancode == SDL_SCANCODE_G && inGame_ && !buyMenu_.isOpen()) game_.onCommand("drop");   // CS default: G drops the weapon in your hands
     }
@@ -544,9 +544,12 @@ void Engine::frame() {
         touch_.setSlotIcon("slot_primary", pri == cs::Id::None ? "" : cs::name(pri));
         touch_.setSlotIcon("slot_pistol", sec == cs::Id::None ? "" : cs::name(sec));
     }
+    if (buyMenu_.isOpen() && !game_.canShop()) buyMenu_.close();   // left the base / buy time over
+    touch_.setVisible("shop", game_.canShop());
+    touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
     for (std::string& c : input_.takeCommands()) cmds.push_back(std::move(c));      // gamepad buttons
-    for (const std::string& c : cmds) { if (c == "buy") { loadMenuTheme(assets_); buyMenu_.toggle(); } else if (c == "menu" || c == "cancelselect") { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; } else game_.onCommand(c); }
+    for (const std::string& c : cmds) { if (c == "buy") { if (buyMenu_.isOpen() || game_.canShop()) { loadMenuTheme(assets_); buyMenu_.toggle(); } } else if (c == "menu" || c == "cancelselect") { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; } else game_.onCommand(c); }
     { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
     {
         const PlayerState& ps = game_.player();

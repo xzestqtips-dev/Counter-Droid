@@ -138,7 +138,7 @@ void TouchControls::event(const SDL_Event& e) {
     if (down) {
         Finger f; f.cx = f.x = x; f.cy = f.y = y;
         for (int i = (int)buttons_.size() - 1; i >= 0 && f.role == Finger::None; --i) {
-            if (buttons_[i].kind == Kind::Button && inside(buttons_[i].px, x, y)) {
+            if (buttons_[i].kind == Kind::Button && inside(buttons_[i].px, x, y) && !hidden_.count(buttons_[i].name)) {
                 f.role = Finger::Btn; f.btn = i; press(buttons_[i]);
             }
         }
@@ -204,7 +204,7 @@ void TouchControls::merge(UserCmd& c) const {
 void TouchControls::draw(SDL_Renderer* r) const {
     if (!enabled) return;
     for (const auto& b : buttons_) {
-        if (b.kind == Kind::Look || b.kind == Kind::Move) continue;
+        if (b.kind == Kind::Look || b.kind == Kind::Move || hidden_.count(b.name)) continue;
         const bool on = b.pressCount > 0;
         SDL_FRect d = b.px;
         if (on) { d.x += d.w * 0.04f; d.y += d.h * 0.04f; d.w *= 0.92f; d.h *= 0.92f; }

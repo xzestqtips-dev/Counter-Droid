@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include "platform/input.h"
 
 // Touch controls driven by a Xash3D touch layout (touch_addbutton lines), so the
@@ -29,9 +30,10 @@ public:
     void loadTextures(SDL_Renderer* r, const std::string& dir); // dir/<basename>.png via stb_image
     void setScreen(int w, int h);                               // recompute pixel rects
     void event(const SDL_Event& e);
+    void setVisible(const std::string& buttonName, bool on) { if (on) hidden_.erase(buttonName); else hidden_.insert(buttonName); }
     bool onControl(float x, float y) const {                    // is this pixel on a button or the joystick?
         for (const Button& b : buttons_)
-            if ((b.kind == Kind::Button || b.kind == Kind::Joy) && x >= b.px.x && x <= b.px.x + b.px.w && y >= b.px.y && y <= b.px.y + b.px.h) return true;
+            if ((b.kind == Kind::Button || b.kind == Kind::Joy) && !hidden_.count(b.name) && x >= b.px.x && x <= b.px.x + b.px.w && y >= b.px.y && y <= b.px.y + b.px.h) return true;
         return false;
     }
     void loadWeaponIcons(SDL_Renderer* r, const std::string& dir);   // dir/<weapon>.png
@@ -47,6 +49,7 @@ private:
     struct Finger { enum Role { None, Btn, Joy, Move, Look } role = None; int btn = -1;
                     float cx = 0, cy = 0, x = 0, y = 0, radius = 1; };
     std::vector<Button> buttons_;
+    std::unordered_set<std::string> hidden_;     // buttons that are neither drawn nor pressable right now
     std::unordered_map<SDL_FingerID, Finger> fingers_;
     std::unordered_map<std::string, int> held_;
     std::vector<std::string> commands_;

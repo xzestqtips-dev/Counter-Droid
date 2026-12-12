@@ -34,6 +34,8 @@ constexpr float kLookDownFar = 1.5f, kLookUpLower = 1.5f;
 struct SVert { float x, y, depth, u, v, shade; };
 struct STri { SVert v[3]; int tex; float depth; };
 
+float focal(const View& v);            // projection scale in pixels (fov is 4:3 horizontal, like CS 1.6)
+
 // Transforms, near-clips (x >= 1) and projects a skinned mesh. cull: 0 none, +1 drops one winding, -1 the other.
 // Output is NOT sorted; the viewmodel feeds it to the z-buffered rasterizer (zraster.h), so no sorting is needed (sort far -> near only if painting without a z-buffer).
 void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, int cull, std::vector<STri>& out);

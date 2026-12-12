@@ -62,6 +62,9 @@ public:
     eco::Team team() const { return ct_ ? eco::Team::CT : eco::Team::T; }
     bool isCT() const { return ct_; }
     float buyTimeLeft() const { return buyTimeLeft_; }
+    bool inBuyZone() const;                                    // standing in your own base (around your team's spawns)
+    bool canShop() const { return !dead_ && buyTimeLeft_ > 0.f && inBuyZone(); }
+    bool weaponInReach() const;                                // a dropped weapon the pickup button could take
     eco::Result lastBuyResult() const { return lastBuy_; }
     unsigned buySerial() const { return buySerial_; }          // bumps on every buy attempt (the UI shows a toast when it changes)
     void newGame(bool ct, int bots = 0, int botSkill = 1);     // fresh start: $800, knife + team pistol, new round, respawn; `bots` split over both sides

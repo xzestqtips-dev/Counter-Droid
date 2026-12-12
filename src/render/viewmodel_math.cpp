@@ -82,10 +82,16 @@ CV lerp(const CV& a, const CV& b, float t) {
 }
 }
 
+// CS 1.6 widescreen is Hor+: fov 90 is measured across a 4:3 frame and wider screens see more at the sides.
+// Using the full width instead zoomed the gun in and pushed its bottom off a phone screen.
+float focal(const View& v) {
+    return std::min(float(v.w), v.h * 4.f / 3.f) * 0.5f / std::tan(v.fov * 0.5f * 0.01745329252f);
+}
+
 void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, int cull, std::vector<STri>& out) {
     out.clear();
     const float near = 1.f;
-    const float f = (v.w * 0.5f) / std::tan(v.fov * 0.5f * 0.01745329252f);
+    const float f = focal(v);
     const float L[3] = {0.35f, 0.15f, 0.9f};
     const float Ln = std::sqrt(dot(L, L));
     std::vector<CV> cv(mesh.verts.size());
