@@ -1,0 +1,20 @@
+name: Make Key
+on: workflow_dispatch
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PW: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          keytool -genkeypair -keystore key.jks -storetype PKCS12 -alias counterdroid \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PW" -keypass "$PW" -dname "CN=Counter Droid"
+          base64 -w0 key.jks > key.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-key
+          path: |
+            key.jks
+            key.txt
+          retention-days: 1
