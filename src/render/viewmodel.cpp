@@ -1,4 +1,5 @@
 #include "render/viewmodel.h"
+#include "render/gpu_world.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -235,7 +236,14 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     if (tris_.empty()) return;
     drawFlash(r, pl, v);                                          // behind the gun: the viewmodel is drawn in a squeezed depth range, so it covers the flash
 
-    // Screen bounds of the gun -> only that region is rasterized (z-buffered) and composited.
+    const std::vector<mdl::Texture>& texs = cur_->model.textures();
+    if (gpu_ && gpu_->ready()) {
+        SDL_FlushRenderer(r);                                     // the flash (and everything before it) must reach GL first
+        const float tint[3] = {lr, lg, lb};
+        if (gpu_->drawViewModel(tris_, texs, w, h, tint)) return;
+    }
+
+    // CPU fallback. Screen bounds of the gun -> only that region is rasterized (z-buffered) and composited.
     float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
     for (const vm::STri& t : tris_) for (int k = 0; k < 3; ++k) {
         minx = std::min(minx, t.v[k].x); maxx = std::max(maxx, t.v[k].x);
@@ -248,7 +256,6 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     zr::Target& tg = layer_.target();
     tg.begin(rx, ry, rx2 - rx, ry2 - ry, scale);
     tg.setTint(lr, lg, lb);
-    const std::vector<mdl::Texture>& texs = cur_->model.textures();
     for (int pass = 0; pass < 2; ++pass) {                        // opaque first, additive textures on top (they do not write depth)
         for (const vm::STri& t : tris_) {
             if (t.tex < 0 || t.tex >= (int)texs.size()) continue;

@@ -25,6 +25,7 @@
 #include "render/mdl.h"
 #include "render/puff.h"
 #include "render/skybox.h"
+#include "render/viewmodel_math.h"
 #include "render/world_cull.h"
 #include "render/world_raster.h"
 
@@ -71,10 +72,15 @@ public:
     FrameStats render(const wr::Camera& cam, int outW, int outH, int iw, int ih,
                       const std::vector<decal::Instance>* decals, const std::vector<puff::Instance>* puffs,
                       const std::vector<MeshItem>& items);
+    // First-person gun: screen-space triangles (already placed, clipped and lit by vm::project) with their own depth buffer,
+    // blended over whatever SDL has drawn so far. w x h = SDL output size. false = not available, use the CPU rasteriser.
+    bool drawViewModel(const std::vector<vm::STri>& tris, const std::vector<mdl::Texture>& tex, int w, int h, const float tint[3]);
 private:
+    struct Prog { gl::GLuint id = 0; std::unordered_map<std::string, gl::GLint> loc; gl::GLint u(const char* n); };
+    Prog gun_, gunPost_;
+    gl::GLuint gunVao_ = 0, gunVbo_ = 0, gunFbo_ = 0, gunColor_ = 0, gunDepth_ = 0; int gunW_ = 0, gunH_ = 0;
     int outX_ = 0, outY_ = 0;
     float dlPos_[3] = {0, 0, 0}, dlCol_[3] = {1, 1, 1}, dlRadius_ = 0.f;
-    struct Prog { gl::GLuint id = 0; std::unordered_map<std::string, gl::GLint> loc; gl::GLint u(const char* n); };
     bool build(Prog& p, const char* vs, const char* fs, std::initializer_list<const char*> attribs);
     void uploadMap();
     void uploadAtlas();

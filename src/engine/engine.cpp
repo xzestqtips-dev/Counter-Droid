@@ -133,6 +133,7 @@ bool Engine::init(int w, int h, const char* title) {
     loadSettings(); refreshNative(); applyVideo(); applyLook(); game_.setPlayerName(settings_.name);
     gpu_.setSky(&sky_); gpu_.setDecalTextures(&decalTex_); gpu_.setPuffSprites(&puffSpr_);
     viewModel_.init(renderer_, assets + "models/");
+    viewModel_.setGpu(&gpu_);
     brassView_.init(renderer_, assets + "models/");
     dropView_.init(renderer_, assets + "models/");
     viewModel_.setWeapon(game_.arsenal().current());

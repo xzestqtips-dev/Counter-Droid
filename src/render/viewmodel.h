@@ -13,6 +13,8 @@
 #include "render/viewmodel_math.h"
 #include "render/zlayer.h"
 
+namespace gw { class GpuWorld; }
+
 // How much a muzzle flash brightens the gun at its peak (the engine adds a dlight at the eye for ~0.1 s). 0 disables it.
 static constexpr float kFlashGunLight = 0.3f;
 
@@ -30,6 +32,7 @@ public:
     ~ViewModel() { unload(); }
     void init(SDL_Renderer* r, const std::string& modelDir);        // modelDir e.g. "assets/models/"
     void unload();
+    void setGpu(gw::GpuWorld* g) { gpu_ = g; }                     // draw the gun on the GPU when it is ready
     cs::Id weapon() const { return id_; }
     void setWeapon(cs::Id id);                                      // swaps model and plays the draw animation
     // Per frame, after Game::takeEvents(): anim triggers + state the sequences depend on.
@@ -75,6 +78,7 @@ private:
     std::string sfx() const { return (cur_ && cur_->unsil && !silenced_) ? "_unsil" : ""; }
     uint32_t rnd() { rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5; return rng_; }
 
+    gw::GpuWorld* gpu_ = nullptr;
     SDL_Renderer* r_ = nullptr; std::string dir_;
     std::map<int, std::unique_ptr<Entry>> cache_;
     Entry* cur_ = nullptr; cs::Id id_ = cs::Id::None;

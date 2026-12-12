@@ -144,6 +144,30 @@ void main() {
 }
 )";
 
+// Viewmodel: aPos = screen x, y (pixels, top-left origin) and camera depth. Writing clip.w = depth keeps the texturing perspective-correct.
+const char* kGunVS = R"(
+in vec3 aPos; in vec3 aUvS; uniform vec2 uScreen; out vec2 vUv; out float vS;
+void main() {
+    float w = aPos.z;
+    vec2 ndc = vec2(aPos.x / uScreen.x * 2.0 - 1.0, 1.0 - aPos.y / uScreen.y * 2.0);
+    vUv = aUvS.xy; vS = aUvS.z;
+    gl_Position = vec4(ndc * w, w - 2.0, w);           // near plane = 1, no far plane
+}
+)";
+// Output is premultiplied: opaque texels write alpha 1, additive ones alpha 0 (so they add onto the frame when composited).
+const char* kGunFS = R"(
+in vec2 vUv; in float vS; uniform sampler2D uTex; uniform vec3 uTint; uniform float uAlpha; out vec4 oColor;
+void main() {
+    vec4 t = texture(uTex, vUv);
+    if (t.a < 0.5) discard;
+    oColor = vec4(min(t.rgb * vS * uTint, vec3(1.0)), uAlpha);
+}
+)";
+const char* kGunPostFS = R"(
+in vec2 vUv; uniform sampler2D uTex; out vec4 oColor;
+void main() { oColor = texture(uTex, vUv); }
+)";
+
 // column-major 4x4: P * V for the GoldSrc camera (x forward, y left, z up), horizontal fov, square pixels
 void viewProj(const wr::Camera& cam, float aspect, float nearZ, float farZ, float out[16], float f[3], float r[3], float u[3], float* Fx) {
     vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
@@ -201,7 +225,8 @@ bool GpuWorld::init(char* why, size_t whyLen) {
     SavedState st; st.save();
     bool ok = build(world_, kWorldVS, kWorldFS, {"aPos", "aUv", "aLm", "aRect", "aN"}) && build(sky_p_, kSkyVS, kSkyFS, {})
            && build(decal_, kDecalVS, kDecalFS, {"aPos", "aUv"}) && build(puff_, kPuffVS, kPuffFS, {"aPos", "aUv"})
-           && build(mesh_, kMeshVS, kMeshFS, {"aPos", "aN", "aUv"}) && build(post_, kPostVS, kPostFS, {});
+           && build(mesh_, kMeshVS, kMeshFS, {"aPos", "aN", "aUv"}) && build(post_, kPostVS, kPostFS, {})
+           && build(gun_, kGunVS, kGunFS, {"aPos", "aUvS"}) && build(gunPost_, kPostVS, kGunPostFS, {});
     if (ok) {
         GetIntegerv(MAX_TEXTURE_SIZE, &maxTex_);
         GenVertexArrays(1, &vaoWorld_); GenBuffers(1, &vboWorld_);
@@ -699,6 +724,75 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
 
     st.restore();
     return fs;
+}
+
+bool GpuWorld::drawViewModel(const std::vector<vm::STri>& tris, const std::vector<mdl::Texture>& tex, int w, int h, const float tint[3]) {
+    if (!ready_ || w <= 0 || h <= 0) return false;
+    SavedState st; st.save();
+    PixelStorei(UNPACK_ALIGNMENT, 1);
+    PixelStorei(0x0CF2 /* GL_UNPACK_ROW_LENGTH */, 0);             // SDL's desktop GL renderer leaves it set after its own uploads
+    ActiveTexture(TEXTURE0);
+
+    if (!gunFbo_) {
+        GenFramebuffers(1, &gunFbo_); GenRenderbuffers(1, &gunDepth_);
+        GenVertexArrays(1, &gunVao_); GenBuffers(1, &gunVbo_);
+        BindVertexArray(gunVao_); BindBuffer(ARRAY_BUFFER, gunVbo_);
+        EnableVertexAttribArray(0); VertexAttribPointer(0, 3, FLOAT, 0, 6 * sizeof(float), nullptr);
+        EnableVertexAttribArray(1); VertexAttribPointer(1, 3, FLOAT, 0, 6 * sizeof(float), reinterpret_cast<const void*>(3 * sizeof(float)));
+    }
+    if (w != gunW_ || h != gunH_) {
+        if (gunColor_) DeleteTextures(1, &gunColor_);
+        gunColor_ = makeTex(w, h, nullptr, false);
+        BindRenderbuffer(RENDERBUFFER, gunDepth_); RenderbufferStorage(RENDERBUFFER, DEPTH24_STENCIL8, w, h);
+        BindFramebuffer(FRAMEBUFFER, gunFbo_);
+        FramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, gunColor_, 0);
+        FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_STENCIL_ATTACHMENT, RENDERBUFFER, gunDepth_);
+        if (CheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE) { SDL_Log("gpu_world: viewmodel framebuffer incomplete"); st.restore(); return false; }
+        gunW_ = w; gunH_ = h;
+    }
+
+    // one vertex stream, split into runs of one texture: opaque first, additive after
+    struct Run { int tex; bool add; int first, count; };
+    std::vector<Run> runs; std::vector<float>& v = scratch_; v.clear(); v.reserve(tris.size() * 18);
+    for (int pass = 0; pass < 2; ++pass)
+        for (const vm::STri& t : tris) {
+            if (t.tex < 0 || t.tex >= int(tex.size())) continue;
+            const bool add = (tex[size_t(t.tex)].flags & mdl::NF_ADDITIVE) != 0;
+            if (add != (pass == 1)) continue;
+            if (runs.empty() || runs.back().tex != t.tex || runs.back().add != add) runs.push_back({t.tex, add, int(v.size() / 6), 0});
+            for (int k = 0; k < 3; ++k) v.insert(v.end(), {t.v[k].x, t.v[k].y, t.v[k].depth, t.v[k].u, t.v[k].v, t.v[k].shade});
+            runs.back().count += 3;
+        }
+
+    BindFramebuffer(FRAMEBUFFER, gunFbo_);
+    Viewport(0, 0, w, h);
+    Disable(SCISSOR_TEST); Disable(CULL_FACE); Disable(BLEND); Disable(STENCIL_TEST);
+    ColorMask(1, 1, 1, 1); DepthMask(1);
+    ClearColor(0, 0, 0, 0); Clear(COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT);
+    Enable(DEPTH_TEST); DepthFunc(LESS);
+
+    UseProgram(gun_.id); Uniform1i(gun_.u("uTex"), 0);
+    Uniform2f(gun_.u("uScreen"), float(w), float(h)); Uniform3f(gun_.u("uTint"), tint[0], tint[1], tint[2]);
+    BindVertexArray(gunVao_); BindBuffer(ARRAY_BUFFER, gunVbo_);
+    BufferData(ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), STREAM_DRAW);
+    for (const Run& r : runs) {
+        if (r.add) { Enable(BLEND); BlendFuncSeparate(ONE, ONE, ZERO, ONE); DepthMask(0); }
+        Uniform1f(gun_.u("uAlpha"), r.add ? 0.f : 1.f);
+        BindTexture(TEXTURE_2D, meshTexture(tex[size_t(r.tex)]));
+        DrawArrays(TRIANGLES, r.first, r.count);
+    }
+
+    // composite over SDL's framebuffer
+    BindFramebuffer(DRAW_FRAMEBUFFER, GLuint(st.drawFb));
+    Viewport(0, 0, w, h);
+    Disable(DEPTH_TEST); DepthMask(0);
+    Enable(BLEND); BlendFuncSeparate(ONE, ONE_MINUS_SRC_ALPHA, ZERO, ONE);
+    UseProgram(gunPost_.id); BindVertexArray(vaoEmpty_);
+    BindTexture(TEXTURE_2D, gunColor_); Uniform1i(gunPost_.u("uTex"), 0);
+    DrawArrays(TRIANGLES, 0, 3);
+
+    st.restore();
+    return true;
 }
 
 } // namespace gw
