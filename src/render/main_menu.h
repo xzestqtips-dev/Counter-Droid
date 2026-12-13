@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 #include "game/gamemode.h"
 #include "render/ui_settings.h"
+#include "render/res_file.h"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -20,7 +21,7 @@ struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, sh
     int volMaster = 8, volFx = 10, volMusic = 6;          // 0..ui::kMaxVolume
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;   // Options > Touch: look speed of finger / mouse, ui::sensScale()
     bool invertY = false, rawInput = true;                // invert the vertical look; raw input = mouse motion without the system's acceleration
-    int res = ui::kDefaultRes, aspect = 1, stretch = 1;   // aspect: 0 Normal (4:3) / 1 Widescreen; stretch: 1 = fill the whole screen (no black bars), 0 = keep the picture's shape with bars
+    int res = ui::kDefaultRes, aspect = 0, stretch = 1;   // aspect: 0 Normal (4:3) / 1 Widescreen; stretch: 1 = fill the whole screen (no black bars), 0 = keep the picture's shape with bars
 };   // opt = value-table indices of Options > Game options (gm::applyOptions)   // model: 0..3 within the team; botSkill 0 best .. 4 bad, 5 expert, 6 mixed (ui::kDifficulty*); mode 0 Classic / 1 Deathmatch, perTeam (Classic, you included), dmPlayers (Deathmatch, you included)
 
 class MainMenu {
@@ -30,7 +31,9 @@ public:
                         OptionsApply, OptionsCancel };   // Options window buttons: OK / Apply keep what is set (it is already applied), Cancel: the engine puts snapshot() back   // Multiplayer > LAN Hotspot / LAN Router (see lanRouter() / lanIp())
     enum class Setting { CrossColor, CrossSize, VolMaster, VolFx, VolMusic, Resolution, Aspect, Stretch, TouchSens, MouseSens, InvertY, RawInput, BotSkill };
     void setInGame(bool g) { inGame_ = g; }
-    void show(bool ct = false, int model = 0) { page_ = inGame_ ? int(kPause) : int(kMain); sel_ = 0; pickCt_ = appliedCt_ = ct; pickModel_ = appliedModel_ = std::clamp(model, 0, 3); fromPause_ = modelDirect_ = false; }
+    void loadResources(const std::string& assets);      // GameMenu.res and the Options layouts from assets/resource/
+    void loadBackground(SDL_Renderer* r, const std::string& assets);   // call once after the renderer exists (and again if it is recreated)
+    void show(bool ct = false, int model = 0) { page_ = kMain; sel_ = 0; pickCt_ = appliedCt_ = ct; pickModel_ = appliedModel_ = std::clamp(model, 0, 3); fromPause_ = modelDirect_ = false; }
     // The maps the pause window can switch to (Change Map shows only when there is more than one) and the one that is loaded.
     void setMaps(const std::vector<std::string>& m, const std::string& cur) { maps_ = m; mapCur_ = 0; for (size_t i = 0; i < m.size(); ++i) if (m[i] == cur) mapCur_ = int(i); }
     // Pause window: the weapon the Drop Weapon button would throw (e.g. "ak47"); empty = nothing droppable (knife, dead ...): the row is greyed out.
@@ -79,7 +82,7 @@ private:
     int optIdx_ = 0, optDir_ = 1, optDirOut_ = 1;
     // Options: one window like CS 1.6's, tabs on top (Multiplayer / Game / Touch / Audio / Video), grouped controls, OK / Cancel / Apply at the bottom.
     // rows: the tabs, then the controls of the tab, then OK, Cancel, Apply. Changes apply at once; Cancel restores snap_.
-    static constexpr int kOptTabs = 5;
+    static constexpr int kOptTabs = 6;
     int optTab_ = 0, optItemCount() const;
     MenuSettings snap_; bool haveSnap_ = false;
     void drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSettings& s);
@@ -95,6 +98,11 @@ private:
     int pickModel_ = 0;
     SDL_Texture* preview_ = nullptr;
     float t_ = 0;
+    SDL_Texture* bg_ = nullptr;
+    struct GameItem { std::string label; int id; bool onlyInGame; };
+    std::vector<GameItem> menu_;                               // from GameMenu.res
+    res::Node layout_[3];                                      // OptionsSubMultiplayer / Mouse / Video .res
+    std::vector<int> mainIds() const;                          // the entries showing now
     std::vector<SDL_FRect> rows_;                              // hit boxes of the current page, from the last draw
     int rowCount() const;
     Action activate(int row, bool tap = false);   // tap: a touch / click on a model row only selects it (Enter plays)

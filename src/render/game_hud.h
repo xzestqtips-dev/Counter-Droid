@@ -7,7 +7,8 @@
 
 struct GameHud {
     SDL_Texture* tex = nullptr;
-    float roundTime = 0.f, k = 1.f;       // seconds shown on the clock; set by the engine every frame from the match state
+    float roundTime = 0.f, k = 1.f, stretch = 1.f;       // stretch: 4:3 stretched widens the HUD by this
+    // seconds shown on the clock; set by the engine every frame from the match state
     bool showClock = false;               // false (practice, no match running): the clock is hidden instead of faking a countdown
 
     // Alpha as in cs16-client: dim (100) at rest, brighter after a change, then fading back.
@@ -26,7 +27,7 @@ struct GameHud {
         SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
     }
     void blit(SDL_Renderer* r, float sx, float sy, float sw, float sh, float x, float y) {
-        const SDL_FRect s{sx, sy, sw, sh}, d{x * k, y * k, sw * k, sh * k};
+        const SDL_FRect s{sx, sy, sw, sh}, d{x * k * stretch, y * k, sw * k * stretch, sh * k};
         SDL_RenderTexture(r, tex, &s, &d);
     }
     // right-aligned number ending at xr
@@ -39,7 +40,7 @@ struct GameHud {
     void draw(SDL_Renderer* r, int w, int h, float dt, int health, int armor, bool helmet, int money, int clip, int reserve) {
         if (!tex) return;
         k = float(h) / 480.f;
-        const float W = float(w) / k, y = 443.f;
+        const float W = float(w) / (k * stretch), y = 443.f;
         const int now[4] = {health, armor, money, clip};
         const float len[4] = {5.f, 5.f, 5.f, 10.f};          // seconds
         for (int i = 0; i < 4; ++i) {
@@ -65,7 +66,7 @@ struct GameHud {
             number(r, t % 60, cx + 50, y, 2);
             SDL_SetRenderDrawColor(r, Uint8(cur), Uint8(160 * cur / 255), 0, 255);
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
-            for (float dy : {7.f, 16.f}) { const SDL_FRect dot{(cx + 2) * k, (y + dy) * k, 3 * k, 3 * k}; SDL_RenderFillRect(r, &dot); }
+            for (float dy : {7.f, 16.f}) { const SDL_FRect dot{(cx + 2) * k * stretch, (y + dy) * k, 3 * k * stretch, 3 * k}; SDL_RenderFillRect(r, &dot); }
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
         }
         tint(100 + int(fade[2] / 5.f * 155.f));

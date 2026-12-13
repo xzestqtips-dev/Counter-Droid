@@ -229,7 +229,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     cur_->model.pose(seq_, frame_, bones_);
     cur_->model.buildMesh(0, 0, bones_, mesh_);
     if (mesh_.verts.empty()) return;
-    vm::View v; v.pitch = pitch; v.yaw = yaw; v.punch = punch; v.fov = (float)fov; v.w = w; v.h = h;
+    vm::View v; v.pitch = pitch; v.yaw = yaw; v.punch = punch; v.fov = (float)fov; v.w = int(float(w) / stretchX + .5f); v.h = h;
     vm::Placement pl = vm::placement(id_, pitch, yaw, punch);
     if (inspectT_ >= 0.f) {   // knife inspect: R' = R * Q, Q = turn about the model's up axis, then roll about its length (eased in and out, small wobble while held)
         const float t = std::min(1.f, inspectT_ / kKnifeInspectLen), ramp = std::min(1.f, std::min(t, 1.f - t) / 0.3f), w = ramp * ramp * (3.f - 2.f * ramp);
@@ -240,6 +240,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
         for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) pl.R[i][j] = N[i][j];
     }
     vm::project(mesh_, pl, v, 0, tris_);
+    for (vm::STri& t : tris_) for (int k = 0; k < 3; ++k) t.v[k].x *= stretchX;
     if (tris_.empty()) return;
     drawFlash(r, pl, v);                                          // behind the gun: the viewmodel is drawn in a squeezed depth range, so it covers the flash
 
@@ -298,7 +299,7 @@ void ViewModel::drawFlash(SDL_Renderer* r, const vm::Placement& pl, const vm::Vi
     SDL_Vertex vt[4];
     for (int i = 0; i < 4; ++i) {
         const float a = xs[i] * ct - ys[i] * sn, b = xs[i] * sn + ys[i] * ct;                       // roll about the view axis
-        vt[i].position = { cx + a * k, cy - b * k };
+        vt[i].position = { (cx + a * k) * stretchX, cy - b * k };
         vt[i].color = { 1.f, 1.f, 1.f, 1.f };                                                       // renderamt 255
         vt[i].tex_coord = { us[i], vs[i] };
     }

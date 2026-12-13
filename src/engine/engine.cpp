@@ -101,7 +101,7 @@ bool Engine::init(int w, int h, const char* title) {
     loadMenuTheme(assets);
     assets_ = assets; curMap_ = std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2";
     game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);   // CS16_MAP= (empty) -> box test level
-    scanMaps(); mainMenu_.setMaps(maps_, curMap_);
+    scanMaps(); mainMenu_.setMaps(maps_, curMap_); if (renderer_) mainMenu_.loadBackground(renderer_, assets); mainMenu_.loadResources(assets);
     if (audio_.init(assets)) { audio_.precacheDir("weapons/"); audio_.precacheDir("player/"); audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume); }
     {   // Skybox: faces from assets/sky/<name>/ ($CS16_SKY overrides the name; empty string disables it)
         const char* senv = std::getenv("CS16_SKY");
@@ -342,7 +342,7 @@ void Engine::loadSettings() {
         else if (k == "resH") { settings_.res = ui::resIndexOf(loadResW_, iv); }
         else if (k == "res") { static const int old[8][2] = {{0, 0}, {640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}};   // older config: index into the former list
             const int o = std::clamp(iv, 0, 7); settings_.res = ui::resIndexOf(old[o][0], old[o][1]); }
-        else if (k == "aspect") settings_.aspect = iv ? 1 : 0;
+        else if (k == "aspectMode") settings_.aspect = iv ? 1 : 0;
         else if (k == "stretch") settings_.stretch = iv ? 1 : 0;
         else if (k == "touchSens") settings_.touchSens = std::clamp(iv, 0, ui::kNumSens - 1);
         else if (k == "mouseSens") settings_.mouseSens = std::clamp(iv, 0, ui::kNumSens - 1);
@@ -362,7 +362,7 @@ void Engine::saveSettings() const {
     const MenuSettings& s = settings_;
     std::string t = "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) + "\ncrossSize=" + std::to_string(s.crossSize) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) + "\nvolMusic=" + std::to_string(s.volMusic) +
-        "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspect=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
+        "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspectMode=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
         "\nbotSkill=" + std::to_string(s.botSkill) + "\ntouchSens=" + std::to_string(s.touchSens) + "\nmouseSens=" + std::to_string(s.mouseSens) + "\ninvertY=" + std::to_string(s.invertY ? 1 : 0) + "\nrawInput=" + std::to_string(s.rawInput ? 1 : 0) +
         "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) + "\n";
     SDL_SaveFile(path.c_str(), t.data(), t.size());
@@ -674,8 +674,9 @@ void Engine::frame() {
     const PlayerState& p = game_.player();
     if (game_.map()) drawWorld(w, h); else drawTopDown(w, h);
     if (inGame_ && !showMenu_) {                          // kill feed + death message (health / armor / money / ammo are the GameHud's job); drawn at 2x
-        SDL_SetRenderScale(renderer_, 2.f, 2.f);
-        const float W = float(w) / 2.f, H = float(h) / 2.f;
+        const float hx = settings_.aspect == 0 && settings_.stretch ? float(w) / (float(h) * 4.f / 3.f) : 1.f;
+        SDL_SetRenderScale(renderer_, 2.f * hx, 2.f);
+        const float W = float(w) / hx / 2.f, H = float(h) / 2.f;
         auto centered = [&](const std::string& t, float y, Uint8 r, Uint8 g, Uint8 b) {
             SDL_SetRenderDrawColor(renderer_, r, g, b, 255);
             SDL_RenderDebugText(renderer_, std::floor(W * 0.5f - 4.f * float(t.size())), y, t.c_str());
@@ -770,6 +771,10 @@ void Engine::frame() {
     if (worldCamOk_ && game_.map() && !gpu_.ready() && inGame_) { dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.drops(), &worldFb_); dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.nadeBodies(), &worldFb_); }
     if (worldCamOk_ && game_.map() && !gpu_.ready()) brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);   // behind the gun, over the world
     const bool spectating = inGame_ && game_.dead();                          // dead: no gun in your hands, no scope
+    // 4:3 stretched, like CS 1.6: gun, scope, HUD and text are widened with the world. The crosshair is left alone.
+    const float sx = settings_.aspect == 0 && settings_.stretch ? float(w) / (float(h) * 4.f / 3.f) : 1.f;
+    const int vw = int(float(w) / sx + .5f);
+    viewModel_.stretchX = sx;
     if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
     if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): blue ScreenFade, held 0.25 s then faded out over 0.25 s
         const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
@@ -780,10 +785,10 @@ void Engine::frame() {
     if (game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
         const float cx = w * .5f, cy = h * .5f, rad = h * .5f;
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-        const SDL_FRect left{0.f, 0.f, cx - rad, float(h)}, right{cx + rad, 0.f, w - cx - rad, float(h)};
+        const SDL_FRect left{0.f, 0.f, cx - rad * sx, float(h)}, right{cx + rad * sx, 0.f, w - cx - rad * sx, float(h)};
         SDL_RenderFillRect(renderer_, &left); SDL_RenderFillRect(renderer_, &right);
         for (int i = 0; i < 4; ++i) {
-            const SDL_FRect d{cx - (i % 2 ? 0.f : rad), cy - (i / 2 ? 0.f : rad), rad, rad};
+            const SDL_FRect d{cx - (i % 2 ? 0.f : rad * sx), cy - (i / 2 ? 0.f : rad), rad * sx, rad};
             if (scope_[i]) SDL_RenderTexture(renderer_, scope_[i], nullptr, &d);
         }
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
@@ -794,11 +799,11 @@ void Engine::frame() {
         ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f), settings_.crossColor, settings_.crossSize);
     if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen()) {   // damage dealt: "(20)" floats up beside the crosshair, red for a headshot
         const float sc = std::max(1.f, std::floor(float(h) / 360.f));
-        SDL_SetRenderScale(renderer_, sc, sc); SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderScale(renderer_, sc * sx, sc); SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         for (const DmgPop& d : dmgPops_) {
             const float k = d.age / 0.9f, a = k < 0.6f ? 1.f : (1.f - k) / 0.4f;
             char b[16]; std::snprintf(b, sizeof b, "%d", d.dmg);
-            const float tx = (w * .5f) / sc + 14.f + d.dx * .3f, ty = (h * .5f) / sc + 8.f - k * 22.f;
+            const float tx = (vw * .5f) / sc + 14.f + d.dx * .3f, ty = (h * .5f) / sc + 8.f - k * 22.f;
             SDL_SetRenderDrawColor(renderer_, 0, 0, 0, Uint8(a * 255.f)); SDL_RenderDebugText(renderer_, tx + 1.f, ty + 1.f, b);
             if (d.head) SDL_SetRenderDrawColor(renderer_, 255, 70, 50, Uint8(a * 255.f)); else SDL_SetRenderDrawColor(renderer_, 255, 255, 255, Uint8(a * 255.f));
             SDL_RenderDebugText(renderer_, tx, ty, b);
@@ -824,6 +829,7 @@ void Engine::frame() {
             const gm::Phase ph = game_.phase();
             hud_.roundTime = ph == gm::Phase::Live ? game_.phaseTimeLeft() : ph == gm::Phase::Freeze ? game_.phaseTimeLeft() + game_.modeConfig().roundTime : 0.f;
         }
+        hud_.stretch = sx;
         hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(), eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
@@ -838,6 +844,7 @@ static void loadMenuTheme(const std::string& assets) {
     size_t n = 0; void* d = SDL_LoadFile((assets + "menu.cfg").c_str(), &n);
     if (!d) return;
     const int set = retro::loadTheme(std::string(static_cast<const char*>(d), n)); SDL_free(d);
+    retro::loadScheme(assets + "resource/TrackerScheme.res");
     static int last = -1; if (set != last) { SDL_Log("menu.cfg: %d colours", set); last = set; }
 }
 

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 namespace retro {
 // The palette is data: these are the defaults, assets/menu.cfg overrides any of them (loadTheme, below). Used by the main / pause / options
 // menus and the buy menu.
@@ -17,6 +18,7 @@ inline SDL_Color kWin{70, 82, 60, 228}, kWinLite{150, 164, 134, 255}, kWinDark{2
 // Returns how many colours were set. Everything not mentioned keeps its current value; resetTheme() restores the defaults first.
 int loadTheme(const std::string& cfgText);
 void resetTheme();
+void loadScheme(const std::string& resPath);   // TrackerScheme.res colours, applied over menu.cfg
 inline void fill(SDL_Renderer* r, float x, float y, float w, float h, SDL_Color c) {
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a); SDL_FRect f{x, y, w, h}; SDL_RenderFillRect(r, &f);
 }
@@ -25,11 +27,16 @@ inline void box(SDL_Renderer* r, float x, float y, float w, float h, float t, SD
     const SDL_Color tl = raised ? kWinLite : kWinDark, br = raised ? kWinDark : kWinLite;
     fill(r, x, y, w, t, tl); fill(r, x, y, t, h, tl); fill(r, x, y + h - t, w, t, br); fill(r, x + w - t, y, t, h, br);
 }
-inline float textW(const std::string& s, int sc) { return 8.f * float(sc) * float(s.size()); }
+bool loadFont(const std::string& ttfPath);                        // TrueType font for all menu text; without it the 8x8 debug font is used
+bool fontReady();
+float fontW(const std::string& s, int sc);
+void fontText(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c, bool shadow);
+inline float textW(const std::string& s, int sc) { return fontReady() ? fontW(s, sc) : 8.f * float(sc) * float(s.size()); }
 inline void text(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c, int align = 0, bool shadow = true) {
     const float w = textW(s, sc);
     if (align == 1) x -= w * .5f; else if (align == 2) x -= w;
     x = std::floor(x); y = std::floor(y);
+    if (fontReady()) { fontText(r, s, x, y, sc, c, shadow); return; }
     const float k = float(sc);
     SDL_SetRenderScale(r, k, k);
     if (shadow) { SDL_SetRenderDrawColor(r, 0, 0, 0, std::min<int>(c.a, 230)); SDL_RenderDebugText(r, x / k + 1, y / k + 1, s.c_str()); }

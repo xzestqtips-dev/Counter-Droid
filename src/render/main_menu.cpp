@@ -1,6 +1,7 @@
 #include "render/main_menu.h"
 #include "render/retro_ui.h"
 #include "render/crosshair.h"
+#include "stb_image.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -10,10 +11,19 @@ using namespace retro;
 
 namespace {
 enum PauseId { pResume = 0, pDrop, pRestart, pMap, pTeam, pModel, pOptions, pMain, pQuit };
-enum MainId { idResume = 0, idMulti = 1, idNew = 2, idOptions = 3, idQuit = 4 };
-int mainId(int row, bool inGame) { return inGame ? row : row + 1; }
-int mainRow(int id, bool inGame) { return inGame ? id : id - 1; }
-const char* kMainNames[] = {"Resume Game", "Multiplayer", "New Game", "Options", "Quit"};
+enum MainId { idResume = 0, idNew = 1, idMulti = 2, idOptions = 3, idQuit = 4, idDisconnect = 5, idDrop = 6, idRestart = 7, idMap = 8, idTeam = 9, idModel = 10 };
+// Labels for the #GameUI_ tokens (the game ships no gameui_english.txt).
+std::string tr(const std::string& t) {
+    static const char* const tab[][2] = {{"GameMenu_ResumeGame", "Resume Game"}, {"GameMenu_Disconnect", "Disconnect"}, {"GameMenu_NewGame", "New Game"},
+        {"GameMenu_FindServers", "Find Servers"}, {"GameMenu_Options", "Options"}, {"GameMenu_Quit", "Quit"}, {"PlayerName", "Player name"},
+        {"CrosshairDescription", "Crosshair appearance"}, {"ReverseMouse", "Reverse mouse"}, {"ReverseMouseLabel", "Invert up/down"}, {"RawInput", "Raw input"},
+        {"MouseSensitivity", "Mouse sensitivity"}, {"Resolution", "Resolution"}, {"DisplayMode", "Aspect ratio"}, {"Windowed", "Run in a window"}, {"StretchAspect", "Stretch to fill"}};
+    if (t.empty() || t[0] != '#') return t;
+    const std::string k = t.substr(t.find('_') == std::string::npos ? 1 : t.find('_', 1) + 1);
+    for (const auto& e : tab) if (k == e[0]) return e[1];
+    std::string out; for (char ch : k) { if (!out.empty() && SDL_isupper((unsigned char)ch) && SDL_islower((unsigned char)out.back())) out += ' '; out += ch; }
+    return out;
+}
 bool hit(const SDL_FRect& c, float px, float py) { return px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h; }
 
 // Olive window with a title bar (same look as the buy menu). Returns the content top y.
@@ -36,30 +46,40 @@ void scanlines(SDL_Renderer* r, float x, float y, float w, float h, float U) {
 enum OptKind { okValue, okName, okSlider, okAction };
 struct OptItem { const char* group; const char* label; int kind; int id; };   // id: a MainMenu::Setting (okValue / okSlider) or a MainMenu::Action (okAction)
 using S_ = MainMenu::Setting; using A_ = MainMenu::Action;
-const OptItem kOptMulti[] = {{"Player", "Name", okName, 0}, {"Crosshair", "Color", okValue, int(S_::CrossColor)}, {"Crosshair", "Size", okValue, int(S_::CrossSize)}};
+// Tabs with a .res layout: id = setting / action, label = the control's fieldName in that file (also the order of keyboard focus).
+const OptItem kOptMulti[] = {{"res", "NameEntry", okName, 0}, {"res", "CrosshairSizeComboBox", okValue, int(S_::CrossSize)}, {"res", "CrosshairColorComboBox", okValue, int(S_::CrossColor)}};
+const OptItem kOptMouse[] = {{"res", "ReverseMouse", okValue, int(S_::InvertY)}, {"res", "RawInput", okValue, int(S_::RawInput)}, {"res", "Slider", okValue, int(S_::MouseSens)}};
+const OptItem kOptVideo[] = {{"res", "Resolution", okValue, int(S_::Resolution)}, {"res", "AspectRatio", okValue, int(S_::Aspect)},
+                             {"res", "Windowed", okAction, int(A_::ToggleFullscreen)}, {"res", "StretchAspect", okValue, int(S_::Stretch)}};
 const OptItem kOptGame[] = {{"Game", "Team", okAction, int(A_::ToggleTeam)}, {"Game", "Kill messages", okAction, int(A_::ToggleDebug)}, {"Game", "Bot difficulty", okValue, int(S_::BotSkill)},
                             {"Game", "Flash on kill", okAction, int(A_::ToggleKillFlash)}, {"Game", "FPS counter", okAction, int(A_::ToggleFps)}};
-const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::TouchSens)}, {"Look", "Invert Y axis", okValue, int(S_::InvertY)},
-                             {"Mouse", "Mouse sensitivity", okValue, int(S_::MouseSens)}, {"Mouse", "Raw input", okValue, int(S_::RawInput)}};
+const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::TouchSens)}};
 const OptItem kOptAudio[] = {{"Volume", "Master volume", okSlider, int(S_::VolMaster)}, {"Volume", "Sound effects", okSlider, int(S_::VolFx)}, {"Volume", "Music", okSlider, int(S_::VolMusic)}};
-const OptItem kOptVideo[] = {{"Display", "Resolution", okValue, int(S_::Resolution)}, {"Display", "Aspect ratio", okValue, int(S_::Aspect)}, {"Display", "Stretch to fill", okValue, int(S_::Stretch)},
-                             {"Display", "Fullscreen", okAction, int(A_::ToggleFullscreen)}};
+#define TAB(a) n = int(sizeof a / sizeof a[0]); return a
 const OptItem* optItems(int tab, int& n) {
     switch (tab) {
-        case 0: n = int(sizeof kOptMulti / sizeof kOptMulti[0]); return kOptMulti;
-        case 1: n = int(sizeof kOptGame / sizeof kOptGame[0]); return kOptGame;
-        case 2: n = int(sizeof kOptTouch / sizeof kOptTouch[0]); return kOptTouch;
-        case 3: n = int(sizeof kOptAudio / sizeof kOptAudio[0]); return kOptAudio;
-        default: n = int(sizeof kOptVideo / sizeof kOptVideo[0]); return kOptVideo;
+        case 0: TAB(kOptMulti);
+        case 1: TAB(kOptMouse);
+        case 2: TAB(kOptVideo);
+        case 3: TAB(kOptGame);
+        case 4: TAB(kOptTouch);
+        default: TAB(kOptAudio);
     }
 }
+#undef TAB
 }  // namespace
 
-const char* const kOptTabNames[5] = {"Multiplayer", "Game", "Touch", "Audio", "Video"};
+const char* const kOptTabNames[6] = {"Multiplayer", "Mouse", "Video", "Advanced", "Touch", "Audio"};
 const char* const kTeamNames[2] = {"Terrorists", "Counter-Terrorists"};          // indexed by team: 0 = T, 1 = CT
 const char* const kModelNames[2][4] = {{"Phoenix Connexion", "Elite Crew", "Arctic Avengers", "Guerilla Warfare"},   // T: terror leet arctic guerilla
                                        {"Seal Team 6", "GSG-9", "SAS", "GIGN"}};                                     // CT: urban gsg9 sas gign
 
+std::vector<int> MainMenu::mainIds() const {
+    std::vector<int> v;
+    for (const GameItem& m : menu_) if ((inGame_ || !m.onlyInGame) && (m.id != idMap || maps_.size() > 1)) v.push_back(m.id);
+    if (v.empty()) v = {idNew, idMulti, idOptions, idQuit};                       // GameMenu.res missing
+    return v;
+}
 int MainMenu::pauseRows(int* out) const {
     int n = 0;
     out[n++] = pResume; out[n++] = pDrop; out[n++] = pRestart;
@@ -72,7 +92,7 @@ int MainMenu::pauseRowOf(int id) const { int r[10]; const int n = pauseRows(r); 
 int MainMenu::optItemCount() const { int n; optItems(optTab_, n); return n; }
 
 int MainMenu::rowCount() const {
-    switch (page_) { case kPause: { int r[10]; return pauseRows(r); } case kMap: return int(maps_.size()) + 1; case kMulti: return 3; case kHotspot: case kRouter: return 4; case kMain: return inGame_ ? 5 : 4; case kOptions: return kOptTabs + optItemCount() + 3; case kMode: return 6 + modeOptCount(); case kTeam: return 3; case kModel: return 6; default: return 3; }
+    switch (page_) { case kPause: { int r[10]; return pauseRows(r); } case kMap: return int(maps_.size()) + 1; case kMulti: return 3; case kHotspot: case kRouter: return 6; case kMain: return int(mainIds().size()); case kOptions: return kOptTabs + optItemCount() + 3; case kMode: return 6 + modeOptCount(); case kTeam: return 3; case kModel: return 6; default: return 3; }
 }
 
 int MainMenu::modeOptions(int* out) const {
@@ -85,17 +105,19 @@ int MainMenu::modeOptions(int* out) const {
 
 void MainMenu::back() {
     const int from = page_;
-    auto toPause = [&](int id) { page_ = kPause; sel_ = pauseRowOf(id); pickCt_ = appliedCt_; pickModel_ = appliedModel_; fromPause_ = modelDirect_ = false; };
-    if (from == kHotspot || from == kRouter) { page_ = kMulti; sel_ = from == kHotspot ? 0 : 1; status_.clear(); return; }
+    auto toPause = [&](int id) { page_ = kMain; const std::vector<int> v = mainIds(); sel_ = 0; const int want = id == pMap ? int(idMap) : id == pTeam ? int(idTeam) : id == pModel ? int(idModel) : int(idOptions); for (size_t i = 0; i < v.size(); ++i) if (v[i] == want) sel_ = int(i); pickCt_ = appliedCt_; pickModel_ = appliedModel_; fromPause_ = modelDirect_ = false; };
+    if (from == kHotspot || from == kRouter) status_.clear();
     if (from == kMap) { toPause(pMap); return; }
     if (from == kModel && fromPause_ && modelDirect_) { toPause(pModel); return; }
     if (from == kTeam && fromPause_) { toPause(pTeam); return; }
-    if (from == kModel) { page_ = kTeam; sel_ = pickCt_ ? 0 : 1; return; }
+    if (from == kModel) { page_ = kTeam; sel_ = pickCt_ ? 1 : 0; return; }
     if (from == kTeam) { page_ = kMode; sel_ = modeNextRow(); return; }
     if (from == kOptions) haveSnap_ = false;
     if (inGame_ && from == kOptions) { toPause(pOptions); return; }                      // Options opened from the pause window
     page_ = kMain;
-    sel_ = mainRow(from == kOptions ? int(idOptions) : from == kMode ? int(idNew) : int(idMulti), inGame_);
+    const int want = from == kOptions ? int(idOptions) : from == kMode ? int(idNew) : int(idMulti);
+    const std::vector<int> ids = mainIds(); sel_ = 0;
+    for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == want) sel_ = int(i);
 }
 
 // OK keeps the changes, Cancel asks the engine to restore the snapshot taken when the window opened (or was last applied).
@@ -113,7 +135,7 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
             case pDrop: return dropName_.empty() ? Action::None : Action::Drop;           // throws the weapon in your hands (never the knife)
             case pRestart: return Action::NewGame;                                          // same map, team, model and settings
             case pMap: page_ = kMap; sel_ = mapCur_; return Action::None;
-            case pTeam: fromPause_ = true; modelDirect_ = false; page_ = kTeam; sel_ = pickCt_ ? 0 : 1; return Action::None;
+            case pTeam: fromPause_ = true; modelDirect_ = false; page_ = kTeam; sel_ = pickCt_ ? 1 : 0; return Action::None;
             case pModel: fromPause_ = modelDirect_ = true; page_ = kModel; sel_ = pickModel_; return Action::None;
             case pOptions: page_ = kOptions; optTab_ = 0; sel_ = 0; haveSnap_ = false; return Action::None;
             case pMain: return Action::MainMenu;
@@ -132,11 +154,11 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
         if (row < 3 + n) { int ids[gm::kNumOptions]; modeOptions(ids); optIdx_ = ids[row - 3]; optDirOut_ = optDir_; return Action::CycleOption; }
         if (row == 3 + n) { hostLan_ = !hostLan_; return Action::None; }                  // Server: single player <-> host a LAN server
         if (row == 4 + n) { back(); return Action::None; }
-        page_ = kTeam; sel_ = pickCt_ ? 0 : 1; return Action::None;                         // Next
+        page_ = kTeam; sel_ = pickCt_ ? 1 : 0; return Action::None;                         // Next
     }
     if (page_ == kTeam) {
         if (row == 2) { back(); return Action::None; }
-        pickCt_ = row == 0; page_ = kModel; modelDirect_ = false; sel_ = pickModel_; return Action::None;       // pick a team -> next menu: Player Models
+        pickCt_ = row == 1; page_ = kModel; modelDirect_ = false; sel_ = pickModel_; return Action::None;       // pick a team -> next menu: Player Models
     }
     if (page_ == kModel) {
         if (row < 4) { setSel(row); return tap ? Action::None : Action::NewGame; }
@@ -144,12 +166,18 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
         return Action::NewGame;                                                             // Play
     }
     if (page_ == kMain) {
-        switch (mainId(row, inGame_)) {
+        switch (mainIds()[size_t(row)]) {
             case idResume: return Action::Resume;
-            case idMulti: page_ = kMulti; sel_ = 0; status_.clear(); return Action::None;
+            case idMulti: page_ = kHotspot; sel_ = 0; status_.clear(); return Action::None;
             case idNew: page_ = kMode; sel_ = modeNextRow(); return Action::None;
             case idOptions: page_ = kOptions; optTab_ = 0; sel_ = 0; haveSnap_ = false; return Action::None;
             case idQuit: return Action::Quit;
+            case idDisconnect: return Action::MainMenu;
+            case idDrop: return dropName_.empty() ? Action::None : Action::Drop;
+            case idRestart: return Action::NewGame;
+            case idMap: page_ = kMap; sel_ = mapCur_; return Action::None;
+            case idTeam: fromPause_ = true; modelDirect_ = false; page_ = kTeam; sel_ = pickCt_ ? 1 : 0; return Action::None;
+            case idModel: fromPause_ = modelDirect_ = true; page_ = kModel; sel_ = pickModel_; return Action::None;
         }
     } else if (page_ == kOptions) {
         const int n = optItemCount();
@@ -167,6 +195,8 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
         return Action::CycleSetting;
     } else if (page_ == kMulti) {                       // Multiplayer: LAN Hotspot / LAN Router / Back
         if (row == 0) { page_ = kHotspot; sel_ = 0; status_.clear(); } else if (row == 1) { page_ = kRouter; sel_ = 0; status_.clear(); } else back();
+    } else if ((page_ == kHotspot || page_ == kRouter) && row >= 4) {
+        page_ = row == 4 ? kHotspot : kRouter; sel_ = row; status_.clear();
     } else if (page_ == kHotspot) {                     // Create Server / Router IP / Connect to Server / Back
         lanRouter_ = false;
         if (row == 0) return Action::MultiCreate;
@@ -252,6 +282,46 @@ MainMenu::Action MainMenu::onTap(float px, float py) {
     return Action::None;
 }
 
+// Stitches resource/background/bg_new-0..19.tga (5 x 4 tiles of 256 px) into one texture.
+void MainMenu::loadBackground(SDL_Renderer* r, const std::string& assets) {
+    if (bg_) { SDL_DestroyTexture(bg_); bg_ = nullptr; }
+    SDL_Surface* all = SDL_CreateSurface(1280, 1024, SDL_PIXELFORMAT_RGBA32);
+    if (!all) return;
+    int loaded = 0;
+    for (int i = 0; i < 20; ++i) {
+        size_t n = 0; void* d = SDL_LoadFile((assets + "resource/background/bg_new-" + std::to_string(i) + ".tga").c_str(), &n);
+        if (!d) continue;
+        int tw = 0, th = 0, ch = 0;
+        unsigned char* px = stbi_load_from_memory(static_cast<const unsigned char*>(d), int(n), &tw, &th, &ch, 4);
+        SDL_free(d);
+        if (!px) continue;
+        SDL_Surface* t = SDL_CreateSurfaceFrom(tw, th, SDL_PIXELFORMAT_RGBA32, px, tw * 4);
+        const SDL_Rect dst{(i % 5) * 256, (i / 5) * 256, tw, th};
+        SDL_SetSurfaceBlendMode(t, SDL_BLENDMODE_NONE);
+        if (SDL_BlitSurface(t, nullptr, all, &dst)) ++loaded;
+        SDL_DestroySurface(t); stbi_image_free(px);
+    }
+    if (loaded == 20) { bg_ = SDL_CreateTextureFromSurface(r, all); if (bg_) SDL_SetTextureScaleMode(bg_, SDL_SCALEMODE_LINEAR); }
+    SDL_DestroySurface(all);
+}
+
+void MainMenu::loadResources(const std::string& assets) {
+    const std::string dir = assets + "resource/";
+    retro::loadFont(dir + "menu.ttf");
+    menu_.clear();
+    const res::Node gm_ = res::load(dir + "GameMenu.res");
+    for (const res::Node& n : gm_.kids) {
+        const std::string cmd = n.str("command");
+        const int id = cmd == "ResumeGame" ? idResume : cmd == "Disconnect" ? idDisconnect : cmd == "OpenCreateMultiplayerGameDialog" ? idNew
+                     : cmd == "OpenServerBrowser" ? idMulti : cmd == "OpenOptionsDialog" ? idOptions : cmd == "Quit" ? idQuit
+                     : cmd == "engine drop" ? idDrop : cmd == "engine restart" ? idRestart : cmd == "engine changemap" ? idMap
+                     : cmd == "engine jointeam" ? idTeam : cmd == "engine joinclass" ? idModel : -1;
+        if (id >= 0) menu_.push_back({tr(n.str("label")), id, n.num("OnlyInGame") != 0});   // unsupported commands are left out
+    }
+    static const char* const files[3] = {"OptionsSubMultiplayer.res", "OptionsSubMouse.res", "OptionsSubVideo.res"};
+    for (int i = 0; i < 3; ++i) layout_[i] = res::load(dir + files[i]);
+}
+
 void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings& s) {
     t_ += dt;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -294,242 +364,122 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         return;
     }
 
-    // dark sidebar fading out to the right, over the map
-    fill(r, 0, 0, float(w), float(h), SDL_Color{0, 0, 0, Uint8(page_ == kMain ? 40 : 120)});
-    const float sbW = std::min(float(w) * .55f, 150 * U);
-    for (int i = 0; i < 28; ++i) {
-        const float f = 1.f - float(i) / 28.f, xa = std::floor(float(i) * sbW / 28.f), xb = std::floor(float(i + 1) * sbW / 28.f);
-        fill(r, xa, 0, xb - xa, float(h), SDL_Color{kShade.r, kShade.g, kShade.b, (unsigned char)(215.f * f * f)});     // no overlap = no banding
+    // CS 1.6 backdrop (resource/background tiles) out of game; a dimmed live map while a match is running
+    if (!inGame_ && bg_) {
+        const float k = std::max(float(w) / 1280.f, float(h) / 1024.f);                   // cover the screen, keep the shape
+        const SDL_FRect d{(float(w) - 1280.f * k) * .5f, (float(h) - 1024.f * k) * .5f, 1280.f * k, 1024.f * k};
+        SDL_RenderTexture(r, bg_, nullptr, &d);
     }
-    const float x0 = 10 * U;
+    if (page_ != kMain) fill(r, 0, 0, float(w), float(h), SDL_Color{0, 0, 0, 120});
 
-    // title
-    const int ts = u + 2;
+    const SDL_Color white{255, 255, 255, 255}, soft{216, 216, 216, 255};
+    // GameMenu: the same lower-left list in and out of a match
     if (page_ == kMain) {
-    text(r, "CS 1.6", x0, h * .10f, ts, kOrange);
-    fill(r, x0, h * .10f + 8.f * float(ts) + 3 * U, textW("CS 1.6", ts), 2 * U, kOrange);
-    text(r, "Android edition", x0, h * .10f + 8.f * float(ts) + 8 * U, std::max(1, u - 1), kDim);
-    }
-
-    // list
-    const int su = u + 1; const float rowH = 8.f * float(su) + 6 * U, ly = h * .38f;
-    if (page_ == kMain) {
-        const float rowW = 8.f * float(su) * 14.f;
+        const float x0 = 14 * U; const float rowH = std::min(8.f * float(u) + 6 * U, float(h) * .72f / float(std::max(n, 1)));
+        const int su = std::max(1, std::min(u, int(rowH / 11.f)));
+        const float ly = float(h) - 10 * U - float(n) * rowH;
+        if (inGame_) fill(r, 0, 0, float(w), float(h), SDL_Color{0, 0, 0, 100});
+        text(r, "COUNTER-STRIKE", x0, ly - 8.f * float(su + 1) - 8 * U, su + 1, white);
+        std::vector<std::string> names;
+        for (int id : mainIds()) {
+            std::string label = "?";
+            for (const GameItem& m : menu_) if (m.id == id) label = m.label;
+            if (menu_.empty()) label = id == idNew ? "New Game" : id == idMulti ? "Find Servers" : id == idOptions ? "Options" : "Quit";
+            names.push_back(label);
+        }
         for (int i = 0; i < n; ++i) {
             const bool on = i == sel_;
-            const SDL_FRect rc{x0 - 4 * U, ly + float(i) * rowH, rowW, rowH - 2 * U};
+            const SDL_FRect rc{x0 - 4 * U, ly + float(i) * rowH, 120 * U, rowH - 1};
             rows_.push_back(rc);
-            if (on) {
-                box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, U / 2), kOutline, true);
-                if (std::fmod(t_, 0.8f) < 0.5f) text(r, ">", rc.x + U, rc.y + (rc.h - 8.f * float(su)) / 2, su, kBright);
-            }
-            text(r, kMainNames[mainId(i, inGame_)], rc.x + 8.f * float(su) + 4 * U, rc.y + (rc.h - 8.f * float(su)) / 2, su, on ? kBright : kOrange);
+            if (on) fill(r, rc.x, rc.y, rc.w, rc.h, SDL_Color{142, 137, 35, 150});
+            text(r, names[size_t(i)], x0, rc.y + (rc.h - 8.f * float(su)) / 2, su, on ? white : soft);
         }
-    } else {
-        // (the main list is hidden while a window is open)
+        return;
     }
+    if (page_ == kOptions) { drawOptions(r, w, h, u, s); return; }
 
-    if (page_ == kMain) return;
-
-    // ---- windows
-    const int wu = std::clamp(std::min(u, int((w - 16) / 352)), 1, 6); const float V = float(wu);
-    const float pad = 4 * V;
-    // A settings window: n rows (label + value), an optional header area (`topExtra` units tall, drawn by `top`), Back at row n, a hint left of Back.
-    auto listWindow = [&](const char* title, int n, const std::string* lab, const std::string* val, const bool* arrows, float topExtra, const char* hint, auto&& top) {
-        const int gu = std::clamp(std::min(wu, int((float(h) - 16.f) / (float(n) * 16.f + 70.f + topExtra))), 1, 6); const float G = float(gu);
-        // Options and Multiplayer pages fill the whole screen; the rows stretch to use the height.
-        const float gp = 4 * G, extraH = topExtra * G;
-        const float ww = float(w), wh = float(h);
-        const float wx = 0, wy = 0;
-        const float availH = wh - (20 * G + extraH + 10 * G + 16 * G + 14 * G + 4 * G);
-        const float rowH2 = std::clamp(availH / float(n), 16 * G, 30 * G), wellH = float(n) * rowH2 + 4 * G;
-        float cy = windowFrame(r, wx, wy, ww, wh, G, gu, title);
-        if (topExtra > 0) { top(wx + gp, cy, ww - 2 * gp, extraH - 4 * G, G); cy += extraH; }
-        box(r, wx + gp, cy, ww - 2 * gp, wellH, std::max(1.f, G / 2), kWell, false);
-        scanlines(r, wx + gp, cy, ww - 2 * gp, wellH, G);
-        for (int i = 0; i < n; ++i) {
-            const SDL_FRect rc{wx + gp + 2 * G, cy + 2 * G + float(i) * rowH2, ww - 2 * gp - 4 * G, rowH2 - G};
-            rows_.push_back(rc);
-            const bool on = i == sel_;
-            if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, G / 2), kSel, true);
-            const float ty = rc.y + (rc.h - 8 * G) / 2;
-            text(r, lab[i], rc.x + 3 * G, ty, gu, on ? kBright : kOrange);
-            if (arrows[i]) std::snprintf(buf, sizeof buf, "< %s >", val[i].c_str()); else std::snprintf(buf, sizeof buf, "%s", val[i].c_str());
-            text(r, buf, rc.x + rc.w - 3 * G, ty, gu, on ? kBright : kDim, 2);
-        }
-        const float bw = 56 * G, bh = 16 * G;
-        cy = wy + wh - gp - 2 * G - bh;
-        const SDL_FRect b{wx + ww - gp - bw - 2 * G, cy, bw, bh};
-        rows_.push_back(b);
-        box(r, b.x, b.y, b.w, b.h, std::max(1.f, G / 2), sel_ == n ? kSel : kBar, true);
-        text(r, "Back", b.x + b.w * .5f, b.y + (b.h - 8 * G) / 2, gu, sel_ == n ? kBright : kOrange, 1);
-        text(r, hint, wx + gp + 2 * G, b.y + (b.h - 8 * G) / 2, std::max(1, gu - 1), kDim);
+    // a centred VGUI dialog of cw x ch units; returns the unit size
+    float dx = 0, dy = 0, G = 1; int ts = 1;
+    auto dialog = [&](const char* title, float cw, float ch) {
+        G = std::min((float(w) - 16) / cw, (float(h) - 16) / ch); ts = std::max(1, int(G * 1.15f));
+        dx = std::floor((float(w) - cw * G) * .5f); dy = std::floor((float(h) - ch * G) * .5f);
+        box(r, dx, dy, cw * G, ch * G, std::max(1.f, G * .6f), kWin, true);
+        text(r, title, dx + 10 * G, dy + 7 * G, ts, white);
     };
-    auto noTop = [](float, float, float, float, float) {};
-    if (page_ == kOptions) {
-        drawOptions(r, w, h, u, s);
-    } else if (page_ == kMode) {
+    auto rect = [&](float x, float y, float wd, float ht) { return SDL_FRect{dx + x * G, dy + y * G, wd * G, ht * G}; };
+    auto label = [&](const std::string& t, float x, float y, SDL_Color c, int align = 0) { text(r, t, dx + x * G, dy + y * G, ts, c, align); };
+    auto panel = [&](float x, float y, float wd, float ht, SDL_Color c, bool raised) { const SDL_FRect q = rect(x, y, wd, ht); box(r, q.x, q.y, q.w, q.h, std::max(1.f, G * .5f), c, raised); };
+    auto button = [&](size_t row, const std::string& t, float x, float y, float wd, float ht) {
+        const SDL_FRect q = rect(x, y, wd, ht);
+        if (rows_.size() <= row) rows_.resize(row + 1, SDL_FRect{0, 0, 0, 0});
+        rows_[row] = q;
+        box(r, q.x, q.y, q.w, q.h, std::max(1.f, G * .5f), sel_ == int(row) ? kSel : kBar, true);
+        text(r, t, q.x + q.w * .5f, q.y + (q.h - 8.f * float(ts)) / 2, ts, sel_ == int(row) ? white : soft, 1);
+    };
+
+    if (page_ == kMode) {                                                                   // Create Server
         dm_ = s.mode == 1;
-        const bool dm = dm_;
         int ids[gm::kNumOptions]; const int no = modeOptions(ids);
-        const int N = 4 + no;                                                              // rows in the well: Mode, Size, Difficulty, the game options, Server
-        const int gu = std::clamp(std::min(wu, int((float(h) - 16.f) / (float(N) * 16.f + 100.f))), 1, 6); const float G = float(gu);   // tall window: shrink on small screens
-        const float gp = 4 * G;
-        // New Game fills the whole screen like Options and Multiplayer; the rows stretch to use the height.
-        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, descH = 24 * G, btnH = 16 * G;
-        const float availH = wh - (20 * G + 6 * G + descH + 6 * G + btnH + 8 * G);
-        const float rowH2 = std::clamp(availH / float(N), 16 * G, 30 * G), wellH = float(N) * rowH2 + 4 * G;
-        float cy = windowFrame(r, wx, wy, ww, wh, G, gu, "New Game");
-        box(r, wx + gp, cy, ww - 2 * gp, wellH, std::max(1.f, G / 2), kWell, false);
-        scanlines(r, wx + gp, cy, ww - 2 * gp, wellH, G);
-        const int ps = std::clamp(s.perTeam, 1, gm::kMaxPerTeam);
+        const int N = 4 + no; const float rowH = 19, ch = 68 + float(N) * rowH + 34;
+        dialog("Create Server", 420, ch);
+        panel(10, 34, 70, 18, kWin, true); label("Game", 45, 39, white, 1);
+        panel(10, 51, 400, float(N) * rowH + 14, kWin, true);
         for (int i = 0; i < N; ++i) {
             std::string lab, val;
-            if (i == 0) { lab = "Mode"; val = gm::name(dm ? gm::Mode::Deathmatch : gm::Mode::Classic); }
-            else if (i == 1) { lab = dm ? "Players" : "Team size"; val = dm ? std::to_string(std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers)) : std::to_string(ps) + " v " + std::to_string(ps); }
+            if (i == 0) { lab = "Game mode"; val = gm::name(dm_ ? gm::Mode::Deathmatch : gm::Mode::Classic); }
+            else if (i == 1) { lab = dm_ ? "Max. players" : "Players per team"; val = std::to_string(dm_ ? std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers) : std::clamp(s.perTeam, 1, gm::kMaxPerTeam)); }
             else if (i == 2) { lab = "Bot difficulty"; val = ui::kDifficultyNames[std::clamp(s.botSkill, 0, ui::kNumDifficulties - 1)]; }
-            else if (i == N - 1) { lab = "Server"; val = hostLan_ ? "LAN host (others can join)" : "Single player"; }
+            else if (i == N - 1) { lab = "Server type"; val = hostLan_ ? "LAN" : "Single player"; }
             else { lab = gm::optionName(ids[i - 3]); val = gm::optionValue(ids[i - 3], s.opt[ids[i - 3]]); }
-            const SDL_FRect rc{wx + gp + 2 * G, cy + 2 * G + float(i) * rowH2, ww - 2 * gp - 4 * G, rowH2 - G};
-            rows_.push_back(rc);
-            const bool on = i == sel_;
-            if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, G / 2), kSel, true);
-            const float ty = rc.y + (rc.h - 8 * G) / 2;
-            text(r, lab.c_str(), rc.x + 3 * G, ty, gu, on ? kBright : kOrange);
-            std::snprintf(buf, sizeof buf, "< %s >", val.c_str());
-            text(r, buf, rc.x + rc.w - 3 * G, ty, gu, on ? kBright : kDim, 2);
+            const float y = 58 + float(i) * rowH;
+            const SDL_FRect q = rect(18, y, 384, rowH - 2); rows_.push_back(q);
+            label(lab, 22, y + 4, i == sel_ ? white : soft);
+            panel(220, y, 180, rowH - 3, i == sel_ ? kSel : kWellDark, false);
+            label(val, 310, y + 4, i == sel_ ? white : soft, 1);
         }
-        cy += wellH + 6 * G;
-        const int ds = std::max(1, gu - 1);
-        const std::string d1 = dm ? "Free for all: everyone is an enemy." : "Rounds: last team standing wins.";
-        const std::string d2 = dm ? "First to " + std::to_string(gm::kFragLimits[std::clamp(s.opt[gm::OptFragLimit], 0, gm::optionCount(gm::OptFragLimit) - 1)]) + " frags wins the match." : "Dead players wait for the next round.";
-        text(r, d1, wx + gp + G, cy + 2 * G, ds, kDim);
-        text(r, d2, wx + gp + G, cy + 2 * G + 10 * G, ds, kDim);
-        cy = wy + wh - gp - 2 * G - btnH;                                                  // Back / Next sit at the bottom of the screen
-        const char* bl[2] = {"Back", "Next"};
-        const float bw = 56 * G, gap2 = 6 * G;
-        for (int i = 0; i < 2; ++i) {
-            const SDL_FRect b{wx + ww - gp - 2 * bw - gap2 + float(i) * (bw + gap2), cy, bw, btnH};
-            rows_.push_back(b);
-            const bool on = sel_ == N + i;
-            box(r, b.x, b.y, b.w, b.h, std::max(1.f, G / 2), on ? kSel : kBar, true);
-            text(r, bl[i], b.x + b.w * .5f, b.y + (b.h - 8 * G) / 2, gu, on ? kBright : kOrange, 1);
-        }
-        text(r, "Left/Right: change", wx + gp + G, cy + (btnH - 8 * G) / 2, std::max(1, gu - 1), kDim);
+        button(size_t(N), "Cancel", 330, ch - 28, 80, 20);
+        button(size_t(N + 1), "Start", 242, ch - 28, 80, 20);
+    } else if (page_ == kHotspot || page_ == kRouter || page_ == kMulti) {                  // Servers
+        const bool hot = page_ != kRouter;
+        dialog("Servers", 480, 300);
+        rows_.assign(6, SDL_FRect{0, 0, 0, 0});
+        button(4, "LAN Hotspot", 10, 30, 100, 20); button(5, "LAN Router", 112, 30, 100, 20);
+        panel(10, 50, 460, 200, kWellDark, false);
+        panel(12, 52, 456, 16, kBar, true);
+        label("Servers", 18, 56, soft); label("Map", 250, 56, soft); label("Players", 340, 56, soft); label("Latency", 420, 56, soft);
+        const std::string ip = ipEditing_ ? ipEdit_ + ((int(t_ * 2.f) & 1) ? " " : "_") : ip_;
+        label(!status_.empty() ? status_ : hot ? "Enter the host address, then press Connect." : "Press Refresh to search the local network.", 240, 140, kDim, 1);
+        if (hot) { button(1, "Address: " + ip, 10, 260, 220, 22); }
+        else button(1, "Refresh", 10, 260, 100, 22);
+        button(0, "Create server", 244, 260, 112, 22); button(2, "Connect", 360, 260, 110, 22);
+        button(3, "Close", 390, 30, 80, 18);
+    } else if (page_ == kTeam) {                                                            // VGUI team menu
+        dialog("SELECT TEAM", 480, 300);
+        rows_.assign(3, SDL_FRect{0, 0, 0, 0});
+        button(0, "1  TERRORIST FORCES", 16, 48, 180, 24); button(1, "2  CT FORCES", 16, 78, 180, 24);
+        button(2, "CANCEL", 16, 150, 180, 24);
+        panel(210, 48, 254, 236, kWellDark, false);
+        label("Map: " + (maps_.empty() ? std::string("de_dust2") : maps_[size_t(mapCur_)]), 222, 60, white);
+        const bool ct = sel_ == 1;
+        label(ct ? "Counter-Terrorists" : "Terrorists", 222, 86, kBright);
+        label(ct ? "Protect the bomb sites and" : "Plant the bomb and defend it,", 222, 106, soft);
+        label(ct ? "eliminate the Terrorists." : "or eliminate the Counter-Terrorists.", 222, 120, soft);
+    } else if (page_ == kModel) {                                                           // VGUI class menu
+        const int team = pickCt_ ? 1 : 0;
+        dialog("CHOOSE A CLASS", 480, 300);
+        rows_.assign(6, SDL_FRect{0, 0, 0, 0});
+        for (int i = 0; i < 4; ++i) button(size_t(i), std::to_string(i + 1) + "  " + kModelNames[team][i], 16, 48 + float(i) * 30, 180, 24);
+        button(4, "Back", 16, 222, 86, 24); button(5, "OK", 110, 222, 86, 24);
+        panel(210, 48, 254, 236, kWellDark, false);
+        if (preview_) { const SDL_FRect d = rect(252, 52, 170, 227); SDL_RenderTexture(r, preview_, nullptr, &d); }
+        label(kModelNames[team][pickModel_], 337, 268, kBright, 1);
     } else if (page_ == kMap) {
         const int total = int(maps_.size()), vis = std::min(total, 8);
-        const float ww = 300 * V, rowH2 = 18 * V, btnH = 16 * V, wellH = float(vis) * rowH2 + 4 * V;
-        const float wh = 20 * V + 14 * V + wellH + 8 * V + btnH + 8 * V;
-        const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
-        float cy = windowFrame(r, wx, wy, ww, wh, V, wu, "Change Map");
-        text(r, "Pick a map - the match restarts on it.", wx + pad + V, cy, std::max(1, wu - 1), kDim);
-        cy += 14 * V;
-        box(r, wx + pad, cy, ww - 2 * pad, wellH, std::max(1.f, V / 2), kWell, false);
-        scanlines(r, wx + pad, cy, ww - 2 * pad, wellH, V);
-        rows_.assign(size_t(total) + 1, SDL_FRect{0, 0, 0, 0});                             // row index = map index; rows scrolled out stay unclickable
-        const int first = std::clamp(std::min(sel_, total - 1) - vis / 2, 0, total - vis);
-        for (int k = 0; k < vis; ++k) {
-            const int i = first + k;
-            const SDL_FRect rc{wx + pad + 2 * V, cy + 2 * V + float(k) * rowH2, ww - 2 * pad - 4 * V, rowH2 - 2 * V};
-            rows_[size_t(i)] = rc;
-            const bool on = i == sel_;
-            if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
-            const float ty = rc.y + (rc.h - 8 * V) / 2;
-            if (on && std::fmod(t_, 0.8f) < 0.5f) text(r, ">", rc.x + 4 * V, ty, wu, kBright);
-            text(r, maps_[size_t(i)].c_str(), rc.x + 14 * V, ty, wu, on ? kBright : kOrange);
-            if (i == mapCur_) text(r, "current", rc.x + rc.w - 4 * V, ty, std::max(1, wu - 1), on ? kBright : kDim, 2);
-        }
-        cy += wellH + 8 * V;
-        const float bw = 56 * V;
-        const SDL_FRect b{wx + ww - pad - bw, cy, bw, btnH};
-        rows_[size_t(total)] = b;
-        box(r, b.x, b.y, b.w, b.h, std::max(1.f, V / 2), sel_ == total ? kSel : kBar, true);
-        text(r, "Back", b.x + b.w * .5f, b.y + (b.h - 8 * V) / 2, wu, sel_ == total ? kBright : kOrange, 1);
-        text(r, "Enter: play this map", wx + pad + V, b.y + (b.h - 8 * V) / 2, std::max(1, wu - 1), kDim);
-    } else if (page_ == kTeam) {
-        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, btnH = 16 * V;
-        const float teamH = std::clamp((wh - (20 * V + 14 * V + 4 * V + 8 * V + btnH + 8 * V)) / 2.f, 26 * V, 70 * V);
-        float cy = windowFrame(r, wx, wy, ww, wh, V, wu, "Choose Team");
-        text(r, fromPause_ ? "Select a team - the match restarts." : "Select the team you want to join.", wx + pad + V, cy, std::max(1, wu - 1), kDim);
-        cy += 14 * V;
-        const float wellH = 2 * teamH + 4 * V;
-        box(r, wx + pad, cy, ww - 2 * pad, wellH, std::max(1.f, V / 2), kWell, false);
-        scanlines(r, wx + pad, cy, ww - 2 * pad, wellH, V);
-        for (int i = 0; i < 2; ++i) {
-            const SDL_FRect rc{wx + pad + 2 * V, cy + 2 * V + float(i) * teamH, ww - 2 * pad - 4 * V, teamH - V};
-            rows_.push_back(rc);
-            const bool on = i == sel_;
-            if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
-            const SDL_Color tc = i == 0 ? kBlue : kRed;
-            box(r, rc.x + 4 * V, rc.y + (rc.h - 14 * V) / 2, 14 * V, 14 * V, std::max(1.f, V / 2), SDL_Color{(unsigned char)(tc.r / 2), (unsigned char)(tc.g / 2), (unsigned char)(tc.b / 2), 255}, true);
-            text(r, i == 0 ? "CT" : "T", rc.x + 11 * V, rc.y + (rc.h - 8 * V) / 2, wu, tc, 1);
-            const float ty = rc.y + (rc.h - 8 * V) / 2;
-            if (on && std::fmod(t_, 0.8f) < 0.5f) text(r, ">", rc.x + 22 * V, ty, wu, kBright);
-            text(r, kTeamNames[1 - i], rc.x + 34 * V, ty, wu, on ? kBright : kOrange);   // row 0 = CT, row 1 = T
-            text(r, "4 models", rc.x + rc.w - 4 * V, ty, std::max(1, wu - 1), on ? kBright : kDim, 2);
-        }
-        cy = wy + wh - pad - 2 * V - btnH;
-        const float bw = 56 * V;
-        const SDL_FRect b{wx + ww - pad - bw - 2 * V, cy, bw, btnH};
-        rows_.push_back(b);
-        box(r, b.x, b.y, b.w, b.h, std::max(1.f, V / 2), sel_ == 2 ? kSel : kBar, true);
-        text(r, "Back", b.x + b.w * .5f, b.y + (b.h - 8 * V) / 2, wu, sel_ == 2 ? kBright : kOrange, 1);
-        text(r, "Enter / 1-2: pick", wx + pad + V, b.y + (b.h - 8 * V) / 2, std::max(1, wu - 1), kDim);
-    } else if (page_ == kModel) {
-        const int team = pickCt_ ? 1 : 0;
-        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, btnH = 16 * V;
-        const float rowH2 = std::clamp((wh - (20 * V + 8 * V + btnH + 8 * V + 4 * V)) / 4.f, 20 * V, 44 * V), wellH = 4 * rowH2 + 4 * V;
-        const std::string title = std::string("Player Models - ") + kTeamNames[team];
-        float cy = windowFrame(r, wx, wy, ww, wh, V, wu, title.c_str());
-        const float lw = std::max(170 * V, ww * 0.4f), gap = 4 * V, pw = ww - 2 * pad - lw - gap;
-        box(r, wx + pad, cy, lw, wellH, std::max(1.f, V / 2), kWell, false);
-        scanlines(r, wx + pad, cy, lw, wellH, V);
-        const SDL_Color tc = pickCt_ ? kBlue : kRed;
-        for (int i = 0; i < 4; ++i) {
-            const SDL_FRect rc{wx + pad + 2 * V, cy + 2 * V + float(i) * rowH2, lw - 4 * V, rowH2 - V};
-            rows_.push_back(rc);
-            const bool on = i == sel_, cur = i == pickModel_;
-            if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
-            const float ty = rc.y + (rc.h - 8 * V) / 2;
-            std::snprintf(buf, sizeof buf, "%d", i + 1);
-            text(r, buf, rc.x + 4 * V, ty, wu, cur ? tc : kDim);
-            text(r, kModelNames[team][i], rc.x + 16 * V, ty, wu, on ? kBright : kOrange);
-            if (cur) text(r, "*", rc.x + rc.w - 4 * V, ty, wu, tc, 2);
-        }
-        const float px0 = wx + pad + lw + gap;                               // preview well (rendered by the engine, transparent background)
-        box(r, px0, cy, pw, wellH, std::max(1.f, V / 2), kWell, false);
-        scanlines(r, px0, cy, pw, wellH, V);
-        if (preview_) {
-            const float ph = wellH - 6 * V, pwid = ph * 0.75f;               // the preview is 3:4
-            const SDL_FRect d{std::floor(px0 + (pw - pwid) * .5f), cy + 3 * V, pwid, ph};
-            SDL_RenderTexture(r, preview_, nullptr, &d);
-        }
-        text(r, kModelNames[team][pickModel_], px0 + pw * .5f, cy + wellH - 9 * V, std::max(1, wu - 1), kBright, 1);
-        cy = wy + wh - pad - 2 * V - btnH;
-        const char* bl[2] = {"Back", "Play"};
-        const float bw = 56 * V, gap2 = 6 * V;
-        for (int i = 0; i < 2; ++i) {
-            const SDL_FRect b{wx + ww - pad - 2 * V - 2 * bw - gap2 + float(i) * (bw + gap2), cy, bw, btnH};
-            rows_.push_back(b);
-            const bool on = sel_ == 4 + i;
-            box(r, b.x, b.y, b.w, b.h, std::max(1.f, V / 2), on ? kSel : kBar, true);
-            text(r, bl[i], b.x + b.w * .5f, b.y + (b.h - 8 * V) / 2, wu, on ? kBright : kOrange, 1);
-        }
-        text(r, "Up/Down: model   Enter: play", wx + pad + V, cy + (btnH - 8 * V) / 2, std::max(1, wu - 1), kDim);
-    } else if (page_ == kMulti) {
-        const std::string lab[2] = {"LAN Hotspot", "LAN Router"}, val[2] = {"...", "..."};
-        const bool arr[2] = {false, false};
-        listWindow("Multiplayer", 2, lab, val, arr, 0, "Play on your local network", noTop);
-    } else if (page_ == kHotspot) {
-        const std::string lab[3] = {"Create Server", "Router IP", "Connect to Server"};
-        auto fit = [](const std::string& v) { return v.size() > 22 ? ".." + v.substr(v.size() - 20) : v; };   // a long host name shows its tail (the part you are typing)
-        const std::string val[3] = {"Host", ipEditing_ ? fit(ipEdit_) + ((int(t_ * 2.f) & 1) ? " " : "_") : fit(ip_), "Join"};
-        const bool arr[3] = {false, false, false};
-        listWindow("LAN Hotspot", 3, lab, val, arr, 0, ipEditing_ ? "Type IP or host[:port], Enter = ok" : status_.empty() ? "Enter: select" : status_.c_str(), noTop);
-    } else {
-        const std::string lab[3] = {"Create Server", "Find Server", "Connect to Server"}, val[3] = {"Host", "Scan", "Join"};
-        const bool arr[3] = {false, false, false};
-        listWindow("LAN Router", 3, lab, val, arr, 0, status_.empty() ? "Enter: select" : status_.c_str(), noTop);
+        dialog("Change Map", 300, 80 + float(vis) * 22);
+        rows_.assign(size_t(total) + 1, SDL_FRect{0, 0, 0, 0});
+        const int first = std::clamp(std::min(sel_, total - 1) - vis / 2, 0, std::max(0, total - vis));
+        for (int k = 0; k < vis; ++k) button(size_t(first + k), maps_[size_t(first + k)], 12, 32 + float(k) * 22, 276, 20);
+        button(size_t(total), "Cancel", 208, 46 + float(vis) * 22, 80, 22);
     }
 }
 
@@ -552,14 +502,14 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
     const float tabH = 13 * V, bodyTop = cy + tabH, bodyH = 112 * V + 10 * V;
     float tx = wx + pad + 2 * V; float selX = 0, selW = 0;
     for (int t = 0; t < kOptTabs; ++t) {
-        const float tw = textW(kOptTabNames[t], fs) + 14 * V, on = t == optTab_;
+        const float tw = textW(kOptTabNames[t], fs) + 5 * V, on = t == optTab_;
         const SDL_FRect rc{tx, on ? cy - V : cy + V, tw, on ? tabH + V : tabH - V};
         rows_.push_back(rc);
         box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), on ? kWin : kBar, true);
         text(r, kOptTabNames[t], rc.x + rc.w * .5f, rc.y + (rc.h - 8 * V) / 2 - (on ? 0 : 0), fs, sel_ == t ? kBright : (on ? kOrange : kDim), 1);
         if (sel_ == t) box(r, rc.x + 2 * V, rc.y + 2 * V, rc.w - 4 * V, rc.h - 3 * V, 1, SDL_Color{0, 0, 0, 0}, false);   // keyboard focus
         if (on) { selX = rc.x; selW = rc.w; }
-        tx += tw + V;
+        tx += tw + V * .5f;
     }
     box(r, wx + pad, bodyTop, ww - 2 * pad, bodyH, std::max(1.f, V / 2), kWin, true);
     fill(r, selX + V / 2, bodyTop, selW - V, std::max(1.f, V / 2) + 1, kWin);                 // the open tab runs into the panel
@@ -567,6 +517,56 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
     int n; const OptItem* it = optItems(optTab_, n);
     const float gx = wx + pad + 4 * V, gw = ww - 2 * pad - 8 * V, rowH = 17 * V;
     float y = bodyTop + 8 * V;
+    if (optTab_ < 3) {                                                                           // laid out by the .res file
+        rows_.resize(size_t(kOptTabs + n), SDL_FRect{0, 0, 0, 0});
+        const float k = std::min((ww - 2 * pad - 2 * V) / 512.f, bodyH / 300.f);                  // .res units -> pixels
+        const float ox = wx + (ww - 512.f * k) * .5f, oy = bodyTop + 2 * V;
+        const int ts = std::max(k >= 1.1f ? 2 : 1, int(k));
+        for (const res::Node& c : layout_[optTab_].kids) {
+            const std::string type = c.str("ControlName"), name = c.str("fieldName");
+            if (c.str("visible") == "0" || type == "BuildModeDialog") continue;
+            const SDL_FRect rc{ox + float(c.num("xpos")) * k, oy + float(c.num("ypos")) * k, float(c.num("wide")) * k, float(c.num("tall")) * k};
+            const float ty = rc.y + (rc.h - 8.f * float(ts)) / 2;
+            int idx = -1; for (int i = 0; i < n; ++i) if (name == it[i].label) idx = i;
+            const bool on = idx >= 0 && sel_ == kOptTabs + idx;
+            if (type == "Label") {                                                                // only captions of things that are shown
+                static const char* const shown[] = {"#GameUI_PlayerName", "#GameUI_CrosshairDescription", "#GameUI_MouseSensitivity", "#GameUI_Resolution", "#GameUI_DisplayMode"};
+                for (const char* t : shown) if (c.str("labelText") == t) text(r, tr(t), rc.x, ty, ts, kOrange);
+                continue;
+            }
+            if (idx < 0) continue;                                                                // controls the game has no setting for are not shown
+            rows_[size_t(kOptTabs + idx)] = rc;
+            const int id = it[idx].id; std::string val;
+            if (it[idx].kind == okName) val = editing_ ? edit_ + ((int(t_ * 2.f) & 1) ? " " : "_") : s.name;
+            else if (it[idx].kind == okAction) val = s.fullscreen ? "" : "X";                     // "Windowed" = not fullscreen
+            else switch (Setting(id)) {
+                case Setting::CrossColor: val = ui::kCrossColors[std::clamp(s.crossColor, 0, ui::kNumCrossColors - 1)].name; break;
+                case Setting::CrossSize: val = ui::kCrossSizes[std::clamp(s.crossSize, 0, ui::kNumCrossSizes - 1)]; break;
+                case Setting::Resolution: { const int ri = std::clamp(s.res, 0, ui::kNumRes - 1); val = ri == 0 ? "Native" : std::string(ui::kRes[ri].label); break; }
+                case Setting::Aspect: val = s.aspect ? "Widescreen" : "Normal (4:3)"; break;
+                case Setting::Stretch: val = s.stretch ? "X" : ""; break;
+                case Setting::InvertY: val = s.invertY ? "X" : ""; break;
+                case Setting::RawInput: val = s.rawInput ? "X" : ""; break;
+                case Setting::MouseSens: { char sb[16]; std::snprintf(sb, sizeof sb, "< %.2fx >", double(ui::sensScale(s.mouseSens))); val = sb; break; }
+                default: break;
+            }
+            if (type.find("CheckButton") != std::string::npos) {
+                const float b = 12 * k, by = rc.y + (rc.h - b) / 2;
+                if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
+                box(r, rc.x + 2 * k, by, b, b, std::max(1.f, k), kWellDark, false);
+                text(r, val, rc.x + 2 * k + b * .5f, ty, ts, kBright, 1);
+                text(r, tr(c.str("labelText")), rc.x + b + 8 * k, ty, ts, on ? kBright : kOrange);
+            } else {
+                box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), on ? kSel : kWellDark, false);
+                text(r, val, rc.x + rc.w * .5f, ty, ts, on ? kBright : kDim, 1);
+            }
+        }
+        if (optTab_ == 0) for (const res::Node& c : layout_[0].kids) if (c.str("fieldName") == "CrosshairImage") {
+            const float px = ox + float(c.num("xpos")) * k, py = oy + float(c.num("ypos")) * k, sz = float(c.num("wide")) * k;
+            box(r, px, py, sz, sz, std::max(1.f, V / 2), kInset, false);
+            ui::drawCrosshair(r, px + sz * .5f, py + sz * .5f, V, s.crossColor, s.crossSize);
+        }
+    } else
     for (int i = 0; i < n;) {
         int j = i; while (j < n && std::string(it[j].group) == it[i].group) ++j;                // items i..j-1 share a group
         const float gh = 10 * V + float(j - i) * rowH + 4 * V;
@@ -657,6 +657,6 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
         text(r, bn[b], rc.x + rc.w * .5f, rc.y + (rc.h - 8 * V) / 2, fs, on ? kBright : kOrange, 1);
         bx += bw + 3 * V;
     }
-    const char* hint = optTab_ == 1 ? "Bot difficulty: next New Game" : optTab_ == 2 ? "Raw input off = system mouse acceleration" : optTab_ == 3 ? "Saved; no audio in the game yet" : optTab_ == 4 ? "Stretch fills the screen, no black bars" : editing_ ? "Type, Enter = ok, Esc = cancel" : "";
+    const char* hint = optTab_ == 3 ? "Bot difficulty: next New Game" : editing_ ? "Type, Enter = ok, Esc = cancel" : "";
     text(r, hint, wx + pad + 2 * V, by + (bh - 8 * V) / 2, std::max(1, wu - 1), kDim);
 }

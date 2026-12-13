@@ -1,5 +1,6 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_TGA   // menu background tiles
 #include "stb_image.h"
 #include "platform/touch.h"
 #include <algorithm>

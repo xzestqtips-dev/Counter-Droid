@@ -62,3 +62,69 @@ int loadTheme(const std::string& text) {
     return set;
 }
 }  // namespace retro
+
+#include "render/res_file.h"
+namespace retro {
+void loadScheme(const std::string& path) {
+    const res::Node s = res::load(path);
+    const res::Node* colors = s.find("Colors"); const res::Node* base = s.find("BaseSettings");
+    if (!base) return;
+    auto set = [&](const char* key, SDL_Color& out) {
+        std::string v = base->str(key);
+        if (colors && colors->find(v.c_str())) v = colors->str(v.c_str());   // a named colour
+        int r = 0, g = 0, b = 0, a = 255;
+        if (SDL_sscanf(v.c_str(), "%d %d %d %d", &r, &g, &b, &a) >= 3 && a > 0) out = SDL_Color{Uint8(r), Uint8(g), Uint8(b), Uint8(a)};
+    };
+    set("Frame.BgColor", kWin); set("Border.Bright", kWinLite); set("Border.Dark", kWinDark);
+    set("Button.BgColor", kBar); set("Menu.ArmedBgColor", kSel); set("Label.TextColor", kOrange);
+    set("Label.TextBrightColor", kBright); set("Label.TextDullColor", kDim); set("Label.DisabledFgColor1", kDisabled);
+}
+}  // namespace retro
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
+#include <map>
+namespace retro {
+namespace {
+std::vector<unsigned char> gTtf; stbtt_fontinfo gFont;
+struct Atlas { SDL_Texture* tex = nullptr; stbtt_bakedchar ch[96]; };
+std::map<std::pair<SDL_Renderer*, int>, Atlas> gAtlas;
+float pxSize(int sc) { return 10.5f * float(sc); }
+}
+bool loadFont(const std::string& path) {
+    if (!gTtf.empty()) return true;
+    size_t n = 0; void* d = SDL_LoadFile(path.c_str(), &n);
+    if (!d) return false;
+    gTtf.assign(static_cast<unsigned char*>(d), static_cast<unsigned char*>(d) + n); SDL_free(d);
+    if (!stbtt_InitFont(&gFont, gTtf.data(), 0)) gTtf.clear();
+    return !gTtf.empty();
+}
+bool fontReady() { return !gTtf.empty(); }
+float fontW(const std::string& s, int sc) {
+    const float k = stbtt_ScaleForPixelHeight(&gFont, pxSize(sc)); float w = 0;
+    for (unsigned char c : s) { int adv = 0, lsb = 0; stbtt_GetCodepointHMetrics(&gFont, c, &adv, &lsb); w += float(adv) * k; }
+    return w;
+}
+void fontText(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color col, bool shadow) {
+    Atlas& a = gAtlas[{r, sc}];
+    const int side = sc <= 2 ? 256 : sc <= 4 ? 512 : 1024;
+    if (!a.tex) {
+        std::vector<unsigned char> mono(size_t(side) * side), rgba(size_t(side) * side * 4, 255);
+        stbtt_BakeFontBitmap(gTtf.data(), 0, pxSize(sc), mono.data(), side, side, 32, 96, a.ch);
+        for (size_t i = 0; i < mono.size(); ++i) rgba[i * 4 + 3] = mono[i];
+        a.tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, side, side);
+        SDL_UpdateTexture(a.tex, nullptr, rgba.data(), side * 4); SDL_SetTextureBlendMode(a.tex, SDL_BLENDMODE_BLEND);
+    }
+    for (int pass = shadow ? 0 : 1; pass < 2; ++pass) {
+        const float off = pass ? 0.f : float(std::max(1, sc / 2));
+        SDL_SetTextureColorMod(a.tex, pass ? col.r : 0, pass ? col.g : 0, pass ? col.b : 0); SDL_SetTextureAlphaMod(a.tex, col.a);
+        float cx = x + off, cy = y + off + 7.5f * float(sc);
+        for (unsigned char c : s) {
+            if (c < 32 || c > 127) c = '?';
+            stbtt_aligned_quad q; stbtt_GetBakedQuad(a.ch, side, side, c - 32, &cx, &cy, &q, 1);
+            const SDL_FRect src{q.s0 * side, q.t0 * side, (q.s1 - q.s0) * side, (q.t1 - q.t0) * side}, dst{q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0};
+            SDL_RenderTexture(r, a.tex, &src, &dst);
+        }
+    }
+}
+}  // namespace retro
