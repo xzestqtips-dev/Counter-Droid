@@ -600,6 +600,7 @@ bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], con
     for (size_t i = 0; i < hitboxes_.size(); ++i) {
         const HitBox& hb = hitboxes_[i];
         if (hb.bone < 0 || hb.bone >= (int)bones.size()) continue;
+        if (hb.group == 8) continue;     // HITGROUP_SHIELD: a big box in front of the left hand that only exists while a riot shield is carried (shields are not ported)
         const Mat34& M = bones[hb.bone];
         float ls[3], le[3];
         for (int r = 0; r < 3; ++r) {                                   // into bone space: p_local = R^T (p - t)  (bones are rigid)

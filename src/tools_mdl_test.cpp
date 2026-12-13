@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
     if (!m.hitboxes().empty()) {         // a ray aimed at every hitbox centre must hit a box (not necessarily that one)
         int missed = 0;
         for (const mdl::HitBox& hb : m.hitboxes()) {
+            if (hb.group == 8) continue;                       // the shield box is ignored by traceHitboxes
             const mdl::Mat34& M = bones[hb.bone];
             const float c[3] = {(hb.mins[0] + hb.maxs[0]) * .5f, (hb.mins[1] + hb.maxs[1]) * .5f, (hb.mins[2] + hb.maxs[2]) * .5f};
             float w[3]; for (int r = 0; r < 3; ++r) w[r] = M.m[r][0]*c[0] + M.m[r][1]*c[1] + M.m[r][2]*c[2] + M.m[r][3];
