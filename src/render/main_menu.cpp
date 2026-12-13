@@ -72,7 +72,7 @@ int MainMenu::pauseRowOf(int id) const { int r[10]; const int n = pauseRows(r); 
 int MainMenu::optItemCount() const { int n; optItems(optTab_, n); return n; }
 
 int MainMenu::rowCount() const {
-    switch (page_) { case kPause: { int r[10]; return pauseRows(r); } case kMap: return int(maps_.size()) + 1; case kMulti: return 3; case kHotspot: case kRouter: return 4; case kMain: return inGame_ ? 5 : 4; case kOptions: return kOptTabs + optItemCount() + 3; case kMode: return 5 + modeOptCount(); case kTeam: return 3; case kModel: return 6; default: return 3; }
+    switch (page_) { case kPause: { int r[10]; return pauseRows(r); } case kMap: return int(maps_.size()) + 1; case kMulti: return 3; case kHotspot: case kRouter: return 4; case kMain: return inGame_ ? 5 : 4; case kOptions: return kOptTabs + optItemCount() + 3; case kMode: return 6 + modeOptCount(); case kTeam: return 3; case kModel: return 6; default: return 3; }
 }
 
 int MainMenu::modeOptions(int* out) const {
@@ -130,7 +130,8 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
         const int n = modeOptCount();
         if (row == 2) { setting_ = Setting::BotSkill; settingDirOut_ = optDir_; return Action::CycleSetting; }                 // Difficulty
         if (row < 3 + n) { int ids[gm::kNumOptions]; modeOptions(ids); optIdx_ = ids[row - 3]; optDirOut_ = optDir_; return Action::CycleOption; }
-        if (row == 3 + n) { back(); return Action::None; }
+        if (row == 3 + n) { hostLan_ = !hostLan_; return Action::None; }                  // Server: single player <-> host a LAN server
+        if (row == 4 + n) { back(); return Action::None; }
         page_ = kTeam; sel_ = pickCt_ ? 0 : 1; return Action::None;                         // Next
     }
     if (page_ == kTeam) {
@@ -226,8 +227,8 @@ MainMenu::Action MainMenu::onKey(SDL_Scancode sc) {
     }
     if (page_ == kMode && (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT)) {            // values change (Left = previous), Back / Next swap
         const int n = modeOptCount();
-        if (sel_ < 3 + n) { optDir_ = sc == SDL_SCANCODE_RIGHT ? 1 : -1; const Action act = activate(sel_); optDir_ = 1; return act; }
-        setSel(sel_ == 3 + n ? 4 + n : 3 + n); return Action::None;
+        if (sel_ < 4 + n) { optDir_ = sc == SDL_SCANCODE_RIGHT ? 1 : -1; const Action act = activate(sel_); optDir_ = 1; return act; }
+        setSel(sel_ == 4 + n ? 5 + n : 4 + n); return Action::None;
     }
     if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) return activate(sel_);
     if ((page_ == kMain || page_ == kPause || page_ == kMap || page_ == kTeam || page_ == kModel || page_ == kMulti || page_ == kHotspot || page_ == kRouter) && sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) {
@@ -371,13 +372,14 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         dm_ = s.mode == 1;
         const bool dm = dm_;
         int ids[gm::kNumOptions]; const int no = modeOptions(ids);
-        const int N = 3 + no;                                                              // rows in the well: Mode, Size, Difficulty, then the game options
+        const int N = 4 + no;                                                              // rows in the well: Mode, Size, Difficulty, the game options, Server
         const int gu = std::clamp(std::min(wu, int((float(h) - 16.f) / (float(N) * 16.f + 100.f))), 1, 6); const float G = float(gu);   // tall window: shrink on small screens
         const float gp = 4 * G;
-        const float ww = 300 * G, rowH2 = 16 * G, wellH = float(N) * rowH2 + 4 * G, descH = 24 * G, btnH = 16 * G;
-        const float wh = 20 * G + wellH + 6 * G + descH + 6 * G + btnH + 8 * G;
-        const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
-        float cy = windowFrame(r, wx, wy, ww, wh, G, gu, "Game Mode");
+        // New Game fills the whole screen like Options and Multiplayer; the rows stretch to use the height.
+        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, descH = 24 * G, btnH = 16 * G;
+        const float availH = wh - (20 * G + 6 * G + descH + 6 * G + btnH + 8 * G);
+        const float rowH2 = std::clamp(availH / float(N), 16 * G, 30 * G), wellH = float(N) * rowH2 + 4 * G;
+        float cy = windowFrame(r, wx, wy, ww, wh, G, gu, "New Game");
         box(r, wx + gp, cy, ww - 2 * gp, wellH, std::max(1.f, G / 2), kWell, false);
         scanlines(r, wx + gp, cy, ww - 2 * gp, wellH, G);
         const int ps = std::clamp(s.perTeam, 1, gm::kMaxPerTeam);
@@ -386,6 +388,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
             if (i == 0) { lab = "Mode"; val = gm::name(dm ? gm::Mode::Deathmatch : gm::Mode::Classic); }
             else if (i == 1) { lab = dm ? "Players" : "Team size"; val = dm ? std::to_string(std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers)) : std::to_string(ps) + " v " + std::to_string(ps); }
             else if (i == 2) { lab = "Bot difficulty"; val = ui::kDifficultyNames[std::clamp(s.botSkill, 0, ui::kNumDifficulties - 1)]; }
+            else if (i == N - 1) { lab = "Server"; val = hostLan_ ? "LAN host (others can join)" : "Single player"; }
             else { lab = gm::optionName(ids[i - 3]); val = gm::optionValue(ids[i - 3], s.opt[ids[i - 3]]); }
             const SDL_FRect rc{wx + gp + 2 * G, cy + 2 * G + float(i) * rowH2, ww - 2 * gp - 4 * G, rowH2 - G};
             rows_.push_back(rc);
@@ -402,7 +405,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         const std::string d2 = dm ? "First to " + std::to_string(gm::kFragLimits[std::clamp(s.opt[gm::OptFragLimit], 0, gm::optionCount(gm::OptFragLimit) - 1)]) + " frags wins the match." : "Dead players wait for the next round.";
         text(r, d1, wx + gp + G, cy + 2 * G, ds, kDim);
         text(r, d2, wx + gp + G, cy + 2 * G + 10 * G, ds, kDim);
-        cy += descH + 6 * G;
+        cy = wy + wh - gp - 2 * G - btnH;                                                  // Back / Next sit at the bottom of the screen
         const char* bl[2] = {"Back", "Next"};
         const float bw = 56 * G, gap2 = 6 * G;
         for (int i = 0; i < 2; ++i) {
@@ -444,9 +447,8 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         text(r, "Back", b.x + b.w * .5f, b.y + (b.h - 8 * V) / 2, wu, sel_ == total ? kBright : kOrange, 1);
         text(r, "Enter: play this map", wx + pad + V, b.y + (b.h - 8 * V) / 2, std::max(1, wu - 1), kDim);
     } else if (page_ == kTeam) {
-        const float ww = 300 * V, teamH = 26 * V, btnH = 16 * V;
-        const float wh = 20 * V + 14 * V + 2 * teamH + 4 * V + 8 * V + btnH + 8 * V;
-        const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
+        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, btnH = 16 * V;
+        const float teamH = std::clamp((wh - (20 * V + 14 * V + 4 * V + 8 * V + btnH + 8 * V)) / 2.f, 26 * V, 70 * V);
         float cy = windowFrame(r, wx, wy, ww, wh, V, wu, "Choose Team");
         text(r, fromPause_ ? "Select a team - the match restarts." : "Select the team you want to join.", wx + pad + V, cy, std::max(1, wu - 1), kDim);
         cy += 14 * V;
@@ -466,21 +468,20 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
             text(r, kTeamNames[1 - i], rc.x + 34 * V, ty, wu, on ? kBright : kOrange);   // row 0 = CT, row 1 = T
             text(r, "4 models", rc.x + rc.w - 4 * V, ty, std::max(1, wu - 1), on ? kBright : kDim, 2);
         }
-        cy += wellH + 8 * V;
+        cy = wy + wh - pad - 2 * V - btnH;
         const float bw = 56 * V;
-        const SDL_FRect b{wx + ww - pad - bw, cy, bw, btnH};
+        const SDL_FRect b{wx + ww - pad - bw - 2 * V, cy, bw, btnH};
         rows_.push_back(b);
         box(r, b.x, b.y, b.w, b.h, std::max(1.f, V / 2), sel_ == 2 ? kSel : kBar, true);
         text(r, "Back", b.x + b.w * .5f, b.y + (b.h - 8 * V) / 2, wu, sel_ == 2 ? kBright : kOrange, 1);
         text(r, "Enter / 1-2: pick", wx + pad + V, b.y + (b.h - 8 * V) / 2, std::max(1, wu - 1), kDim);
     } else if (page_ == kModel) {
         const int team = pickCt_ ? 1 : 0;
-        const float ww = 300 * V, rowH2 = 20 * V, wellH = 4 * rowH2 + 4 * V, btnH = 16 * V;
-        const float wh = 20 * V + wellH + 8 * V + btnH + 8 * V;
-        const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
+        const float ww = float(w), wh = float(h), wx = 0.f, wy = 0.f, btnH = 16 * V;
+        const float rowH2 = std::clamp((wh - (20 * V + 8 * V + btnH + 8 * V + 4 * V)) / 4.f, 20 * V, 44 * V), wellH = 4 * rowH2 + 4 * V;
         const std::string title = std::string("Player Models - ") + kTeamNames[team];
         float cy = windowFrame(r, wx, wy, ww, wh, V, wu, title.c_str());
-        const float lw = 170 * V, gap = 4 * V, pw = ww - 2 * pad - lw - gap;
+        const float lw = std::max(170 * V, ww * 0.4f), gap = 4 * V, pw = ww - 2 * pad - lw - gap;
         box(r, wx + pad, cy, lw, wellH, std::max(1.f, V / 2), kWell, false);
         scanlines(r, wx + pad, cy, lw, wellH, V);
         const SDL_Color tc = pickCt_ ? kBlue : kRed;
@@ -504,11 +505,11 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
             SDL_RenderTexture(r, preview_, nullptr, &d);
         }
         text(r, kModelNames[team][pickModel_], px0 + pw * .5f, cy + wellH - 9 * V, std::max(1, wu - 1), kBright, 1);
-        cy += wellH + 8 * V;
+        cy = wy + wh - pad - 2 * V - btnH;
         const char* bl[2] = {"Back", "Play"};
         const float bw = 56 * V, gap2 = 6 * V;
         for (int i = 0; i < 2; ++i) {
-            const SDL_FRect b{wx + ww - pad - 2 * bw - gap2 + float(i) * (bw + gap2), cy, bw, btnH};
+            const SDL_FRect b{wx + ww - pad - 2 * V - 2 * bw - gap2 + float(i) * (bw + gap2), cy, bw, btnH};
             rows_.push_back(b);
             const bool on = sel_ == 4 + i;
             box(r, b.x, b.y, b.w, b.h, std::max(1.f, V / 2), on ? kSel : kBar, true);

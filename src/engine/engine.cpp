@@ -182,6 +182,9 @@ void Engine::runMenu(MainMenu::Action a) {
         playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
         game_.setPlayerModel(playerModel_);                   // your pick: bots avoid it, your body wears it
         net_.setLocal(settings_.ct, playerModel_);                // tell the others which side / model you play
+        if (!inGame_ && mainMenu_.hostLan() && net_.mode() == Net::Mode::Off) {   // New Game > Server: LAN host = open the server now, then start the match
+            std::string herr; if (!net_.host(settings_.name, curMap_, herr)) { mainMenu_.setStatus("Could not host: " + herr); SDL_Log("host: %s", herr.c_str()); }
+        }
         const bool restart = forceRestart_ || !inGame_ || !net_.connected(); forceRestart_ = false;
         if (!restart) {                                       // LAN match already running: this is a team / model change, the match goes on
             game_.switchTeam(settings_.ct); buyMenu_.close(); showMenu_ = false; accum_ = 0; last_ = SDL_GetPerformanceCounter();

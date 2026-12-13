@@ -55,6 +55,7 @@ public:
     // The menu only reports the choice (MultiCreate / MultiFind / MultiConnect); the engine does the networking and may show feedback with setStatus().
     bool lanRouter() const { return lanRouter_; }                    // which sub-menu the last Multi* action came from
     const std::string& lanIp() const { return ip_; }                 // the host IP typed under Router IP (Hotspot)
+    bool hostLan() const { return hostLan_; }                        // New Game > Server: LAN host (the engine opens a LAN server when the game starts)
     void setLanIp(const std::string& ip) { ip_ = ip; }
     void setNetInfo(const std::string& s) { netInfo_ = s; }          // pause window: "Router IP x  Ping n ms" line (empty = hidden)
     void setStatus(const std::string& s) { status_ = s; }            // one line shown next to Back on the LAN pages
@@ -70,10 +71,11 @@ private:
     Setting setting_ = Setting::CrossColor; int setDir_ = 1, settingDirOut_ = 1;
     bool editing_ = false; std::string edit_;
     bool lanRouter_ = false, ipEditing_ = false; std::string ip_ = "192.168.43.1", ipEdit_, status_, netInfo_;   // 192.168.43.1 = the usual Android hotspot gateway
+    bool hostLan_ = false;                                     // New Game page: "Server" row, false = single player, true = host a LAN server
     bool dm_ = false;                                          // Game Mode page: Deathmatch shows other options than Classic (set each draw / on CycleMode)
     int modeOptions(int* out) const;                           // the gm::Opt ids shown for the current mode; returns how many
     int modeOptCount() const { int t[gm::kNumOptions]; return modeOptions(t); }
-    int modeNextRow() const { return 4 + modeOptCount(); }     // rows: Mode, Size, Difficulty, options..., Back, Next
+    int modeNextRow() const { return 5 + modeOptCount(); }     // rows: Mode, Size, Difficulty, options..., Server, Back, Next
     int optIdx_ = 0, optDir_ = 1, optDirOut_ = 1;
     // Options: one window like CS 1.6's, tabs on top (Multiplayer / Game / Touch / Audio / Video), grouped controls, OK / Cancel / Apply at the bottom.
     // rows: the tabs, then the controls of the tab, then OK, Cancel, Apply. Changes apply at once; Cancel restores snap_.
