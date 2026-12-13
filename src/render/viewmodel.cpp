@@ -22,6 +22,11 @@ static const char* modelFile(cs::Id id) {
     }
 }
 
+static bool isPistol(cs::Id id) {
+    using I = cs::Id;
+    return id == I::P228 || id == I::Glock18 || id == I::Elite || id == I::FiveSeven || id == I::USP || id == I::Deagle;
+}
+
 void ViewModel::init(SDL_Renderer* r, const std::string& modelDir) {
     r_ = r; dir_ = modelDir;
     std::string sd = modelDir;                                   // assets/models/ -> assets/sprites/
@@ -144,7 +149,7 @@ void ViewModel::spawnFlash(int attach, int type) {
     flash_.life = 0.01f; flash_.shown = false; flash_.attach = attach; flash_.index = index; flash_.scale = scale;
     flash_.frame = int(rnd() % unsigned(sprites_[index].tex.size()));
     flash_.roll = index == 0 ? float(rnd() % 21) : float(rnd() % 360);
-    flashLight_ = 1.f;                                            // EF_MUZZLEFLASH: short dlight that also lights the gun
+    flashLight_ = isPistol(id_) ? kPistolFlashStrength : 1.f;     // EF_MUZZLEFLASH: short dlight that also lights the gun (softer on pistols)
 }
 
 void ViewModel::fireEvents(float from, float to) {
@@ -199,7 +204,8 @@ void ViewModel::update(float dt) {
     if (flash_.shown) flash_.life -= dt;                          // lives until it has been drawn once, then 0.01 s
     flashLight_ = flashLight_ > 0.f ? std::max(0.f, flashLight_ - dt / 0.1f) : 0.f;
     if (!cur_ || seq_ < 0) return;
-    const float animDt = seqName_.compare(0, 5, "shoot") == 0 ? dt * kFireAnimSpeed : dt;   // firing animation: tunable speed
+    const float fireSpeed = isPistol(id_) ? kPistolFireAnimSpeed : kFireAnimSpeed;
+    const float animDt = seqName_.compare(0, 5, "shoot") == 0 ? dt * fireSpeed : dt;        // firing animation: tunable speed (pistols have their own)
     const bool finished = cur_->model.advance(seq_, frame_, animDt);
     {   // studio events between the previous and the new frame (frame 0 included on the first update of a sequence)
         const float last = float(cur_->model.sequences()[seq_].numFrames);

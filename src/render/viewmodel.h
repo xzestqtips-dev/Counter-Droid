@@ -19,6 +19,11 @@ namespace gw { class GpuWorld; }
 static constexpr float kFlashGunLight = 0.3f;
 // Speed of the firing animation (the "shoot*" sequences) relative to the model's own fps: 1 = stock, lower = slower. Reload / draw / idle are not touched.
 static constexpr float kFireAnimSpeed = 0.75f;
+// Pistols (P228, Glock, Elite, Five-seven, USP, Deagle) use their own, faster firing-animation speed so the slide / recoil clip settles
+// before the next shot. 1 = stock model speed, higher = snappier.
+static constexpr float kPistolFireAnimSpeed = 1.5f;
+// Muzzle-flash strength for pistols (world dlight + gun brightening), 0..1 relative to rifles. Lower = subtler, also fades out faster.
+static constexpr float kPistolFlashStrength = 0.45f;
 
 // The gun is rasterized on the CPU; above this many screen lines it is rendered smaller and upscaled (linear) to keep phones fast.
 // Raise it (or set it huge) for full-resolution rendering.
