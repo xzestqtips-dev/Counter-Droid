@@ -2,6 +2,8 @@
 // Software rasterizer for map geometry: perspective-correct textures, z-buffer, flat directional shading.
 // No SDL dependency; the engine uploads Framebuffer::px to a streaming texture (SDL_PIXELFORMAT_RGBA32) and scales it
 // up, and the viewmodel is drawn on top at full resolution. Same camera convention as viewmodel_math (GoldSrc angles).
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 #include "map/map.h"
@@ -24,6 +26,18 @@ struct Camera { float eye[3]; float pitch, yaw, roll = 0; float fov = 90; };   /
 // CS16_BRIGHT, CS16_CONTRAST, CS16_LIGHT=0 for r_fullbright) and editable at runtime through look().
 //   lightGamma / lightBright  curve applied to the baked lightmaps (GoldSrc lightgamma 2.5: shadows stay readable)
 //   gamma / bright / contrast final screen pass (identity at 1/1/1, then the pass is skipped)
+// GoldSrc's lightmap byte -> screen multiplier (BuildGammaTable in the engine, as in Xash3D's gamma.c): the byte is decoded with
+// the 2.2 monitor gamma, brightness lifts the dark end (the toe sits at 0.125 for brightness 0, 0.05 at brightness >= 1 ... default
+// cvars lightgamma 2.5, brightness 1), then it is re-encoded with 1/lightgamma. 255 -> 1.0 (no overbright), so texture * this.
+inline float goldsrcLight(int i, float lightGamma, float brightness) {
+    lightGamma = std::min(3.f, std::max(1.8f, lightGamma)); brightness = std::min(10.f, std::max(0.f, brightness));
+    const float g3 = brightness <= 0.f ? 0.125f : brightness > 1.f ? 0.05f : 0.125f - brightness * brightness * 0.075f;
+    float f = std::pow(float(i) / 255.f, 2.2f);
+    if (brightness > 1.f) f *= brightness;
+    f = f <= g3 ? (f / g3) * 0.125f : 0.125f + ((f - g3) / (1.f - g3)) * 0.875f;
+    return std::min(1.f, std::pow(std::min(1.f, f), 1.f / lightGamma));
+}
+
 struct Look { float lightGamma = 2.5f, lightBright = 1.f, gamma = 1.f, bright = 1.f, contrast = 1.f; bool lightmaps = true; };
 Look& look();
 

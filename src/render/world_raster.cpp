@@ -81,7 +81,7 @@ const uint16_t* lightLut(const Look& lk) {
     static uint16_t lut[256]; static float lutG = -1.f, lutB = -1.f;
     if (lutG != lk.lightGamma || lutB != lk.lightBright) {
         lutG = lk.lightGamma; lutB = lk.lightBright;
-        for (int i = 0; i < 256; ++i) lut[i] = uint16_t(std::min(1023.f, 256.f * lk.lightBright * std::pow(i / 255.f * 2.f, 1.f / std::max(0.1f, lk.lightGamma))));
+        for (int i = 0; i < 256; ++i) lut[i] = uint16_t(256.f * goldsrcLight(i, lk.lightGamma, lk.lightBright));
     }
     return lut;
 }

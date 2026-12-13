@@ -340,7 +340,7 @@ void GpuWorld::uploadAtlas() {
     const wr::Look& lk = wr::look();
     atlasGamma_ = lk.lightGamma; atlasBright_ = lk.lightBright;
     float lut[256];
-    for (int i = 0; i < 256; ++i) lut[i] = float(int(std::min(1023.f, 256.f * lk.lightBright * std::pow(i / 255.f * 2.f, 1.f / std::max(0.1f, lk.lightGamma))))) / 256.f;
+    for (int i = 0; i < 256; ++i) lut[i] = float(int(256.f * wr::goldsrcLight(i, lk.lightGamma, lk.lightBright))) / 256.f;
     std::vector<float> px(size_t(atlasW_) * atlasH_ * 4, 0.f);
     const auto& fr = map_->lmFrames(); const uint8_t* data = map_->lmData();
     for (size_t i = 0; i < fr.size(); ++i) {

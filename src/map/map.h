@@ -25,7 +25,7 @@ using FileReader = std::function<bool(const std::string& path, std::vector<uint8
 struct Texture { std::string name; char surf = 'C'; int w = 1, h = 1; std::vector<uint8_t> rgba{255, 0, 255, 255}; bool masked = false; };
 struct Tri { float p[3][3]; float uv[3][2]; float n[3]; int tex = 0; bool solid = true; };
 // Per-triangle lightmap frame. Luxel (i,j) sits at o + s*(smin + i*lux) + t*(tmin + j*lux); lightmap bytes are RGB at
-// lmData()[(off + j*w + i)*3] for the side the normal faces; the back side follows at off + w*h. byte = linear light / 2 * 255 (so 128 is "neutral", like GoldSrc's 2x overbright).
+// lmData()[(off + j*w + i)*3] for the side the normal faces; the back side follows at off + w*h. byte = 255 * linear light^(1/2.2), 255 = full texture brightness (GoldSrc lightmap bytes, decoded by wr::goldsrcLight).
 // The frame is derived from the triangle alone (buildLightFrames), the baked values live in <map>.lm.
 struct TriLM { float o[3], s[3], t[3]; float smin, tmin, lux; int w, h; uint32_t off; };
 struct Spawn { float origin[3]; float yaw; bool ct; };

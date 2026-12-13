@@ -84,8 +84,8 @@ int main(int argc, char** argv) {
     uint32_t total = 0; for (auto& f : fr) total += uint32_t(2 * f.w * f.h);
     std::printf("%zu tris, %u luxels\n", tris.size(), total);
     Bvh bvh; bvh.build(tris);
-    float L[3] = {0.42f, 0.30f, 0.86f}; { float l = std::sqrt(L[0]*L[0] + L[1]*L[1] + L[2]*L[2]); for (float& c : L) c /= l; }
-    const float sunCol[3] = {1.00f * sunI, 0.94f * sunI, 0.82f * sunI};         // warm desert sun
+    /* de_dust2 light_environment: pitch -60 (sun 60 deg up), azimuth as before */ float L[3] = {0.407f, 0.291f, 0.866f}; { float l = std::sqrt(L[0]*L[0] + L[1]*L[1] + L[2]*L[2]); for (float& c : L) c /= l; }
+    const float sunCol[3] = {0.80f * sunI, 0.80f * sunI, 0.40f * sunI};         // de_dust2 _light 255 255 128 (scaled so flat ground lands near 0.9 and slopes facing the sun can reach 1.0)
     const float ambCol[3] = {0.17f * ambI, 0.19f * ambI, 0.24f * ambI};         // cool sky fill
     const int kAO = 16, kSun = 3;
     std::vector<uint8_t> out(size_t(total) * 3);
@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
             }
             const float ao = float(open) / kAO;
             uint8_t* o = &out[(size_t(f.off) + size_t(side) * f.w * f.h + size_t(j) * f.w + i) * 3];
-            for (int ch = 0; ch < 3; ++ch) { float lin = sunCol[ch]*sun + ambCol[ch]*(0.30f + 0.70f*ao*ao); o[ch] = uint8_t(std::min(255.f, std::max(0.f, lin * 0.5f * 255.f + 0.5f))); }
+            for (int ch = 0; ch < 3; ++ch) { float lin = sunCol[ch]*sun + ambCol[ch]*(0.30f + 0.70f*ao*ao); o[ch] = uint8_t(std::min(255.f, std::max(0.f, 255.f * std::pow(std::min(1.f, std::max(0.f, lin)), 1.f / 2.2f) + 0.5f))); /* GoldSrc lightmap byte: linear light in 2.2 gamma space, 255 = full texture brightness */ }
         }
         }   // side
         if (ti % 1000 == 0) std::printf("  %zu/%zu  %.0fs\n", ti, tris.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());

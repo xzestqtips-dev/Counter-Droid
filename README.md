@@ -164,7 +164,7 @@ set, or `CS16_SKY=` (empty) to fall back to the map's flat `sky r g b` colour. I
 ## Lighting (CS 1.6 look)
 World surfaces use baked lightmaps like GoldSrc: `assets/maps/<name>.lm`, one 16-unit-luxel lightmap per triangle side
 (sun with soft shadows + sky ambient scaled by hemisphere occlusion). At runtime the pixel is `texture x lightmap`, with the
-lightmap passed through GoldSrc's light-gamma curve (default 2.5) so shadows stay readable, then an optional gamma/brightness/
+lightmap byte (linear light in 2.2 gamma, 255 = full texture brightness) passed through GoldSrc's own `BuildGammaTable` curve (`wr::goldsrcLight`: lightgamma 2.5, brightness 1 = the engine defaults) so shadows stay readable, then an optional gamma/brightness/
 contrast pass. Re-bake after changing the map or the sun: `./lightbake assets/maps/ de_dust2 [sunI ambI]` (a stale/missing
 .lm falls back to the old flat shading). Tweak live with env vars: `CS16_LIGHTGAMMA` (2.5), `CS16_LIGHTBRIGHT` (1),
 `CS16_GAMMA` (1), `CS16_BRIGHT` (1), `CS16_CONTRAST` (1), `CS16_LIGHT=0` (fullbright). Sun direction/colours are constants in
