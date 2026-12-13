@@ -18,9 +18,10 @@ static void loadMenuTheme(const std::string& assets);
 #include <string>
 #include "render/viewmodel_math.h"
 static gm::Config netCfgToConfig(const Net::CfgMsg& m);
-// Flash on kill, modelled on the AMXX kill-fade plugins' ScreenFade message: duration 1<<10 and hold 1<<10 (1/4096 s units = 0.25 s each), FFADE_IN
-// (starts at full colour, holds, then fades out), blue, alpha ~120 of 255. Every kill looks the same.
-static constexpr float kKillFlashHold = 0.25f, kKillFlashFade = 0.25f, kKillFlashTime = kKillFlashHold + kKillFlashFade, kKillFlashAlpha = 120.f;
+// Flash on kill, measured from a CS 1.6 kill-fade recording: the tint appears instantly at full strength, holds ~0.25 s and fades out over ~0.2 s
+// (about 0.45 s in all). Dark blue at roughly half opacity, so the scene is darkened and tinted rather than painted solid blue.
+static constexpr float kKillFlashHold = 0.25f, kKillFlashFade = 0.2f, kKillFlashTime = kKillFlashHold + kKillFlashFade, kKillFlashAlpha = 128.f;
+static constexpr float kDmgShowTime = 1.2f;   // the damage number under the crosshair stays this long after the LAST hit, then vanishes at once
 
 bool Engine::init(int w, int h, const char* title) {
     // Touch UI: always on Android; on desktop when CS16_TOUCH=1 (mouse acts as a finger) or a touch screen exists.
@@ -587,8 +588,7 @@ void Engine::frame() {
     fpsAcc_ += float(dt > 1.0 ? 1.0 : dt); ++fpsFrames_;                // FPS counter: averaged over half a second
     if (fpsAcc_ >= 0.5f) { fps_ = float(fpsFrames_) / fpsAcc_; fpsAcc_ = 0.f; fpsFrames_ = 0; }
     if (flashT_ > 0.f) flashT_ -= float(dt > 0.25 ? 0.25 : dt);
-    for (DmgPop& d : dmgPops_) d.age += float(dt > 0.25 ? 0.25 : dt);
-    dmgPops_.erase(std::remove_if(dmgPops_.begin(), dmgPops_.end(), [](const DmgPop& d) { return d.age > 0.9f; }), dmgPops_.end());
+    if (dmgT_ > 0.f) { dmgT_ -= float(dt > 0.25 ? 0.25 : dt); if (dmgT_ <= 0.f) dmgSum_ = 0; }   // time is up: the number disappears instantly
     if (showMenu_) {   // frozen game: just the turning map + the menu
         last_ = now; accum_ = 0;
         const float mdt = float(dt > 0.25 ? 0.25 : dt);
@@ -620,8 +620,7 @@ void Engine::frame() {
     chat_.update(float(dt > 0.25 ? 0.25 : dt));
     netSync(float(dt > 0.25 ? 0.25 : dt));
     for (const Game::DmgDealt& d : game_.takeDmgDealt()) {
-        if (dmgPops_.size() >= 8) dmgPops_.erase(dmgPops_.begin());
-        dmgPops_.push_back({d.dmg, d.headshot, 0.f, float(int((sndRng_ = sndRng_ * 1664525u + 1013904223u) >> 16) % 21) - 10.f});
+        dmgSum_ = dmgT_ > 0.f ? dmgSum_ + d.dmg : d.dmg; dmgT_ = kDmgShowTime;   // adds up while it is still showing instead of a second number
     }
     for (const Game::RadioMsg& r : game_.takeRadio()) {   // bots' radio calls: only their own team hears them
         if (r.ffa || r.ct != game_.isCT() || !inGame_) continue;
@@ -810,10 +809,10 @@ void Engine::frame() {
     const int vw = int(float(w) / sx + .5f);
     viewModel_.stretchX = sx;
     if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
-    if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): blue ScreenFade, held 0.25 s then faded out over 0.25 s
+    if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): dark blue ScreenFade, held 0.25 s then faded out over 0.2 s
         const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, Uint8(a * kKillFlashAlpha));
+        SDL_SetRenderDrawColor(renderer_, 14, 12, 90, Uint8(a * kKillFlashAlpha));
         const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
     }
     if (game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
@@ -831,17 +830,13 @@ void Engine::frame() {
     }
     if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && game_.arsenal().fov() > 40)      // Options > Crosshair
         ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f), settings_.crossColor, settings_.crossSize);
-    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen()) {   // damage dealt: "(20)" floats up beside the crosshair, red for a headshot
+    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && dmgT_ > 0.f && dmgSum_ > 0) {   // damage dealt: one running total centred just below the crosshair
         const float sc = std::max(1.f, std::floor(float(h) / 360.f));
         SDL_SetRenderScale(renderer_, sc * sx, sc); SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-        for (const DmgPop& d : dmgPops_) {
-            const float k = d.age / 0.9f, a = k < 0.6f ? 1.f : (1.f - k) / 0.4f;
-            char b[16]; std::snprintf(b, sizeof b, "%d", d.dmg);
-            const float tx = (vw * .5f) / sc + 14.f + d.dx * .3f, ty = (h * .5f) / sc + 8.f - k * 22.f;
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, Uint8(a * 255.f)); SDL_RenderDebugText(renderer_, tx + 1.f, ty + 1.f, b);
-            if (d.head) SDL_SetRenderDrawColor(renderer_, 255, 70, 50, Uint8(a * 255.f)); else SDL_SetRenderDrawColor(renderer_, 255, 255, 255, Uint8(a * 255.f));
-            SDL_RenderDebugText(renderer_, tx, ty, b);
-        }
+        char b[16]; std::snprintf(b, sizeof b, "%d", dmgSum_);
+        const float tx = (vw * .5f) / sc - float(std::strlen(b)) * 4.f, ty = (h * .5f + h * 0.06f) / sc - 4.f;   // 8 px glyphs; ~6 % of the screen height below the centre
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255); SDL_RenderDebugText(renderer_, tx + 1.f, ty + 1.f, b);
+        SDL_SetRenderDrawColor(renderer_, 140, 255, 225, 255); SDL_RenderDebugText(renderer_, tx, ty, b);
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     }
     if (inGame_ && !showMenu_) {   // flashbang white-out and the grey of a smoke cloud, under the HUD

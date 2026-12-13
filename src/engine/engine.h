@@ -118,8 +118,7 @@ private:
     void drawTopDown(int w, int h);
     Uint64 last_ = 0;
     double accum_ = 0;
-    struct DmgPop { int dmg; bool head; float age; float dx; };   // damage numbers around the crosshair, e.g. "(20)"
-    std::vector<DmgPop> dmgPops_;
+    int dmgSum_ = 0; float dmgT_ = 0.f;   // damage dealt: running total shown under the crosshair, seconds left until it vanishes
     // Gamepad -> menus: while the main / pause / buy menu is up the pad's buttons and left stick become key presses for it (see Engine::event).
     void padMenuKey(SDL_Scancode sc);                     // press + release of a synthetic key through event()
     SDL_Scancode padHeld_ = SDL_SCANCODE_UNKNOWN; float padHeldT_ = 0.f; bool padStick_[4] = {};   // held D-pad / stick direction (auto-repeat), stick up/down/left/right latches
