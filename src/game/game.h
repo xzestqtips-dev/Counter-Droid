@@ -177,6 +177,8 @@ public:
     struct KillEvent { std::string killer, victim, weapon; bool headshot, killerCt, victimCt, killerYou, victimYou; };   // for the chat (real player name, not "You")
     struct DmgDealt { int dmg; bool headshot; };                                              // damage you dealt to someone else (for the crosshair indicator)
     std::vector<DmgDealt> takeDmgDealt() { std::vector<DmgDealt> v; v.swap(dmgDealt_); return v; }
+    struct RadioMsg { std::string name, text; bool ct, ffa; };   // a bot's radio call ("Fire in the hole!"), shown to its own team
+    std::vector<RadioMsg> takeRadio() { std::vector<RadioMsg> v; for (const auto& b : bots_.bots()) for (std::string& t : b->takeRadio()) v.push_back({b->name, std::move(t), b->ct, b->ffa}); return v; }
     std::vector<KillEvent> takeKillEvents() { std::vector<KillEvent> v; v.swap(killEvents_); return v; }
     struct KillMsg { std::string text; float age; bool youKilled, youDied; };
     const std::vector<KillMsg>& killFeed() const { return feed_; }

@@ -118,6 +118,7 @@ public:
     std::vector<cs::ShotEvent>& shots() { return ev_.shots; }   // trigger pulls this tick; the Game resolves them (traces + damage) and clears
     bool firedRecently(double now) const { return now - lastFire_ < 0.25; }
     bool reloadingNow() const { return arsenal.reloading(); }
+    std::vector<std::string> takeRadio() { std::vector<std::string> r; r.swap(radio_); return r; }   // radio calls said since the last call ("Fire in the hole!" ...)
     void setCombat(bool on) { combat_ = on; }
     void setPhysinfo(const char* k, const char* v) { if (pm_) pm_->setPhysinfo(k, v); }   // same movement rules as the player (slj ...)
     void setAutoBhop(bool on) { if (pm_) pm_->setAutoBhop(on); }
@@ -148,6 +149,10 @@ private:
     // CS 1.6 style aim (spring-damper view, head / body choice, eased random offset)
     struct Hist { double t; float p[3]; }; static constexpr int kHist = 16; Hist hist_[kHist]; int histHead_ = 0, histN_ = 0, histEnemy_ = -1;   // recent enemy positions (reaction time)
     float lookYawVel_ = 0, lookPitchVel_ = 0, aimOff_[3] = {0, 0, 0}, aimOffGoal_[3] = {0, 0, 0}; double aimOffAt_ = 0, aimRollAt_ = 0; bool aimHead_ = false;
+    // CS 1.6 behaviours: radio, camping, crouch-shooting, scoping, retreating
+    std::vector<std::string> radio_; double radioAt_ = -100, zoomAt_ = 0, duckRollAt_ = 0, retreatUntil_ = 0;
+    bool camper_ = false, duckShoot_ = false;
+    void say(double now, const char* text, double cooldown = 5.0);
     const Contact* findEnemy(double now, const std::vector<Contact>& others);
     bool inFov(const float p[3]) const;
     bool visible(const float eye[3], const float to[3]) const;

@@ -83,6 +83,7 @@ void Bot::init(PmWorld* world, int id_, bool ct_, int skill_, const std::string&
     pm_->init(world, z);
     pm_->setActorId(id);
     rng_ = 0x9E3779B9u * unsigned(id_ + 1); if (!rng_) rng_ = 1;
+    camper_ = (rnd() % 100u) < 30u;               // about one bot in three likes to sit in a hiding spot and hold an angle
     arsenal.setSeed(0xA11CE000u + unsigned(id_) * 7919u);
 }
 
@@ -106,8 +107,9 @@ void Bot::giveLoadout(cs::Id primary) {
 void Bot::buyNades() {
     heNades = flashNades = 0;
     if (knivesOnly) return;
-    if (eco.money() >= cs::def(cs::Id::HEGrenade).price) { eco.add(-cs::def(cs::Id::HEGrenade).price); heNades = 1; }
-    if (eco.money() >= cs::def(cs::Id::Flashbang).price && (rnd() & 1u)) { eco.add(-cs::def(cs::Id::Flashbang).price); flashNades = 1; }
+    if (arsenal.inSlot(cs::Slot::Primary) == cs::Id::None) return;              // eco round: no grenades
+    if (rnd() % 100u < 35u && eco.money() >= cs::def(cs::Id::HEGrenade).price) { eco.add(-cs::def(cs::Id::HEGrenade).price); heNades = 1; }       // most bots do not carry any
+    if (rnd() % 100u < 35u && eco.money() >= cs::def(cs::Id::Flashbang).price) { eco.add(-cs::def(cs::Id::Flashbang).price); flashNades = 1; }
 }
 
 void Bot::buyGear() {
@@ -115,17 +117,24 @@ void Bot::buyGear() {
     if (knivesOnly) { arsenal.select(cs::Id::Knife); weapon = cs::name(arsenal.current()); return; }
     arsenal.give(ct ? cs::Id::USP : cs::Id::Glock18);
     const eco::Team team = ct ? eco::Team::CT : eco::Team::T;
-    static const cs::Id tPrefs[] = {cs::Id::AK47, cs::Id::Galil, cs::Id::M3, cs::Id::MP5N, cs::Id::MAC10};
-    static const cs::Id ctPrefs[] = {cs::Id::M4A1, cs::Id::Famas, cs::Id::M3, cs::Id::MP5N, cs::Id::TMP};
-    const cs::Id* prefs = ct ? ctPrefs : tPrefs;
-    for (int i = 0; i < 5; ++i) {
-        if (eco.money() - cs::def(prefs[i]).price < (i == 0 ? 0 : 0)) continue;
-        if (eco.buyWeapon(arsenal, team, prefs[i]) == eco::Result::Ok) break;
-    }
+    const int money = eco.money();
+    const bool pro = skill <= 1 || skill == 5;
+    std::vector<cs::Id> prefs;                       // tried in order, first one that goes through wins
+    if (money >= 5400 && pro && rnd() % 4u == 0) prefs.push_back(cs::Id::AWP);                 // rich round: somebody buys the big gun
+    if (money >= 3500 && rnd() % 3u == 0) prefs.push_back(ct ? cs::Id::AUG : cs::Id::SG552);   // scoped rifle
+    if (money >= 2000) {                                                                        // full buy
+        if (ct) { prefs.push_back(cs::Id::M4A1); prefs.push_back(cs::Id::Famas); prefs.push_back(cs::Id::M3); prefs.push_back(cs::Id::MP5N); }
+        else    { prefs.push_back(cs::Id::AK47); prefs.push_back(cs::Id::Galil); prefs.push_back(cs::Id::M3); prefs.push_back(cs::Id::MP5N); }
+    } else if (money >= 1500) {                                                                 // half buy: an SMG
+        prefs.push_back(cs::Id::MP5N); prefs.push_back(ct ? cs::Id::TMP : cs::Id::MAC10);
+    }                                                                                           // below that: eco round, save for the next one
+    for (cs::Id id : prefs) if (eco.buyWeapon(arsenal, team, id) == eco::Result::Ok) break;
+    if (arsenal.inSlot(cs::Slot::Primary) == cs::Id::None && money >= 1300 && money < 2000)    // eco: a better pistol and armor instead of a long gun
+        eco.buyWeapon(arsenal, team, (pro || rnd() % 2u) ? cs::Id::Deagle : (ct ? cs::Id::FiveSeven : cs::Id::P228));
     if (eco.money() >= eco::itemPrice(eco::Item::VestHelm, false)) eco.buyItem(eco::Item::VestHelm, team);
     else if (eco.money() >= eco::itemPrice(eco::Item::Vest, false)) eco.buyItem(eco::Item::Vest, team);
-    const cs::Id prim = arsenal.inSlot(cs::Slot::Primary);
-    arsenal.select(prim != cs::Id::None ? prim : (ct ? cs::Id::USP : cs::Id::Glock18));
+    const cs::Id prim = arsenal.inSlot(cs::Slot::Primary), pist = arsenal.inSlot(cs::Slot::Pistol);
+    arsenal.select(prim != cs::Id::None ? prim : (pist != cs::Id::None ? pist : (ct ? cs::Id::USP : cs::Id::Glock18)));
     weapon = cs::name(arsenal.current());
     buyNades();
 }
@@ -136,9 +145,16 @@ void Bot::respawn(const float o[3], float y) {
     buyGear();
 }
 
+void Bot::say(double now, const char* text, double cooldown) {
+    if (remote || now - radioAt_ < cooldown) return;
+    radioAt_ = now; radio_.push_back(text); if (radio_.size() > 4) radio_.erase(radio_.begin());
+}
+
 bool Bot::takeDamage(float dmg, int, double now) {
     if (!alive) return false;
+    const int before = health;
     health -= int(std::ceil(dmg));
+    if (health > 0 && before >= 50 && health < 50) say(now, "Taking fire... need assistance!", 3.0);
     if (health > 0) return false;
     health = 0; alive = false; ++deaths; diedAt = now; enemyId = -1; path_.clear();
     for (int k = 0; k < 3; ++k) velocity[k] = 0;
@@ -251,7 +267,7 @@ bool Bot::newGoal() {
             break;
         }
     }
-    if (!nav_->spots().empty() && rnd() % 4u < 1u) {                   // now and then: go and hold one of the mesh's hiding spots
+    if (!nav_->spots().empty() && rnd() % 4u < (camper_ ? 2u : 1u)) {   // now and then (campers: every other goal): go and hold one of the mesh's hiding spots
         const int to = nav_->spots()[size_t(rnd() % unsigned(nav_->spots().size()))];
         const float* a = nav_->node(to).p;
         if (std::hypot(a[0] - origin[0], a[1] - origin[1]) > 400.f && newGoalTo(to)) { spotGoal_ = true; return true; }
@@ -356,6 +372,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         pitch += lookPitchVel_ * dt;
         if (pitch > 89.f) { pitch = 89.f; lookPitchVel_ = 0.f; } else if (pitch < -89.f) { pitch = -89.f; lookPitchVel_ = 0.f; }
         c.yaw = yaw; c.pitch = pitch;
+        if (now - lastSeenT_ > 4.0) say(now, "Enemy spotted.", 10.0);
         lastSeenT_ = now; for (int k = 0; k < 3; ++k) lastSeen_[k] = en->pos[k]; chasing_ = false;
         if (intel_) { for (int k = 0; k < 3; ++k) intel_->pos[k] = en->pos[k]; intel_->at = now; intel_->spotter = id; }   // tell the team
         // trigger discipline
@@ -388,8 +405,15 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
             if (sk.canCircleStrafe && flat < 90.f) c.sidemove = strafeDir_;
             return c;
         }
+        // CS 1.6 fighting habits: scope in with a sniper rifle, crouch for long shots (steadier), back off when badly hurt
+        const bool sniperGun = cur == cs::Id::AWP || cur == cs::Id::Scout || cur == cs::Id::SG550 || cur == cs::Id::G3SG1;
+        if (sniperGun && dist > 450.f && arsenal.fov() >= 90 && now >= zoomAt_ && !arsenal.reloading()) { c.attack2 = true; zoomAt_ = now + 1.0; }
+        if (now >= duckRollAt_) { duckRollAt_ = now + 1.0 + 1.5 * double(rand01(rnd())); duckShoot_ = dist > 550.f && rand01(rnd()) < 0.65f; }
+        const bool still = sniperGun || duckShoot_;
         // movement: stand and shoot, strafing if the skill allows it
         c.forwardmove = 0.f;
+        if (health < 35 && dist < 800.f) { c.forwardmove = -1.f; retreatUntil_ = now + 3.0; }   // low health: back away while keeping the gun on him
+        else if (duckShoot_ && !sniperGun) c.duck = true;
         if (now >= strafeUntil_) {                                                    // pick a side that has room (a strafe into a wall only wastes the shot)
             strafeUntil_ = now + 0.5 + 1.0 * double(rnd() & 0xFF) / 255.0; strafeDir_ = (rnd() & 1u) ? 1.f : -1.f;
             const float hmn[3] = {-16, -16, -36}, hmx[3] = {16, 16, 36}, rx = std::sin(yaw * 0.01745329f), ry = -std::cos(yaw * 0.01745329f);
@@ -399,7 +423,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
                 strafeDir_ = -strafeDir_; if (tries == 1) strafeDir_ = 0.f;
             }
         }
-        if (sk.canCircleStrafe && now > shootAt_ + 0.3) c.sidemove = strafeDir_;       // only once it has had time to open fire
+        if (sk.canCircleStrafe && now > shootAt_ + 0.3 && !still) c.sidemove = strafeDir_;   // only once it has had time to open fire (never while scoped / crouched)
         return c;
     }
     // ---- no enemy in sight ----
@@ -407,11 +431,17 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     // grenade: the enemy just broke line of sight at a throwable range
     if (combat_ && now >= nadeAt_ && lastSeenT_ > 0 && now - lastSeenT_ > 0.4 && now - lastSeenT_ < 3.0 && (heNades > 0 || flashNades > 0)) {
         const float d = std::hypot(lastSeen_[0] - origin[0], lastSeen_[1] - origin[1]);
-        nadeAt_ = now + 2.0;
-        if (d > 350.f && d < 750.f && int(rnd() % 5u) < (skill == 5 ? 5 : 4 - skill / 2)) {   // expert always tries, then best / good 4 in 5 .. bad 2 in 5
+        nadeAt_ = now + 4.0;
+        if (d > 350.f && d < 750.f && int(rnd() % 10u) < (skill == 5 ? 4 : 3 - skill / 3)) {   // a throw now and then: expert 4 in 10 .. bad 2 in 10
+            nadeAt_ = now + 30.0 + double(rnd() % 20u);                                       // and then not again for a long while
             wantNade = (heNades > 0 && (flashNades == 0 || (rnd() & 1u))) ? cs::Id::HEGrenade : cs::Id::Flashbang;
+            say(now, "Fire in the hole!", 2.0);
             for (int k = 0; k < 3; ++k) nadeTarget[k] = lastSeen_[k];
         }
+    }
+    if (health < 50 && now < retreatUntil_) {                    // just broke contact while hurt: crouch and wait a moment instead of walking back in
+        c.duck = true; holdYaw_ = yaw; holdUntil_ = now + 0.3; path_.clear(); chasing_ = false; c.yaw = yaw; c.pitch = pitch;
+        return c;
     }
     if (!nav_ || !wander_ || !nav_->ready()) return c;        // no graph: stand still
     jumpCool_ -= dt; retryT_ -= dt;
@@ -426,7 +456,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         chasedIntel_ = intel_->at;
         if (rnd() & 1u) {
             const int n = nav_->nearest(intel_->pos, 200.f);
-            if (n >= 0 && newGoalTo(n)) { chasing_ = true; lastSeenT_ = now; for (int k = 0; k < 3; ++k) lastSeen_[k] = intel_->pos[k]; }
+            if (n >= 0 && newGoalTo(n)) { chasing_ = true; lastSeenT_ = now; for (int k = 0; k < 3; ++k) lastSeen_[k] = intel_->pos[k]; say(now, "Roger that.", 30.0); }
         }
     }
     if (hasLoot && now >= lootAt_) {                            // a better gun lies close by: go and get it
@@ -456,8 +486,9 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         }
     }
     if (now < holdUntil_) {                                     // holding a spot: stay put and look around
-        yaw = std::fmod(holdYaw_ + 70.f * std::sin(float(now) * 1.3f + float(id)) + 360.f, 360.f);
+        yaw = std::fmod(holdYaw_ + (camper_ ? 25.f : 70.f) * std::sin(float(now) * 1.3f + float(id)) + 360.f, 360.f);   // campers hold one angle, others look around
         c.yaw = yaw; c.pitch = pitch = 0; stuckT_ = 0;
+        if (camper_ && (id & 1)) c.duck = true;
         return c;
     }
     // stuck monitor: asked to move but barely moved for ~2 s -> try a jump, then a new route
@@ -470,7 +501,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     }
     if (pathIdx_ >= path_.size()) {
         if (!path_.empty()) ++goalsReached;
-        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + 1.0 + double(rnd() % 200u) / 100.0; return c; }   // face back the way it came
+        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + (camper_ ? 8.0 + double(rnd() % 1200u) / 100.0 : 1.0 + double(rnd() % 200u) / 100.0); return c; }   // face back the way it came
         if (retryT_ > 0.f) return c;
         if (!newGoal()) { retryT_ = 0.4f; return c; }
     }

@@ -589,6 +589,10 @@ void Engine::frame() {
         if (dmgPops_.size() >= 8) dmgPops_.erase(dmgPops_.begin());
         dmgPops_.push_back({d.dmg, d.headshot, 0.f, float(int((sndRng_ = sndRng_ * 1664525u + 1013904223u) >> 16) % 21) - 10.f});
     }
+    for (const Game::RadioMsg& r : game_.takeRadio()) {   // bots' radio calls: only their own team hears them
+        if (r.ffa || r.ct != game_.isCT() || !inGame_) continue;
+        chat_.add(r.name + " (RADIO): " + r.text, SDL_Color{150, 225, 150, 255});
+    }
     for (const Game::KillEvent& ev : game_.takeKillEvents()) {
         if (ev.killerYou && !ev.victimYou && settings_.killFlash) { flashT_ = kKillFlashTime; flashHs_ = ev.headshot; }   // Flash on kill (like the CS 1.6 server plugins' screen fade)   // kill messages -> chat (Options > Kill messages: everyone, or only your team's kills + your deaths)
         if (ev.victimYou && net_.connected()) {                                  // you died: tell the others who did it (they show it and credit the kill)
