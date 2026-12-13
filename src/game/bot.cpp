@@ -88,8 +88,8 @@ void Bot::init(PmWorld* world, int id_, bool ct_, int skill_, const std::string&
 
 void Bot::spawn(const float o[3], float y) {
     pm_->setOrigin(o[0], o[1], o[2]);
-    for (int i = 0; i < 3; ++i) { origin[i] = o[i]; velocity[i] = 0; }
-    yaw = y; pitch = 0; alive = true; onGround = false; ducking = false; sleeping_ = false;
+    for (int i = 0; i < 3; ++i) { origin[i] = o[i]; prevOrigin[i] = o[i]; velocity[i] = 0; }
+    yaw = y; prevYaw = y; pitch = 0; alive = true; onGround = false; ducking = false; sleeping_ = false;
     health = 100; enemyId = -1; histEnemy_ = -1; histN_ = 0; lookYawVel_ = lookPitchVel_ = 0.f; aimRollAt_ = aimOffAt_ = 0; for (int k = 0; k < 3; ++k) aimOff_[k] = aimOffGoal_[k] = 0.f; holdUntil_ = 0; spawnT_ = -1; spotGoal_ = false; wantNade = cs::Id::None; hasLoot = false; path_.clear(); chasing_ = false; lastSeenT_ = -100; ev_.clear();
 }
 
@@ -511,6 +511,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
 
 void Bot::step(float dt, double now, const std::vector<Contact>& others) {
     if (!alive || remote) return;                  // humans on other devices are moved by setRemoteState()
+    std::memcpy(prevOrigin, origin, sizeof origin); prevYaw = yaw;   // (also while asleep, so a resting bot never blends from an old spot)
     ++tick_;
     if (sleeping_ && !combat_) return;             // at rest on the floor with nothing to do: skip the (expensive) PM_Move
     sleeping_ = false;
@@ -537,6 +538,7 @@ void Bot::step(float dt, double now, const std::vector<Contact>& others) {
 void Bot::setRemoteState(const float o[3], const float v[3], float yaw_, float pitch_, bool duck, bool ground, const std::string& weaponName) {
     std::memcpy(origin, o, sizeof origin); std::memcpy(velocity, v, sizeof velocity);
     yaw = yaw_; pitch = pitch_; ducking = duck; onGround = ground;
+    std::memcpy(prevOrigin, o, sizeof origin); prevYaw = yaw_;     // remote players are smoothed by the net interpolation instead
     if (!weaponName.empty()) weapon = weaponName;
 }
 

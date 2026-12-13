@@ -81,6 +81,7 @@ public:
     const nade::Smoke* smoke = nullptr;           // set by Game: thick smoke between the bot and a target blocks its sight
 
     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};   // hull centre, like the player's
+    float prevOrigin[3] = {0, 0, 0}, prevYaw = 0;          // state one tick ago: the renderer blends prev -> current by the leftover frame time
     float yaw = 0, pitch = 0;
     bool onGround = false, ducking = false;
     // Remote players only: footstep timing (their pm_shared runs on their own device, so Game synthesizes the sounds).

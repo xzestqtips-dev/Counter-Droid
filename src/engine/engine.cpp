@@ -969,8 +969,15 @@ void Engine::animateBots(float dt) {
         BotAnim ba = it != botAnim_.end() ? it->second : BotAnim{};
         if (it == botAnim_.end()) { ba.hp = b.health; ba.shots = b.shotsFired; ba.alive = b.alive; }
         pv::Actor& a = ba.a;
-        for (int i = 0; i < 3; ++i) a.pos[i] = b.origin[i];
-        a.yaw = b.yaw; a.model = b.model; a.weapon = b.weapon;
+        {   // draw between the last two 100 Hz ticks (accum_ = time since the latest tick), so motion is smooth at any frame rate
+            const float al = float(std::min(1.0, std::max(0.0, accum_ / kTick)));
+            const float jump = std::hypot(b.origin[0] - b.prevOrigin[0], b.origin[1] - b.prevOrigin[1]) + std::fabs(b.origin[2] - b.prevOrigin[2]);
+            const bool blend = b.alive && !b.remote && jump < 48.f;                   // a respawn / teleport is shown as it is
+            for (int i = 0; i < 3; ++i) a.pos[i] = blend ? b.prevOrigin[i] + (b.origin[i] - b.prevOrigin[i]) * al : b.origin[i];
+            float dy = b.yaw - b.prevYaw; while (dy > 180.f) dy -= 360.f; while (dy < -180.f) dy += 360.f;
+            a.yaw = blend ? b.prevYaw + dy * al : b.yaw;
+        }
+        a.model = b.model; a.weapon = b.weapon;
         if (!b.alive) {
             if (ba.alive) { ba.alive = false; a.variant = (a.variant + 1) % 3; playerView_.play(a, b.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
             else a.time += dt;
