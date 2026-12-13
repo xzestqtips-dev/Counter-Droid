@@ -44,7 +44,7 @@ const char* const kSkillNames[kNumSkills] = {"best", "good", "medium", "worse", 
 // CS 1.6 (cs_bot) style aiming. The view follows its aim spot through a spring-damper (UpdateLookAngles), the aim spot is the head or
 // the body plus a random offset that is re-rolled every 0.25 - 1 s and eased toward, and the recoil punch is (partly) cancelled.
 struct AimStyle { float errDeg; float headChance; float recoilComp; };   // offset cone half-angle, how often it goes for the head, recoil control
-const AimStyle kAim[kNumSkills] = {{0.4f, 0.65f, 1.0f}, {0.9f, 0.45f, 0.9f}, {1.6f, 0.30f, 0.75f}, {2.6f, 0.15f, 0.6f}, {4.0f, 0.05f, 0.4f}, {0.15f, 0.80f, 1.0f}};
+const AimStyle kAim[kNumSkills] = {{1.8f, 0.30f, 0.55f}, {2.8f, 0.22f, 0.45f}, {4.0f, 0.14f, 0.35f}, {5.5f, 0.08f, 0.22f}, {7.5f, 0.03f, 0.10f}, {1.0f, 0.45f, 0.75f}};
 constexpr float kAimStiffness = 300.f, kAimDamping = 30.f, kAimMaxAccel = 3000.f;   // attacking springs (cs_bot: stiffer than when just looking around)
 inline float wrap180(float a) { while (a > 180.f) a -= 360.f; while (a < -180.f) a += 360.f; return a; }
 inline float rand01(uint32_t r) { return float(r & 0xFFFF) / 65535.f; }
@@ -319,7 +319,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         if (histN_ == 0 || now - hist_[(histHead_ + kHist - 1) % kHist].t >= 0.05) {
             hist_[histHead_] = {now, {en->pos[0], en->pos[1], en->pos[2]}}; histHead_ = (histHead_ + 1) % kHist; histN_ = std::min(histN_ + 1, kHist);
         }
-        const float lag = std::clamp((sk.minAttackDelay + sk.maxAttackDelay) * 0.125f, 0.f, 0.35f);   // best ~0.06 s .. bad 0.35 s
+        const float lag = std::clamp((sk.minAttackDelay + sk.maxAttackDelay) * 0.25f, 0.08f, 0.55f);   // best ~0.06 s .. bad 0.35 s
         float dp[3] = {en->pos[0], en->pos[1], en->pos[2]};
         for (int i = 0; i < histN_; ++i) {                                         // newest sample that is at least `lag` old, else the oldest
             const Hist& h = hist_[(histHead_ - 1 - i + 2 * kHist) % kHist];
@@ -333,8 +333,9 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         const float dx0 = tgt[0] - eye[0], dy0 = tgt[1] - eye[1], dz0 = tgt[2] - eye[2], dist = std::sqrt(dx0*dx0 + dy0*dy0 + dz0*dz0);
         // aim offset (SetAimOffset / UpdateAimOffset): a goal inside a cone that grows with range, re-rolled often, eased toward
         if (now >= aimOffAt_) {
-            aimOffAt_ = now + 0.25 + 0.75 * double(rand01(rnd()));
-            const float maxOff = dist * std::tan(as.errDeg * 0.01745329f);
+            aimOffAt_ = now + 0.15 + 0.45 * double(rand01(rnd()));
+            const float enemySpd = std::hypot(en->vel[0], en->vel[1]);
+            const float maxOff = dist * std::tan(as.errDeg * 0.01745329f) * (1.f + enemySpd / 200.f + speed2D() / 300.f);   // moving targets / moving shooters are harder to hit
             for (int k = 0; k < 3; ++k) aimOffGoal_[k] = (rand01(rnd()) * 2.f - 1.f) * maxOff * (k == 2 ? 0.6f : 1.f);
         }
         const float ease = std::min(1.f, dt * 6.f);
@@ -346,7 +347,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         const float goalYaw = wantYaw - pn.y * as.recoilComp, goalPitch = wantPitch - pn.x * as.recoilComp;
         const float dyaw = wrap180(goalYaw - yaw), dpitch = goalPitch - pitch;
         // spring-damper view (CCSBot::UpdateLookAngles): accel = stiffness * error - damping * velocity, clamped
-        if (std::fabs(dyaw) < 1.f) { lookYawVel_ = 0.f; yaw = std::fmod(goalYaw + 360.f, 360.f); }   // within 1 degree: snap onto it (yaw only)
+        if (std::fabs(dyaw) < 0.25f) { lookYawVel_ = 0.f; yaw = std::fmod(goalYaw + 360.f, 360.f); }   // within 1 degree: snap onto it (yaw only)
         else {
             lookYawVel_ += std::clamp(kAimStiffness * dyaw - kAimDamping * lookYawVel_, -kAimMaxAccel, kAimMaxAccel) * dt;
             yaw = std::fmod(std::fmod(yaw + lookYawVel_ * dt, 360.f) + 360.f, 360.f);
