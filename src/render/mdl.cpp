@@ -566,7 +566,15 @@ void Model::poseGait(int seq, float frame, float blend, int gait, float gaitFram
     controllerAdj(ctrl, adj);
     sampleLocal(seq, frame, blend, q, p, adj);
     sampleLocal(gait, gaitFrame, 0.f, gq, gp, adj);
-    for (size_t i = 0; i < bones_.size() && i < q.size() && i < gq.size() && bones_[i].name != "Bip01 Spine"; ++i) { q[i] = gq[i]; p[i] = gp[i]; }
+    // Legs (gait) take every bone outside the spine subtree. Bone ORDER cannot be used for this: in the CS player models the thighs /
+    // calves / feet come after the whole upper body in the bone array, so stopping at "Bip01 Spine" left the legs on the aim pose.
+    std::vector<char> upper(bones_.size(), 0);
+    for (size_t i = 0; i < bones_.size(); ++i) {
+        const int par = bones_[i].parent;
+        upper[i] = bones_[i].name == "Bip01 Spine" || (par >= 0 && par < (int)i && upper[par]);
+    }
+    for (size_t i = 0; i < bones_.size() && i < q.size() && i < gq.size(); ++i)
+        if (!upper[i]) { q[i] = gq[i]; p[i] = gp[i]; }
     compose(q, p, out);
 }
 
