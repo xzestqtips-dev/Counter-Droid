@@ -1,4 +1,5 @@
 #include "stb_image.h"
+#include "platform/gamefs.h"
 #include "engine/engine.h"
 #include "game/killmsg.h"
 #include "net/net.h"
@@ -75,6 +76,7 @@ bool Engine::init(int w, int h, const char* title) {
     const char* base = SDL_GetBasePath();
     const std::string assets = std::string(base ? base : "") + "assets/";
 #endif
+    gfs::init(assets);                                  // game folder (skins): files there override the packed assets
     if (touch_.enabled) {
         touch_.loadLayoutFile(assets + "touch/touch_presets/my_touch.cfg");
         touch_.loadTextures(renderer_, assets + "touch/touch_custom/");
@@ -90,7 +92,7 @@ bool Engine::init(int w, int h, const char* title) {
     {
         const char* q[4] = {"nw", "ne", "sw", "se"};
         for (int i = 0; i < 4; ++i) {
-            size_t n = 0; void* d = SDL_LoadFile((assets + "scope/" + q[i] + ".png").c_str(), &n);
+            size_t n = 0; void* d = gfs::load((assets + "scope/" + q[i] + ".png").c_str(), &n);
             if (!d) continue;
             int tw, th, ch; unsigned char* px = stbi_load_from_memory((const unsigned char*)d, int(n), &tw, &th, &ch, 4); SDL_free(d);
             if (!px) continue;
@@ -110,7 +112,7 @@ bool Engine::init(int w, int h, const char* title) {
         skyName_ = senv ? senv : "des"; skyDir_ = assets; skyNext_ = skyName_.empty() ? 6 : 0;
     }
     {   // Bullet-hole textures from the stock WAD (assets/decals.wad). Optional: without it shots just leave no marks.
-        size_t n = 0; void* data = SDL_LoadFile((assets + "decals.wad").c_str(), &n);
+        size_t n = 0; void* data = gfs::load((assets + "decals.wad").c_str(), &n);
         if (!data) SDL_Log("decals: %sdecals.wad not found, no bullet holes", assets.c_str());
         else {
             std::vector<uint8_t> bytes((const uint8_t*)data, (const uint8_t*)data + n); SDL_free(data);
@@ -143,7 +145,7 @@ void Engine::skyStep(int faces) {
     static const char* faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
     while (faces-- > 0 && skyNext_ < 6) {
         const int i = skyNext_++;
-        size_t n = 0; void* data = SDL_LoadFile((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
+        size_t n = 0; void* data = gfs::load((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
         if (!data) { SDL_Log("sky: missing %s/%s.png", skyName_.c_str(), faceName[i]); skyNext_ = 6; }
         else {
             const bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));
@@ -870,7 +872,7 @@ void Engine::frame() {
 // assets/menu.cfg recolours the menus (see retro_ui.h). Read at start and every time a menu opens, so edits show up without a restart on desktop.
 static void loadMenuTheme(const std::string& assets) {
     retro::resetTheme();
-    size_t n = 0; void* d = SDL_LoadFile((assets + "menu.cfg").c_str(), &n);
+    size_t n = 0; void* d = gfs::load((assets + "menu.cfg").c_str(), &n);
     if (!d) return;
     const int set = retro::loadTheme(std::string(static_cast<const char*>(d), n)); SDL_free(d);
     retro::loadScheme(assets + "resource/TrackerScheme.res");

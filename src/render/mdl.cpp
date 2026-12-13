@@ -1,4 +1,5 @@
 #include "render/retro_tex.h"
+#include "platform/gamefs.h"
 #include "render/mdl.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -153,7 +154,7 @@ bool fail(std::string* err, const char* msg) { if (err) *err = msg; return false
 FileReader defaultFileReader() {
     return [](const std::string& path, std::vector<uint8_t>& out) {
         size_t n = 0;
-        void* d = SDL_LoadFile(path.c_str(), &n);
+        void* d = gfs::load(path.c_str(), &n);
         if (!d) return false;
         out.assign((uint8_t*)d, (uint8_t*)d + n);
         SDL_free(d);

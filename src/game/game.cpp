@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "platform/gamefs.h"
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -17,7 +18,7 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
     hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     loadHitboxes(assets);
     {   // bot names: assets/botm.cfg (optional, falls back to the built-in list)
-        size_t n = 0; void* d = SDL_LoadFile((assets + "botm.cfg").c_str(), &n);
+        size_t n = 0; void* d = gfs::load((assets + "botm.cfg").c_str(), &n);
         if (d) { const int k = bots_.loadNames(std::string(static_cast<const char*>(d), n)); SDL_free(d); SDL_Log("botm.cfg: %d bot names", k); }
         else SDL_Log("botm.cfg not found, using built-in bot names");
     }

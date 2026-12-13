@@ -1,4 +1,5 @@
 #include "audio/audio.h"
+#include "platform/gamefs.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -43,7 +44,7 @@ std::shared_ptr<const Sample> Audio::load(const std::string& raw) {
     if (it != cache_.end()) return it->second;
     std::shared_ptr<const Sample> out;
     size_t n = 0;
-    void* data = SDL_LoadFile((dir_ + name).c_str(), &n);            // SDL_LoadFile also reads APK assets
+    void* data = gfs::load((dir_ + name).c_str(), &n);            // SDL_LoadFile also reads APK assets
     if (data) {
         SDL_IOStream* io = SDL_IOFromConstMem(data, n);
         SDL_AudioSpec spec{}; Uint8* buf = nullptr; Uint32 len = 0;

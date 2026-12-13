@@ -1,4 +1,5 @@
 #include "render/retro_ui.h"
+#include "platform/gamefs.h"
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -93,7 +94,7 @@ float pxSize(int sc) { return 10.5f * float(sc); }
 }
 bool loadFont(const std::string& path) {
     if (!gTtf.empty()) return true;
-    size_t n = 0; void* d = SDL_LoadFile(path.c_str(), &n);
+    size_t n = 0; void* d = gfs::load(path.c_str(), &n);
     if (!d) return false;
     gTtf.assign(static_cast<unsigned char*>(d), static_cast<unsigned char*>(d) + n); SDL_free(d);
     if (!stbtt_InitFont(&gFont, gTtf.data(), 0)) gTtf.clear();

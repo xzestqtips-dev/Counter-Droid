@@ -1,6 +1,7 @@
 #pragma once
 // Reader for Valve .res / KeyValues files: "key" "value" pairs and "key" { ... } blocks, // comments, [$PLATFORM] tags ignored.
 #include <SDL3/SDL.h>
+#include "platform/gamefs.h"
 #include <string>
 #include <strings.h>
 #include <vector>
@@ -43,7 +44,7 @@ inline void parse(const char*& p, const char* e, Node& into, int depth = 0) {
 }
 // Returns the first top-level block of the file (empty if the file is missing).
 inline Node load(const std::string& path) {
-    size_t n = 0; void* d = SDL_LoadFile(path.c_str(), &n);
+    size_t n = 0; void* d = gfs::load(path.c_str(), &n);
     if (!d) return {};
     const char* p = static_cast<const char*>(d); Node root; parse(p, p + n, root); SDL_free(d);
     return root.kids.empty() ? Node{} : root.kids[0];

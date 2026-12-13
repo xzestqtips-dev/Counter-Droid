@@ -1,4 +1,5 @@
 #include "render/buy_menu.h"
+#include "platform/gamefs.h"
 #include "render/retro_ui.h"
 #include "game/game.h"
 #include "stb_image.h"
@@ -101,7 +102,7 @@ void BuyMenu::init(SDL_Renderer* r, const std::string& assets) {
     // (tinted at draw time), and crop to its bounding box.
     for (int i = 1; i < int(Id::Count); ++i) {
         const char* nm = cs::name(Id(i));
-        size_t n = 0; void* d = SDL_LoadFile((assets + "touch/weapon_icons/" + nm + ".png").c_str(), &n);
+        size_t n = 0; void* d = gfs::load((assets + "touch/weapon_icons/" + nm + ".png").c_str(), &n);
         if (!d) continue;
         int w, h, ch; unsigned char* px = stbi_load_from_memory((const unsigned char*)d, int(n), &w, &h, &ch, 4); SDL_free(d);
         if (!px) continue;

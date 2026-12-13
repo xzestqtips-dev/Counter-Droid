@@ -2,6 +2,7 @@
 #define STBI_ONLY_PNG
 #define STBI_ONLY_TGA   // menu background tiles
 #include "stb_image.h"
+#include "platform/gamefs.h"
 #include "platform/touch.h"
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,7 @@ bool TouchControls::loadLayoutText(const char* cfg) {
 }
 
 bool TouchControls::loadLayoutFile(const std::string& path) {
-    size_t n = 0; char* data = (char*)SDL_LoadFile(path.c_str(), &n);
+    size_t n = 0; char* data = (char*)gfs::load(path.c_str(), &n);
     if (!data) { SDL_Log("touch layout not found: %s", path.c_str()); return false; }
     std::string s(data, n); SDL_free(data);
     return loadLayoutText(s.c_str());
@@ -71,7 +72,7 @@ void TouchControls::setScreen(int w, int h) {
 }
 
 static SDL_Texture* loadPng(SDL_Renderer* r, const std::string& path) {
-    size_t n = 0; void* data = SDL_LoadFile(path.c_str(), &n);
+    size_t n = 0; void* data = gfs::load(path.c_str(), &n);
     if (!data) return nullptr;
     int w, h, ch;
     unsigned char* px = stbi_load_from_memory((const unsigned char*)data, (int)n, &w, &h, &ch, 4);

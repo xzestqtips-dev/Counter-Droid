@@ -1,4 +1,5 @@
 #include "render/sprite.h"
+#include "platform/gamefs.h"
 #include <SDL3/SDL.h>
 #include <cstring>
 
@@ -13,7 +14,7 @@ struct R {
 }
 
 bool Sprite::load(const std::string& path, std::string* err) {
-    size_t n = 0; void* data = SDL_LoadFile(path.c_str(), &n);
+    size_t n = 0; void* data = gfs::load(path.c_str(), &n);
     if (!data) { if (err) *err = "cannot read " + path; return false; }
     bool ok = parse((const uint8_t*)data, n, err);
     SDL_free(data);

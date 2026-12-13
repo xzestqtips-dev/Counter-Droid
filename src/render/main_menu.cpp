@@ -1,4 +1,5 @@
 #include "render/main_menu.h"
+#include "platform/gamefs.h"
 #include "render/retro_ui.h"
 #include "render/crosshair.h"
 #include "stb_image.h"
@@ -318,7 +319,7 @@ void MainMenu::loadBackground(SDL_Renderer* r, const std::string& assets) {
     if (!all) return;
     int loaded = 0;
     for (int i = 0; i < 20; ++i) {
-        size_t n = 0; void* d = SDL_LoadFile((assets + "resource/background/bg_new-" + std::to_string(i) + ".tga").c_str(), &n);
+        size_t n = 0; void* d = gfs::load((assets + "resource/background/bg_new-" + std::to_string(i) + ".tga").c_str(), &n);
         if (!d) continue;
         int tw = 0, th = 0, ch = 0;
         unsigned char* px = stbi_load_from_memory(static_cast<const unsigned char*>(d), int(n), &tw, &th, &ch, 4);
