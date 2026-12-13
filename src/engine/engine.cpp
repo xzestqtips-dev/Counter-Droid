@@ -7,6 +7,7 @@
 #include "audio/weapon_sounds.h"
 static void loadMenuTheme(const std::string& assets);
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cmath>
@@ -102,21 +103,10 @@ bool Engine::init(int w, int h, const char* title) {
     assets_ = assets; curMap_ = std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2";
     game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);   // CS16_MAP= (empty) -> box test level
     scanMaps(); mainMenu_.setMaps(maps_, curMap_); if (renderer_) mainMenu_.loadBackground(renderer_, assets); mainMenu_.loadResources(assets);
-    if (audio_.init(assets)) { audio_.precacheDir("weapons/"); audio_.precacheDir("player/"); audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume); }
-    {   // Skybox: faces from assets/sky/<name>/ ($CS16_SKY overrides the name; empty string disables it)
+    if (audio_.init(assets)) { audio_.precacheDirLater("weapons/"); audio_.precacheDirLater("player/"); audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume); }
+    {   // Skybox: faces from assets/sky/<name>/ ($CS16_SKY overrides the name; empty string disables it). Loaded one face per frame while the menu is up (skyStep).
         const char* senv = std::getenv("CS16_SKY");
-        const std::string name = senv ? senv : "des";
-        static const char* faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
-        if (!name.empty()) {
-            for (int i = 0; i < 6; ++i) {
-                size_t n = 0; void* data = SDL_LoadFile((assets + "sky/" + name + "/" + faceName[i] + ".png").c_str(), &n);
-                if (!data) { SDL_Log("sky: missing %s/%s.png", name.c_str(), faceName[i]); break; }
-                bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));
-                SDL_free(data);
-                if (!ok) { SDL_Log("sky: bad %s/%s.png", name.c_str(), faceName[i]); break; }
-            }
-            sky_.finish();
-        }
+        skyName_ = senv ? senv : "des"; skyDir_ = assets; skyNext_ = skyName_.empty() ? 6 : 0;
     }
     {   // Bullet-hole textures from the stock WAD (assets/decals.wad). Optional: without it shots just leave no marks.
         size_t n = 0; void* data = SDL_LoadFile((assets + "decals.wad").c_str(), &n);
@@ -145,6 +135,22 @@ bool Engine::init(int w, int h, const char* title) {
     viewModel_.setWeapon(game_.arsenal().current());
     last_ = SDL_GetPerformanceCounter();
     return true;
+}
+
+// Loads the next faces of the skybox (the menu does one per frame so the app opens sooner; New Game finishes the rest before the match starts).
+void Engine::skyStep(int faces) {
+    static const char* faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
+    while (faces-- > 0 && skyNext_ < 6) {
+        const int i = skyNext_++;
+        size_t n = 0; void* data = SDL_LoadFile((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
+        if (!data) { SDL_Log("sky: missing %s/%s.png", skyName_.c_str(), faceName[i]); skyNext_ = 6; }
+        else {
+            const bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));
+            SDL_free(data);
+            if (!ok) { SDL_Log("sky: bad %s/%s.png", skyName_.c_str(), faceName[i]); skyNext_ = 6; }
+        }
+        if (skyNext_ >= 6) { sky_.finish(); gpu_.setSky(&sky_); }          // done: the GPU path re-reads it
+    }
 }
 
 void Engine::runBuy(const std::string& cmd) {
@@ -177,6 +183,7 @@ void Engine::runMenu(MainMenu::Action a) {
     }
         [[fallthrough]];
     case A::NewGame: {
+        skyStep(6);                                           // the rest of the skybox, if the menu has not loaded it yet
         chat_.clear(); chat_.closeBox();
         settings_.ct = mainMenu_.pickedCt(); settings_.model = mainMenu_.pickedModel();     // from the Choose Team / Player Models menus
         playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
@@ -210,6 +217,7 @@ void Engine::runMenu(MainMenu::Action a) {
         settings_.volMaster = before.volMaster; settings_.volFx = before.volFx; settings_.volMusic = before.volMusic;
         settings_.ct = before.ct; settings_.killScope = before.killScope; settings_.botSkill = before.botSkill; settings_.killFlash = before.killFlash; settings_.showFps = before.showFps;
         settings_.fullscreen = before.fullscreen; settings_.res = before.res; settings_.aspect = before.aspect; settings_.stretch = before.stretch;
+        settings_.gamma = before.gamma; settings_.bright = before.bright; for (int j = 0; j < ui::kNumBinds; ++j) settings_.keys[j] = before.keys[j];
         settings_.touchSens = before.touchSens; settings_.mouseSens = before.mouseSens; settings_.invertY = before.invertY; settings_.rawInput = before.rawInput;
         applyLook();
         if (fsChanged) applyVideo();
@@ -224,7 +232,10 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::MultiCreate:                                                                   // host a LAN game (press again to stop it)
         if (net_.mode() == Net::Mode::Host) { net_.stop(); mainMenu_.setStatus("Server stopped"); break; }
         net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
-        { std::string err; if (!net_.host(settings_.name, curMap_, err)) mainMenu_.setStatus("Could not host: " + err); }
+        { std::string err;
+          if (!net_.host(settings_.name, curMap_, err)) { mainMenu_.setStatus("Could not host: " + err); break; }
+          mainMenu_.setStatus("Server open - waiting for players");
+          forceRestart_ = true; runMenu(A::NewGame); }                                                           // load the map and play right away; players join while you are in the match
         break;
     case A::MultiFind: net_.scan(); break;                                                 // LAN Router: broadcast, hosts answer within ~2 s
     case A::MultiConnect: {                                                                // join (press again to leave)
@@ -261,8 +272,16 @@ void Engine::runMenu(MainMenu::Action a) {
         case MainMenu::Setting::InvertY: settings_.invertY = !settings_.invertY; applyLook(); break;
         case MainMenu::Setting::RawInput: settings_.rawInput = !settings_.rawInput; applyLook(); break;
         case MainMenu::Setting::BotSkill: settings_.botSkill = ui::stepDifficulty(settings_.botSkill, d); break;      // takes effect on the next New Game
+        case MainMenu::Setting::Gamma: case MainMenu::Setting::Brightness: {                                          // Options > Video sliders: a click sets the level, keys step it
+            int& v = mainMenu_.setting() == MainMenu::Setting::Gamma ? settings_.gamma : settings_.bright;
+            v = std::clamp(mainMenu_.settingAbs() >= 0 ? mainMenu_.settingAbs() : v + d, 0, ui::kLevels - 1); applyLook(); break; }
         }
         break; }
+    case A::BindKey: {                                        // Options > Keyboard: the key pressed becomes that action's key (taken from any other action)
+        const int i = std::clamp(mainMenu_.bindIndex(), 0, ui::kNumBinds - 1), sc = mainMenu_.bindScancode();
+        for (int j = 0; j < ui::kNumBinds; ++j) if (j != i && settings_.keys[j] == sc) settings_.keys[j] = 0;
+        settings_.keys[i] = sc; applyLook(); break; }
+    case A::BindDefaults: { const MenuSettings def; for (int j = 0; j < ui::kNumBinds; ++j) settings_.keys[j] = def.keys[j]; applyLook(); break; }
     case A::ToggleKillFlash: settings_.killFlash = !settings_.killFlash; break;
     case A::ToggleFps: settings_.showFps = !settings_.showFps; break;
     case A::ToggleDebug: settings_.killScope ^= 1; break;     // Options > Kill messages: Everyone / My team
@@ -314,6 +333,8 @@ static_assert(ui::kDifficultyMixed == bot::kSkillMixed, "menu and bot manager ag
 
 void Engine::applyLook() {
     input_.setLookOptions(ui::sensScale(settings_.mouseSens), ui::sensScale(settings_.touchSens), settings_.invertY);
+    input_.setBinds(settings_.keys, ui::kNumBinds);
+    wr::look().gamma = ui::levelValue(settings_.gamma); wr::look().bright = ui::levelValue(settings_.bright);   // Options > Video: the final screen pass
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, settings_.rawInput ? "0" : "1");
 }
 
@@ -352,6 +373,9 @@ void Engine::loadSettings() {
         else if (k == "killScope") settings_.killScope = iv ? 1 : 0;
         else if (k == "killFlash") settings_.killFlash = iv != 0;
         else if (k == "showFps") settings_.showFps = iv != 0;
+        else if (k == "gamma") settings_.gamma = std::clamp(iv, 0, ui::kLevels - 1);
+        else if (k == "bright") settings_.bright = std::clamp(iv, 0, ui::kLevels - 1);
+        else if (k.rfind("key", 0) == 0 && k.size() > 3 && std::isdigit((unsigned char)k[3])) { const int bi = std::atoi(k.c_str() + 3); if (bi >= 0 && bi < ui::kNumBinds && iv >= 0 && iv < SDL_SCANCODE_COUNT) settings_.keys[bi] = iv; }
     }
 }
 
@@ -364,7 +388,9 @@ void Engine::saveSettings() const {
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) + "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspectMode=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
         "\nbotSkill=" + std::to_string(s.botSkill) + "\ntouchSens=" + std::to_string(s.touchSens) + "\nmouseSens=" + std::to_string(s.mouseSens) + "\ninvertY=" + std::to_string(s.invertY ? 1 : 0) + "\nrawInput=" + std::to_string(s.rawInput ? 1 : 0) +
-        "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) + "\n";
+        "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) +
+        "\ngamma=" + std::to_string(s.gamma) + "\nbright=" + std::to_string(s.bright) + "\n";
+    for (int j = 0; j < ui::kNumBinds; ++j) t += "key" + std::to_string(j) + "=" + std::to_string(s.keys[j]) + "\n";
     SDL_SaveFile(path.c_str(), t.data(), t.size());
 }
 
@@ -440,7 +466,7 @@ void Engine::event(const SDL_Event& e) {
         if (e.type == SDL_EVENT_FINGER_DOWN) { chat_.closeBox(); SDL_StopTextInput(window_); return; }   // tap the screen to leave the chat
         if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_MOTION) return;
     } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {   // T opens the chat (a tap on the chat area does too, for touch screens)
-        bool openIt = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T;
+        bool openIt = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && keyIs(e.key.scancode, ui::bChat);
         if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh); 
             openIt = false;   // touch: a DOUBLE tap on the chat area opens it (a single tap was too easy to hit by accident while playing)
             if (chat_.hit(fx, fy) && !touch_.onControl(fx, fy)) {
@@ -462,9 +488,9 @@ void Engine::event(const SDL_Event& e) {
         if (e.type != SDL_EVENT_KEY_UP && e.type != SDL_EVENT_FINGER_UP && e.type != SDL_EVENT_MOUSE_BUTTON_UP) return;
     } else if (esc && !buyMenu_.isOpen()) { loadMenuTheme(assets_); mainMenu_.setInGame(inGame_); mainMenu_.show(settings_.ct, settings_.model); showMenu_ = true; return; }   // Esc in game = pause menu
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-        if (e.key.scancode == SDL_SCANCODE_B) { if (buyMenu_.isOpen() || game_.canShop()) { loadMenuTheme(assets_); buyMenu_.toggle(); } }
+        if (keyIs(e.key.scancode, ui::bBuy)) { if (buyMenu_.isOpen() || game_.canShop()) { loadMenuTheme(assets_); buyMenu_.toggle(); } }
         else if (buyMenu_.isOpen()) runBuy(buyMenu_.onKey(e.key.scancode, game_));      // 1-9 pick, 0 back/exit, Esc closes
-        if (e.key.scancode == SDL_SCANCODE_G && inGame_ && !buyMenu_.isOpen()) game_.onCommand("drop");   // CS default: G drops the weapon in your hands
+        if (keyIs(e.key.scancode, ui::bDrop) && inGame_ && !buyMenu_.isOpen()) game_.onCommand("drop");   // CS default: G drops the weapon in your hands
     }
     if (buyMenu_.isOpen()) {   // the menu owns presses while open (releases still reach the controls so nothing sticks)
         int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
@@ -543,6 +569,8 @@ void Engine::drawSpectatorUi(int w, int h) {
 }
 
 void Engine::frame() {
+    audio_.precacheStep(3.0);                                           // sounds load a few at a time after start-up
+    if (skyNext_ < 6) skyStep(1);
     net_.update();                                                      // LAN: connections, discovery answers, chat from other players
     { std::string line; while (net_.popChat(line)) chat_.add(line); }
     const bool freeCursor = buyMenu_.isOpen() || showMenu_ || chat_.isOpen();

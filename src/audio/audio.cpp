@@ -82,6 +82,20 @@ void Audio::precacheDir(const std::string& subdir) {
     for (const std::string& f : files) load(subdir + f);
 }
 
+void Audio::precacheDirLater(const std::string& subdir) {
+    if (!ok()) return;
+    std::vector<std::string> files;
+    SDL_EnumerateDirectory((dir_ + subdir).c_str(), collectWav, &files);
+    for (auto it = files.rbegin(); it != files.rend(); ++it) pending_.push_back(subdir + *it);   // popped from the back: original order
+}
+
+bool Audio::precacheStep(double budgetMs) {
+    if (pending_.empty()) return false;
+    const Uint64 t0 = SDL_GetTicksNS();
+    while (!pending_.empty() && double(SDL_GetTicksNS() - t0) < budgetMs * 1e6) { const std::string n = pending_.back(); pending_.pop_back(); load(n); }
+    return !pending_.empty();
+}
+
 void Audio::start(const std::shared_ptr<const Sample>& s, float gl, float gr, float pitch) {
     if (!s || !lock_) return;
     SDL_LockMutex(lock_);

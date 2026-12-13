@@ -46,6 +46,9 @@ public:
     bool findPath(int from, int to, std::vector<int>& out) const;    // A*: node indices from..to, false = no route
     uint8_t edgeFlags(int a, int b) const;
     double buildMs() const { return buildMs_; }
+    // The built graph (before applyMesh) as bytes, so the slow grid sweep only runs once per map version. deserialize() is bounds-checked: false = not usable.
+    std::vector<uint8_t> serialize() const;
+    bool deserialize(const std::vector<uint8_t>& d);
 private:
     std::vector<Node> nodes_;
     std::vector<int> spots_; std::vector<uint8_t> spotFlags_;

@@ -8,6 +8,8 @@
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_thread.h>
+#include <SDL3/SDL_filesystem.h>
 #include "render/mdl.h"   // mdl::defaultFileReader (SDL_LoadFile, works for APK assets)
 
 void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
@@ -28,6 +30,7 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
         if (!mapName.empty()) SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());
         world_.buildTestLevel();
     }
+    startNavPrebuild();                                          // the slow part of New Game, done while the menu is up
     const float spawn[3] = {0, 0, 40};
     pm_.init(&world_, spawn);
     pm_.setActorId(kActorPlayer);
@@ -546,7 +549,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     in.onGround = player_.onGround; in.ducking = player_.ducking;
     in.speed2D = std::sqrt(player_.velocity[0]*player_.velocity[0] + player_.velocity[1]*player_.velocity[1]);
     in.attack = cmd.fire; in.attack2 = cmd.attack2; in.reload = cmd.reload;
-    in.viewAngles = {cmd.pitch, cmd.yaw, 0};                       // pitch + = down, like usercmd.viewangles
+    in.viewAngles = {cmd.pitch + shake_.punchPitch(), cmd.yaw, 0};   // pitch + = down, like usercmd.viewangles; + the hit / landing kick the camera shows, so the shot goes where the crosshair is
     in.eye = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
     cs::Events ev;
     arsenal_.update(time_, in, ev);
@@ -678,6 +681,7 @@ bool Game::weaponInReach() const {
 
 bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     std::string err;
+    navJob_.reset();                                                  // a build for the old map: wait for it, drop it
     bots_.kickAll(true); nav_ = nav::Graph(); bots_.setNav(nullptr); spawnFloor_.clear();
     hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     world_.boxes.clear(); world_.mesh.clear();
@@ -690,6 +694,7 @@ bool Game::changeMap(const std::string& assets, const std::string& mapName) {
         world_.buildTestLevel();
     }
     decals_.clear(); puffs_.clear(); brass_.clear(); drops_.clear(); clearNades();
+    startNavPrebuild();
     return hasMap_;
 }
 
@@ -788,15 +793,60 @@ bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
     return false;
 }
 
+// The nav graph is built from a private copy of the collision world (the game may change world_ meanwhile) and cached on disk, keyed by a hash
+// of the map's solid triangles + spawns, so after the first run it is just a file read.
+struct Game::NavJob {
+    PmWorld world; float mins[3] = {}, maxs[3] = {}; std::vector<std::array<float, 3>> seeds;
+    std::vector<uint8_t> meshData; float meshScale = 1.f, meshOff[3] = {};
+    std::string cache; nav::Graph graph; bool fromCache = false, meshTried = false, meshOk = false; double ms = 0; SDL_Thread* th = nullptr;
+    ~NavJob() { if (th) SDL_WaitThread(th, nullptr); }
+    static int SDLCALL run(void* p) {
+        NavJob& j = *static_cast<NavJob*>(p);
+        const Uint64 t0 = SDL_GetTicks();
+        if (!j.cache.empty()) {
+            size_t n = 0; void* d = SDL_LoadFile(j.cache.c_str(), &n);
+            if (d) { const std::vector<uint8_t> b(static_cast<const uint8_t*>(d), static_cast<const uint8_t*>(d) + n); SDL_free(d); j.fromCache = j.graph.deserialize(b); }
+        }
+        if (!j.fromCache) {
+            j.graph = nav::Graph(); j.graph.build(j.world, j.mins, j.maxs, j.seeds);
+            if (j.graph.ready() && !j.cache.empty()) { const std::vector<uint8_t> b = j.graph.serialize(); SDL_SaveFile(j.cache.c_str(), b.data(), b.size()); }
+        }
+        if (j.graph.ready() && !j.meshData.empty()) { j.meshTried = true; j.meshOk = j.graph.applyMesh(j.meshData, j.meshScale, j.meshOff); }
+        j.ms = double(SDL_GetTicks() - t0);
+        return 0;
+    }
+};
+
+void Game::startNavPrebuild() {
+    navJob_.reset();
+    if (!hasMap_ || nav_.ready()) return;
+    auto j = std::make_shared<NavJob>();
+    j->world = world_; j->world.actors.clear();
+    for (int k = 0; k < 3; ++k) { j->mins[k] = map_.mins()[k]; j->maxs[k] = map_.maxs()[k]; j->meshOff[k] = map_.navOffset()[k]; }
+    for (const map::Spawn& sp : map_.spawns()) j->seeds.push_back({sp.origin[0], sp.origin[1], sp.origin[2]});
+    j->meshData = map_.navData(); j->meshScale = map_.navScale();
+    uint64_t h = 1469598103934665603ull;                                   // FNV-1a over everything the graph depends on (+ a version for the algorithm)
+    auto mix = [&h](const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; } };
+    const uint32_t kNavVersion = 1; mix(&kNavVersion, 4);
+    mix(j->mins, sizeof j->mins); mix(j->maxs, sizeof j->maxs);
+    for (const auto& s : j->seeds) mix(s.data(), sizeof(float) * 3);
+    for (const map::Tri& t : map_.tris()) if (t.solid) mix(t.p, sizeof t.p);
+    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (dir) { char name[48]; std::snprintf(name, sizeof name, "nav_%016llx.bin", (unsigned long long)h); j->cache = std::string(dir) + name; SDL_free(dir); }
+    j->th = SDL_CreateThread(NavJob::run, "nav", j.get());
+    navJob_ = j;                                                           // th == nullptr (no thread): ensureNav() runs it inline
+}
+
 void Game::ensureNav() {
     if (!hasMap_ || nav_.ready()) { bots_.setNav(nav_.ready() ? &nav_ : nullptr); return; }
-    std::vector<std::array<float, 3>> seeds;
-    for (const map::Spawn& sp : map_.spawns()) seeds.push_back({sp.origin[0], sp.origin[1], sp.origin[2]});
-    nav_.build(world_, map_.mins(), map_.maxs(), seeds);
-    SDL_Log("nav: %d nodes, %d edges, built in %.0f ms", nav_.count(), nav_.edgeCount(), nav_.buildMs());
-    if (nav_.ready() && !map_.navData().empty()) {
-        if (nav_.applyMesh(map_.navData(), map_.navScale(), map_.navOffset())) SDL_Log("nav: mesh applied, %d hiding spots", int(nav_.spots().size()));
-        else SDL_Log("nav: the .nav file could not be read");
+    if (!navJob_) startNavPrebuild();
+    if (navJob_) {
+        NavJob& j = *navJob_;
+        if (j.th) { SDL_WaitThread(j.th, nullptr); j.th = nullptr; } else NavJob::run(&j);
+        nav_ = std::move(j.graph);
+        SDL_Log("nav: %d nodes, %d edges, %s in %.0f ms", nav_.count(), nav_.edgeCount(), j.fromCache ? "loaded from the cache" : "built", j.ms);
+        if (j.meshTried) { if (j.meshOk) SDL_Log("nav: mesh applied, %d hiding spots", int(nav_.spots().size())); else SDL_Log("nav: the .nav file could not be read"); }
+        navJob_.reset();
     }
     {   // where each side starts: rushers go for the enemy base, defenders hold cover near their own
         double sum[2][3] = {{0, 0, 0}, {0, 0, 0}}; int cnt[2] = {0, 0};
@@ -820,7 +870,7 @@ bot::Bot* Game::addBot(bool ct, int skill, const std::string& name) {
 }
 
 bot::Bot* Game::addRemote(bool ct, const std::string& name, int model) {
-    ensureNav(); syncActors();
+    syncActors();                                                // (remote players are moved by the network, no nav graph)
     bot::Bot* b = bots_.add(world_, [this](bool c, float o[3], float& y) { return findSpawn(c, o, y, -1); }, ct, -1, name);
     if (!b) return nullptr;
     b->remote = true; b->model = std::clamp(model, 0, 7); b->knivesOnly = true;
@@ -1210,7 +1260,7 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
     active_ = true; round_ = 0; wins_[0] = wins_[1] = 0; banner_.clear();
     const bool dm = cfg_.mode == gm::Mode::Deathmatch;
     bots_.setFreeForAll(dm);
-    ensureNav();
+    if (!noBots_) ensureNav();                                     // multiplayer: the other seats are humans, nobody needs the graph
     if (dm) {
         for (int i = 0; i < cfg_.dmPlayers - 1; ++i) addBot(i % 2 == 0);          // both models, no sides
         phase_ = gm::Phase::Live; phaseT_ = cfg_.timeLimit;

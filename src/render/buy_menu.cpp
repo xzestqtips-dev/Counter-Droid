@@ -401,7 +401,6 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
         // footer hint
         const float bw = 46 * U, bh = 15 * U;
         btn_ = {px + pw - pad - bw, py + ph - pad - bh, bw, bh};
-        text(r, "1-9 select  0 back  B close", px + pad + U, py + ph - pad - bh + (bh - 8 * U) / 2, u, kDim);
         {   // BUY button: raised olive button, orange label; dim when it can't be used
             const bool onItem = level_ == 1 && sel_ < n;
             const Item* si = onItem ? &its[size_t(sel_)] : nullptr;

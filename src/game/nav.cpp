@@ -121,6 +121,48 @@ void Graph::build(const PmWorld& w, const float mins[3], const float maxs[3], co
     buildMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
 
+namespace {
+constexpr uint32_t kCacheMagic = 0x3156414Eu;   // "NAV1"
+}
+std::vector<uint8_t> Graph::serialize() const {
+    std::vector<uint8_t> o;
+    auto put = [&](const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); o.insert(o.end(), b, b + n); };
+    auto i32 = [&](int32_t v) { put(&v, 4); };
+    auto f32 = [&](float v) { put(&v, 4); };
+    const uint32_t magic = kCacheMagic; put(&magic, 4);
+    i32(nx_); i32(ny_); f32(cell_); f32(ox_); f32(oy_);
+    i32(int32_t(nodes_.size())); i32(int32_t(colStart_.size()));
+    for (const Node& n : nodes_) for (int k = 0; k < 3; ++k) f32(n.p[k]);
+    for (int c : colStart_) i32(c);
+    for (const auto& a : adj_) { i32(int32_t(a.size())); for (const Edge& e : a) { i32(e.to); f32(e.cost); o.push_back(e.flags); } }
+    return o;
+}
+
+bool Graph::deserialize(const std::vector<uint8_t>& d) {
+    size_t p = 0; bool ok = true;
+    auto get = [&](void* dst, size_t n) { if (!ok || n > d.size() - p) { ok = false; return; } std::memcpy(dst, d.data() + p, n); p += n; };
+    auto i32 = [&]() { int32_t v = 0; get(&v, 4); return v; };
+    auto f32 = [&]() { float v = 0; get(&v, 4); return v; };
+    uint32_t magic = 0; get(&magic, 4);
+    if (!ok || magic != kCacheMagic) return false;
+    Graph g;
+    g.nx_ = i32(); g.ny_ = i32(); g.cell_ = f32(); g.ox_ = f32(); g.oy_ = f32();
+    const int32_t nn = i32(), nc = i32();
+    if (!ok || g.nx_ <= 0 || g.ny_ <= 0 || nn <= 0 || nn > 4000000 || int64_t(nc) != int64_t(g.nx_) * g.ny_ + 1 || size_t(nn) * 12 + size_t(nc) * 4 > d.size()) return false;
+    g.nodes_.resize(size_t(nn)); g.colStart_.resize(size_t(nc)); g.adj_.assign(size_t(nn), {});
+    for (Node& n : g.nodes_) for (int k = 0; k < 3; ++k) n.p[k] = f32();
+    for (int& c : g.colStart_) { c = i32(); if (c < 0 || c > nn) ok = false; }
+    for (auto& a : g.adj_) {
+        const int32_t ne = i32();
+        if (!ok || ne < 0 || size_t(ne) * 9 > d.size() - p) return false;
+        a.resize(size_t(ne));
+        for (Edge& e : a) { e.to = i32(); e.cost = f32(); uint8_t fl = 0; get(&fl, 1); e.flags = fl; if (e.to < 0 || e.to >= nn) ok = false; }
+    }
+    if (!ok) return false;
+    *this = std::move(g);
+    return true;
+}
+
 bool Graph::applyMesh(const std::vector<uint8_t>& d, float sc, const float off[3]) {
     size_t p = 0; bool ok = true;
     auto need = [&](size_t n) { if (!ok || n > d.size() - p) ok = false; return ok; };

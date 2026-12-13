@@ -129,7 +129,7 @@ private:
     bool inReload_ = false, delayFire_ = false, fireOnEmpty_ = false; int shellReload_ = 0; double shellAt_ = 0;
     int fov_ = 90, lastZoom_ = 90; bool resumeZoom_ = false;
     int direction_ = 0; Vec3 punch_;
-    uint32_t rng_ = 0x9E3779B9u;
+    mutable uint32_t rng_ = 0x9E3779B9u;   // mutable: makeShot() draws each shot's spread seed from it
     double now_ = 0; PlayerInput in_;
     Slotted view_;
 

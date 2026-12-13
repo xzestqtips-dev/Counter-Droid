@@ -85,12 +85,12 @@ UserCmd Input::sample(float dt) {
     yaw_ += dyaw_; pitch_ = std::clamp(pitch_ + dpitch_, -89.f, 89.f);
     dyaw_ = dpitch_ = 0;
     UserCmd c;
-    c.forwardmove = (keys_[SDL_SCANCODE_W] ? 1.f : 0.f) - (keys_[SDL_SCANCODE_S] ? 1.f : 0.f);
-    c.sidemove    = (keys_[SDL_SCANCODE_D] ? 1.f : 0.f) - (keys_[SDL_SCANCODE_A] ? 1.f : 0.f);
-    c.jump = keys_[SDL_SCANCODE_SPACE];
-    c.duck = keys_[SDL_SCANCODE_LCTRL];
-    c.use  = keys_[SDL_SCANCODE_E];
-    c.walk = keys_[SDL_SCANCODE_LSHIFT] || keys_[SDL_SCANCODE_RSHIFT];
+    c.forwardmove = (held(0) ? 1.f : 0.f) - (held(1) ? 1.f : 0.f);
+    c.sidemove    = (held(3) ? 1.f : 0.f) - (held(2) ? 1.f : 0.f);
+    c.jump = held(4);
+    c.duck = held(5);
+    c.use  = held(7);
+    c.walk = held(6) || (bind_[6] == SDL_SCANCODE_LSHIFT && keys_[SDL_SCANCODE_RSHIFT]);
     c.fire = fire_;
     if (pad_) {
         c.forwardmove = std::max(-1.f, std::min(1.f, c.forwardmove - ly));

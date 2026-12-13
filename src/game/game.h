@@ -16,6 +16,7 @@
 #include "render/decal.h"
 #include "render/mdl.h"
 #include "render/puff.h"
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -196,7 +197,9 @@ public:
     // attacker / victim: actor ids (0 = the player, bots 1..). Returns true if the victim died.
     bool damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weapon);
     void teleportPlayer(float x, float y, float z, float yaw, float pitch) { pm_.setOrigin(x, y, z); player_.origin[0] = x; player_.origin[1] = y; player_.origin[2] = z; spawnYaw_ = yaw; spawnYawPending_ = true; (void)pitch; }
-    void ensureNav();                                           // builds the bot navigation graph from the map once
+    void ensureNav();                                           // the bot navigation graph for the map: waits for the background build / cache load started by startNavPrebuild()
+    void startNavPrebuild();                                    // starts building (or loading from the cache file) the graph on a worker thread, so New Game does not wait for it
+    struct NavJob; std::shared_ptr<NavJob> navJob_;
 
     // ---- dropped weapons ----
     // A dying player / bot drops its primary weapon (no primary: its pistol). dropWeapon() throws the weapon in your hands (never the knife);

@@ -50,7 +50,14 @@ using S_ = MainMenu::Setting; using A_ = MainMenu::Action;
 const OptItem kOptMulti[] = {{"res", "NameEntry", okName, 0}, {"res", "CrosshairSizeComboBox", okValue, int(S_::CrossSize)}, {"res", "CrosshairColorComboBox", okValue, int(S_::CrossColor)}};
 const OptItem kOptMouse[] = {{"res", "ReverseMouse", okValue, int(S_::InvertY)}, {"res", "RawInput", okValue, int(S_::RawInput)}, {"res", "Slider", okValue, int(S_::MouseSens)}};
 const OptItem kOptVideo[] = {{"res", "Resolution", okValue, int(S_::Resolution)}, {"res", "AspectRatio", okValue, int(S_::Aspect)},
-                             {"res", "Windowed", okAction, int(A_::ToggleFullscreen)}, {"res", "StretchAspect", okValue, int(S_::Stretch)}};
+                             {"res", "Windowed", okAction, int(A_::ToggleFullscreen)}, {"res", "StretchAspect", okValue, int(S_::Stretch)},
+                             {"res", "Gamma", okValue, int(S_::Gamma)}, {"res", "Brightness", okValue, int(S_::Brightness)}};
+// Keyboard tab (drawn by code, no .res): one row per ui::Bind, then "Use Defaults".
+const OptItem kOptKeys[] = {{"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0},
+                            {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}};
+static_assert(sizeof kOptKeys / sizeof kOptKeys[0] == ui::kNumBinds + 1, "one row per binding + Use Defaults");
+constexpr int kTabKeys = 1;
+inline int layoutOf(int tab) { return tab == 0 ? 0 : tab == 2 ? 1 : tab == 3 ? 2 : -1; }   // the tabs laid out by a .res file: Multiplayer, Mouse, Video
 const OptItem kOptGame[] = {{"Game", "Team", okAction, int(A_::ToggleTeam)}, {"Game", "Kill messages", okAction, int(A_::ToggleDebug)}, {"Game", "Bot difficulty", okValue, int(S_::BotSkill)},
                             {"Game", "Flash on kill", okAction, int(A_::ToggleKillFlash)}, {"Game", "FPS counter", okAction, int(A_::ToggleFps)}};
 const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::TouchSens)}};
@@ -59,17 +66,18 @@ const OptItem kOptAudio[] = {{"Volume", "Master volume", okSlider, int(S_::VolMa
 const OptItem* optItems(int tab, int& n) {
     switch (tab) {
         case 0: TAB(kOptMulti);
-        case 1: TAB(kOptMouse);
-        case 2: TAB(kOptVideo);
-        case 3: TAB(kOptGame);
-        case 4: TAB(kOptTouch);
+        case 1: TAB(kOptKeys);
+        case 2: TAB(kOptMouse);
+        case 3: TAB(kOptVideo);
+        case 4: TAB(kOptGame);
+        case 5: TAB(kOptTouch);
         default: TAB(kOptAudio);
     }
 }
 #undef TAB
 }  // namespace
 
-const char* const kOptTabNames[6] = {"Multiplayer", "Mouse", "Video", "Advanced", "Touch", "Audio"};
+const char* const kOptTabNames[7] = {"Multiplayer", "Keyboard", "Mouse", "Video", "Advanced", "Touch", "Audio"};
 const char* const kTeamNames[2] = {"Terrorists", "Counter-Terrorists"};          // indexed by team: 0 = T, 1 = CT
 const char* const kModelNames[2][4] = {{"Phoenix Connexion", "Elite Crew", "Arctic Avengers", "Guerilla Warfare"},   // T: terror leet arctic guerilla
                                        {"Seal Team 6", "GSG-9", "SAS", "GIGN"}};                                     // CT: urban gsg9 sas gign
@@ -188,10 +196,14 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
             if (b == 1) return closeOptions(true);
             haveSnap_ = false; return Action::OptionsApply;                                // Apply: what is set now becomes the new "before"
         }
+        if (optTab_ == kTabKeys) {                                                         // Keyboard: a row waits for the next key, the last row resets all
+            if (row - kOptTabs >= ui::kNumBinds) return Action::BindDefaults;
+            capturing_ = true; capIdx_ = row - kOptTabs; return Action::None;
+        }
         int cnt; const OptItem& it = optItems(optTab_, cnt)[row - kOptTabs];
         if (it.kind == okName) return Action::EditName;
         if (it.kind == okAction) return Action(it.id);
-        setting_ = Setting(it.id); settingDirOut_ = setDir_;
+        setting_ = Setting(it.id); settingDirOut_ = setDir_; settingAbs_ = -1;
         return Action::CycleSetting;
     } else if (page_ == kMulti) {                       // Multiplayer: LAN Hotspot / LAN Router / Back
         if (row == 0) { page_ = kHotspot; sel_ = 0; status_.clear(); } else if (row == 1) { page_ = kRouter; sel_ = 0; status_.clear(); } else back();
@@ -229,6 +241,11 @@ void MainMenu::onText(const char* t) {
 }
 
 MainMenu::Action MainMenu::onKey(SDL_Scancode sc) {
+    if (capturing_) {                                                                       // Options > Keyboard: this press becomes the binding (Esc = leave it)
+        capturing_ = false;
+        if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_UNKNOWN) return Action::None;
+        bindIdxOut_ = capIdx_; bindKeyOut_ = int(sc); return Action::BindKey;
+    }
     if (ipEditing_) {                                                                       // typing the router IP
         if (sc == SDL_SCANCODE_ESCAPE) { ipEditing_ = false; return Action::IpCancel; }
         if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) { ipEditing_ = false; if (!ipEdit_.empty()) ip_ = ipEdit_; return Action::IpDone; }
@@ -252,6 +269,7 @@ MainMenu::Action MainMenu::onKey(SDL_Scancode sc) {
     if (page_ == kOptions && (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT)) {
         const int d = sc == SDL_SCANCODE_RIGHT ? 1 : -1, items = optItemCount();
         if (sel_ < kOptTabs) { optTab_ = (optTab_ + d + kOptTabs) % kOptTabs; sel_ = optTab_; return Action::None; }   // on the tabs: switch tab
+        if (sel_ < kOptTabs + items && optTab_ == kTabKeys) return Action::None;                                       // key rows: Enter binds, arrows do nothing
         if (sel_ < kOptTabs + items) { setDir_ = d; const Action act = activate(sel_); setDir_ = 1; return act; }     // on a control: change the value
         const int b = sel_ - kOptTabs - items; setSel(kOptTabs + items + (b + d + 3) % 3); return Action::None;       // on the buttons: move between them
     }
@@ -278,7 +296,18 @@ void MainMenu::onMove(float px, float py) {
 MainMenu::Action MainMenu::onTap(float px, float py) {
     if (editing_) { editing_ = false; return Action::NameDone; }                            // a tap finishes the name
     if (ipEditing_) { ipEditing_ = false; if (!ipEdit_.empty()) ip_ = ipEdit_; return Action::IpDone; }   // ... and the IP
-    for (size_t i = 0; i < rows_.size(); ++i) if (hit(rows_[i], px, py)) { setSel(int(i)); return activate(int(i), true); }
+    if (capturing_) { capturing_ = false; return Action::None; }                              // a tap while a key is awaited: never mind
+    for (size_t i = 0; i < rows_.size(); ++i) if (hit(rows_[i], px, py)) {
+        setSel(int(i));
+        if (page_ == kOptions && optTab_ == 3 && int(i) >= kOptTabs && int(i) < kOptTabs + optItemCount()) {   // Video sliders: the spot clicked is the level
+            int cnt; const OptItem& it = optItems(optTab_, cnt)[int(i) - kOptTabs];
+            if (it.id == int(Setting::Gamma) || it.id == int(Setting::Brightness)) {
+                const SDL_FRect& q = rows_[i]; const float f = std::clamp((px - (q.x + q.w * .04f)) / (q.w * .92f), 0.f, 1.f);
+                setting_ = Setting(it.id); settingDirOut_ = 1; settingAbs_ = int(f * float(ui::kLevels - 1) + .5f); return Action::CycleSetting;
+            }
+        }
+        return activate(int(i), true);
+    }
     return Action::None;
 }
 
@@ -448,7 +477,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         panel(12, 52, 456, 16, kBar, true);
         label("Servers", 18, 56, soft); label("Map", 250, 56, soft); label("Players", 340, 56, soft); label("Latency", 420, 56, soft);
         const std::string ip = ipEditing_ ? ipEdit_ + ((int(t_ * 2.f) & 1) ? " " : "_") : ip_;
-        label(!status_.empty() ? status_ : hot ? "Enter the host address, then press Connect." : "Press Refresh to search the local network.", 240, 140, kDim, 1);
+        if (!status_.empty()) label(status_, 240, 140, kDim, 1);
         if (hot) { button(1, "Address: " + ip, 10, 260, 220, 22); }
         else button(1, "Refresh", 10, 260, 100, 22);
         button(0, "Create server", 244, 260, 112, 22); button(2, "Connect", 360, 260, 110, 22);
@@ -462,8 +491,6 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         label("Map: " + (maps_.empty() ? std::string("de_dust2") : maps_[size_t(mapCur_)]), 222, 60, white);
         const bool ct = sel_ == 1;
         label(ct ? "Counter-Terrorists" : "Terrorists", 222, 86, kBright);
-        label(ct ? "Protect the bomb sites and" : "Plant the bomb and defend it,", 222, 106, soft);
-        label(ct ? "eliminate the Terrorists." : "or eliminate the Counter-Terrorists.", 222, 120, soft);
     } else if (page_ == kModel) {                                                           // VGUI class menu
         const int team = pickCt_ ? 1 : 0;
         dialog("CHOOSE A CLASS", 480, 300);
@@ -492,9 +519,9 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
 void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSettings& s) {
     if (!haveSnap_) { snap_ = s; haveSnap_ = true; }                                         // what Cancel goes back to
     fill(r, 0, 0, float(w), float(h), SDL_Color{0, 0, 0, 110});
-    const int wu = std::clamp(std::min(u, std::min(int((w - 16) / 340), int((h - 16) / 184))), 1, 6); const float V = float(wu);
+    const int wu = std::clamp(std::min(u, std::min(int((w - 16) / 380), int((h - 16) / 184))), 1, 6); const float V = float(wu);
     const int fs = std::max(1, wu - (wu > 2 ? 0 : 0));                                       // text scale
-    const float ww = 340 * V, wh = 184 * V, pad = 4 * V;
+    const float ww = 380 * V, wh = 184 * V, pad = 4 * V;
     const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
     float cy = windowFrame(r, wx, wy, ww, wh, V, wu, "Options");
 
@@ -517,12 +544,12 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
     int n; const OptItem* it = optItems(optTab_, n);
     const float gx = wx + pad + 4 * V, gw = ww - 2 * pad - 8 * V, rowH = 17 * V;
     float y = bodyTop + 8 * V;
-    if (optTab_ < 3) {                                                                           // laid out by the .res file
+    if (layoutOf(optTab_) >= 0) {                                                                // laid out by the .res file
         rows_.resize(size_t(kOptTabs + n), SDL_FRect{0, 0, 0, 0});
         const float k = std::min((ww - 2 * pad - 2 * V) / 512.f, bodyH / 300.f);                  // .res units -> pixels
         const float ox = wx + (ww - 512.f * k) * .5f, oy = bodyTop + 2 * V;
         const int ts = std::max(k >= 1.1f ? 2 : 1, int(k));
-        for (const res::Node& c : layout_[optTab_].kids) {
+        for (const res::Node& c : layout_[layoutOf(optTab_)].kids) {
             const std::string type = c.str("ControlName"), name = c.str("fieldName");
             if (c.str("visible") == "0" || type == "BuildModeDialog") continue;
             const SDL_FRect rc{ox + float(c.num("xpos")) * k, oy + float(c.num("ypos")) * k, float(c.num("wide")) * k, float(c.num("tall")) * k};
@@ -550,6 +577,19 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 case Setting::MouseSens: { char sb[16]; std::snprintf(sb, sizeof sb, "< %.2fx >", double(ui::sensScale(s.mouseSens))); val = sb; break; }
                 default: break;
             }
+            if (type == "CCvarSlider") {                                                          // Gamma / Brightness: caption, track + knob, end labels
+                const int lv = std::clamp(id == int(Setting::Gamma) ? s.gamma : s.bright, 0, ui::kLevels - 1);
+                auto cap = [](std::string t) { for (size_t q = 1; q < t.size(); ++q) t[q] = char(std::tolower((unsigned char)t[q])); return t; };
+                if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
+                text(r, tr("#GameUI_" + name), rc.x + 4 * k, rc.y + 3 * k, ts, on ? kBright : kOrange);
+                const float tkx = rc.x + 6 * k, tkw = rc.w - 12 * k, th = std::max(2.f, 3 * k), tky = rc.y + rc.h * .48f;
+                box(r, tkx, tky, tkw, th, 1, kInset, false);
+                const float kw = std::max(3.f, 5 * k), kx = tkx + (tkw - kw) * float(lv) / float(ui::kLevels - 1);
+                box(r, kx, tky - 4 * k, kw, th + 8 * k, 1, on ? kBright : kBar, true);
+                text(r, cap(tr(c.str("leftText"))), tkx, rc.y + rc.h - 9.f * float(ts), ts, kDim);
+                text(r, cap(tr(c.str("rightText"))), tkx + tkw, rc.y + rc.h - 9.f * float(ts), ts, kDim, 2);
+                continue;
+            }
             if (type.find("CheckButton") != std::string::npos) {
                 const float b = 12 * k, by = rc.y + (rc.h - b) / 2;
                 if (on) box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
@@ -566,6 +606,39 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
             box(r, px, py, sz, sz, std::max(1.f, V / 2), kInset, false);
             ui::drawCrosshair(r, px + sz * .5f, py + sz * .5f, V, s.crossColor, s.crossSize);
         }
+    } else if (optTab_ == kTabKeys) {                                                            // Keyboard: Action / Key list (CS 1.6 key binder) + Use Defaults
+        const int nb = ui::kNumBinds, vis = 7; const float hdrH = 11 * V, lrow = 11 * V, lw = std::max(1.f, V / 2);
+        rows_.resize(size_t(kOptTabs + n), SDL_FRect{0, 0, 0, 0});
+        const int cur = sel_ - kOptTabs;
+        if (cur >= 0 && cur < nb) { if (cur < keyScroll_) keyScroll_ = cur; if (cur >= keyScroll_ + vis) keyScroll_ = cur - vis + 1; }
+        keyScroll_ = std::clamp(keyScroll_, 0, std::max(0, nb - vis));
+        const float lx = gx, ly = bodyTop + 6 * V, sbw = 5 * V;
+        box(r, lx, ly, gw, hdrH + float(vis) * lrow + 2 * V, lw, kWellDark, false);
+        fill(r, lx + V, ly + V, gw - 2 * V, hdrH - V, kBar);
+        text(r, "Action", lx + 5 * V, ly + V + (hdrH - V - 8 * V) / 2, fs, kBright);
+        text(r, "Key", lx + gw * .55f, ly + V + (hdrH - V - 8 * V) / 2, fs, kBright);
+        for (int q = 0; q < vis && keyScroll_ + q < nb; ++q) {
+            const int idx = keyScroll_ + q;
+            const SDL_FRect rc{lx + V, ly + hdrH + float(q) * lrow + V, gw - 2 * V - sbw, lrow};
+            rows_[size_t(kOptTabs + idx)] = rc;
+            const bool on = sel_ == kOptTabs + idx, wait = capturing_ && capIdx_ == idx;
+            if (on) fill(r, rc.x, rc.y, rc.w, rc.h, kSel);
+            const float ty = rc.y + (rc.h - 8 * V) / 2;
+            text(r, ui::kBindNames[idx], rc.x + 4 * V, ty, fs, on ? kBright : kOrange);
+            std::string kn = s.keys[idx] > 0 ? SDL_GetScancodeName(SDL_Scancode(s.keys[idx])) : "";
+            for (char& ch : kn) ch = char(std::toupper((unsigned char)ch));
+            if (wait) kn = (int(t_ * 2.f) & 1) ? "PRESS A KEY" : "";
+            text(r, kn.empty() && !wait ? "-" : kn, lx + gw * .55f, ty, fs, wait ? kBright : (on ? kBright : kDim));
+        }
+        if (nb > vis) {                                                                               // thin scroll bar
+            const float bx = lx + gw - sbw - V, bh = float(vis) * lrow, th = bh * float(vis) / float(nb), tp = (bh - th) * float(keyScroll_) / float(nb - vis);
+            fill(r, bx, ly + hdrH + V, sbw, bh, kInset); fill(r, bx, ly + hdrH + V + tp, sbw, th, kBar);
+        }
+        const SDL_FRect db{lx + gw - 70 * V, ly + hdrH + float(vis) * lrow + 6 * V, 70 * V, 13 * V};
+        rows_[size_t(kOptTabs + nb)] = db;
+        const bool don = sel_ == kOptTabs + nb;
+        box(r, db.x, db.y, db.w, db.h, lw, don ? kSel : kBar, true);
+        text(r, "Use Defaults", db.x + db.w * .5f, db.y + (db.h - 8 * V) / 2, fs, don ? kBright : kOrange, 1);
     } else
     for (int i = 0; i < n;) {
         int j = i; while (j < n && std::string(it[j].group) == it[i].group) ++j;                // items i..j-1 share a group
@@ -657,6 +730,4 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
         text(r, bn[b], rc.x + rc.w * .5f, rc.y + (rc.h - 8 * V) / 2, fs, on ? kBright : kOrange, 1);
         bx += bw + 3 * V;
     }
-    const char* hint = optTab_ == 3 ? "Bot difficulty: next New Game" : editing_ ? "Type, Enter = ok, Esc = cancel" : "";
-    text(r, hint, wx + pad + 2 * V, by + (bh - 8 * V) / 2, std::max(1, wu - 1), kDim);
 }

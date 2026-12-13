@@ -21,6 +21,9 @@ struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, sh
     int volMaster = 8, volFx = 10, volMusic = 6;          // 0..ui::kMaxVolume
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;   // Options > Touch: look speed of finger / mouse, ui::sensScale()
     bool invertY = false, rawInput = true;                // invert the vertical look; raw input = mouse motion without the system's acceleration
+    int gamma = ui::kDefaultLevel, bright = ui::kDefaultLevel;   // Options > Video sliders, ui::levelValue()
+    int keys[ui::kNumBinds] = {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT,
+                               SDL_SCANCODE_E, SDL_SCANCODE_B, SDL_SCANCODE_G, SDL_SCANCODE_T};   // Options > Keyboard (ui::Bind order)
     int res = ui::kDefaultRes, aspect = 0, stretch = 1;   // aspect: 0 Normal (4:3) / 1 Widescreen; stretch: 1 = fill the whole screen (no black bars), 0 = keep the picture's shape with bars
 };   // opt = value-table indices of Options > Game options (gm::applyOptions)   // model: 0..3 within the team; botSkill 0 best .. 4 bad, 5 expert, 6 mixed (ui::kDifficulty*); mode 0 Classic / 1 Deathmatch, perTeam (Classic, you included), dmPlayers (Deathmatch, you included)
 
@@ -28,8 +31,8 @@ class MainMenu {
 public:
     enum class Action { None, Resume, Drop, NewGame, ChangeMap, MainMenu, Quit, ToggleTeam, ToggleFullscreen, ToggleDebug, ToggleKillFlash, ToggleFps, CycleMode, CycleSize, CycleOption, CycleSetting, EditName, NameDone, NameCancel,
                         MultiCreate, MultiFind, MultiConnect, EditIp, IpDone, IpCancel,
-                        OptionsApply, OptionsCancel };   // Options window buttons: OK / Apply keep what is set (it is already applied), Cancel: the engine puts snapshot() back   // Multiplayer > LAN Hotspot / LAN Router (see lanRouter() / lanIp())
-    enum class Setting { CrossColor, CrossSize, VolMaster, VolFx, VolMusic, Resolution, Aspect, Stretch, TouchSens, MouseSens, InvertY, RawInput, BotSkill };
+                        OptionsApply, OptionsCancel, BindKey, BindDefaults };   // Options window buttons: OK / Apply keep what is set (it is already applied), Cancel: the engine puts snapshot() back   // Multiplayer > LAN Hotspot / LAN Router (see lanRouter() / lanIp())
+    enum class Setting { CrossColor, CrossSize, VolMaster, VolFx, VolMusic, Resolution, Aspect, Stretch, TouchSens, MouseSens, InvertY, RawInput, BotSkill, Gamma, Brightness };
     void setInGame(bool g) { inGame_ = g; }
     void loadResources(const std::string& assets);      // GameMenu.res and the Options layouts from assets/resource/
     void loadBackground(SDL_Renderer* r, const std::string& assets);   // call once after the renderer exists (and again if it is recreated)
@@ -49,6 +52,10 @@ public:
     const MenuSettings& snapshot() const { return snap_; }   // after OptionsCancel: the settings as they were when the Options window opened (or was last applied)
     Setting setting() const { return setting_; }   // after CycleSetting: which one, and which way (+1 / -1)
     int settingDir() const { return settingDirOut_; }
+    int settingAbs() const { return settingAbs_; }   // a slider clicked at a spot: the level to set (0..), else -1 = step by settingDir()
+    // Options > Keyboard: after BindKey, which action (ui::Bind) and the scancode pressed for it.
+    int bindIndex() const { return bindIdxOut_; }
+    int bindScancode() const { return bindKeyOut_; }
     // Player-name editing: EditName -> the engine calls beginEdit() + SDL_StartTextInput; text arrives through onText(); Enter = NameDone, Esc = NameCancel.
     void beginEdit(const std::string& cur) { editing_ = true; edit_ = cur; }
     bool editing() const { return editing_; }
@@ -82,7 +89,8 @@ private:
     int optIdx_ = 0, optDir_ = 1, optDirOut_ = 1;
     // Options: one window like CS 1.6's, tabs on top (Multiplayer / Game / Touch / Audio / Video), grouped controls, OK / Cancel / Apply at the bottom.
     // rows: the tabs, then the controls of the tab, then OK, Cancel, Apply. Changes apply at once; Cancel restores snap_.
-    static constexpr int kOptTabs = 6;
+    static constexpr int kOptTabs = 7;   // Multiplayer, Keyboard, Mouse, Video, Advanced, Touch, Audio
+    int settingAbs_ = -1, bindIdxOut_ = 0, bindKeyOut_ = 0, capIdx_ = 0, keyScroll_ = 0; bool capturing_ = false;   // capturing_: waiting for the key to bind
     int optTab_ = 0, optItemCount() const;
     MenuSettings snap_; bool haveSnap_ = false;
     void drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSettings& s);

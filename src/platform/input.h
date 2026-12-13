@@ -18,6 +18,8 @@ public:
     void addLook(float dyaw, float dpitch) { dyaw_ += dyaw * touchSens_; dpitch_ += dpitch * touchSens_ * (invertY_ ? -1.f : 1.f); }   // touch look
     // Options > Touch: speed multipliers of the mouse and of the touch look (1 = the built-in speed), and the vertical inversion of both.
     void setLookOptions(float mouseSens, float touchSens, bool invertY) { mouseSens_ = mouseSens; touchSens_ = touchSens; invertY_ = invertY; }
+    // Options > Keyboard: scancodes for forward, back, left, right, jump, duck, walk, use (0 = unbound); the rest are read by the engine.
+    void setBinds(const int* keys, int n) { for (int i = 0; i < n && i < kBinds; ++i) bind_[i] = keys[i]; }
     UserCmd sample(float dt = 0.01f);   // call once per tick (dt = tick length: the gamepad's look stick turns at a rate)
     // One-shot commands from gamepad buttons (slot1..4, buy, menu): route them like TouchControls::takeCommands().
     std::vector<std::string> takeCommands() { std::vector<std::string> c; c.swap(cmds_); return c; }
@@ -34,6 +36,9 @@ private:
     bool pbtn_[SDL_GAMEPAD_BUTTON_COUNT] = {};
     std::vector<std::string> cmds_;
     bool keys_[SDL_SCANCODE_COUNT] = {};
+    static constexpr int kBinds = 8;
+    int bind_[kBinds] = {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E};
+    bool held(int b) const { return bind_[b] > 0 && bind_[b] < SDL_SCANCODE_COUNT && keys_[bind_[b]]; }
     float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0;
     bool fire_ = false;
     float mouseSens_ = 1.f, touchSens_ = 1.f; bool invertY_ = false;

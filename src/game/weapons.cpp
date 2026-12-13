@@ -348,6 +348,8 @@ ShotEvent Arsenal::makeShot(float spread, int pellets, bool pistol) const {
     s.rangeMod = (altState_ && cur_ == Id::M4A1) ? d.rangeModAlt : d.rangeMod;
     s.penetration = d.penetration; s.distance = d.distance;
     s.origin = in_.eye; s.forward = angleVec(ang, 0); s.right = angleVec(ang, 1); s.up = angleVec(ang, 2);
+    rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;      // a fresh spread seed per trigger pull (0 = every bullet got the same fixed offset from the crosshair)
+    s.seed = rng_ ? rng_ : 1;
     return s;
 }
 

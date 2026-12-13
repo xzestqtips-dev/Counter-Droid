@@ -27,6 +27,9 @@ public:
 
     void precache(const std::vector<std::string>& names);
     void precacheDir(const std::string& subdir);                    // every .wav in assets/sound/<subdir> (e.g. "weapons/")
+    // The same, spread over frames: queue a directory, then call precacheStep() every frame; it loads files for at most budgetMs. false = nothing left.
+    void precacheDirLater(const std::string& subdir);
+    bool precacheStep(double budgetMs);
 
     // name: path below assets/sound/, e.g. "weapons/ak47-1.wav" (a leading "sound/" and a missing ".wav" are tolerated).
     void play(const std::string& name, float volume = 1.f, float pitch = 1.f);
@@ -36,6 +39,7 @@ public:
 
 private:
     static constexpr int kVoices = 32, kChunk = 512;
+    std::vector<std::string> pending_;                              // precacheDirLater() queue (names below assets/sound/)
     struct Voice { std::shared_ptr<const Sample> s; double pos = 0, step = 1; float gl = 1, gr = 1; bool active = false; uint64_t serial = 0; };
     static void SDLCALL callback(void* ud, SDL_AudioStream* st, int additional, int total);
     void mix(SDL_AudioStream* st, int bytes);

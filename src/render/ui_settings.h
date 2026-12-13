@@ -45,6 +45,14 @@ inline int stepDifficulty(int v, int d) {
     return kDifficultyOrder[(pos + d + kNumDifficulties) % kNumDifficulties];
 }
 
+// Options > Video: Gamma / Brightness sliders, kLevels steps. Step kDefaultLevel = 1.0 (the picture untouched), 0.1 per step.
+constexpr int kLevels = 11, kDefaultLevel = 4;
+inline float levelValue(int i) { return 0.6f + 0.1f * float(i < 0 ? 0 : i >= kLevels ? kLevels - 1 : i); }
+
+// Options > Keyboard: the keys the game reads itself (scancodes live in MenuSettings::keys, 0 = unbound).
+enum Bind { bFwd, bBack, bLeft, bRight, bJump, bDuck, bWalk, bUse, bBuy, bDrop, bChat, kNumBinds };
+constexpr const char* kBindNames[kNumBinds] = {"Move forward", "Move back", "Move left", "Move right", "Jump", "Duck", "Walk", "Use / pick up", "Buy menu", "Drop weapon", "Chat"};
+
 constexpr int kMaxVolume = 10;                                                     // volume steps: 0..10 = 0..100 %
 constexpr int kMaxNameLen = 15;                                                    // same as bot::kMaxNameLen
 

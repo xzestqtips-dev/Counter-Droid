@@ -49,6 +49,9 @@ private:
     void runMenu(MainMenu::Action a);
     void refreshNative();              // device's native resolution -> resList_ (what Video > Resolution offers); resets a too-big choice to Native
     int nativeW_ = 0, nativeH_ = 0, loadResW_ = 0; std::vector<int> resList_;
+    bool keyIs(SDL_Scancode sc, int bind) const { return sc != SDL_SCANCODE_UNKNOWN && int(sc) == settings_.keys[bind]; }   // Options > Keyboard
+    void skyStep(int faces);
+    std::string skyName_, skyDir_; int skyNext_ = 6;   // skybox faces still to load (6 = none)
     void applyLook();      // Options > Touch: sensitivities, invert, raw input -> Input / SDL
     void applyVideo();                 // window size / fullscreen mode from settings_.res / settings_.fullscreen
     void loadSettings();               // <pref path>/config.cfg: name, crosshair, volumes, video
