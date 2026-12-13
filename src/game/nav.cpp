@@ -131,13 +131,13 @@ bool Graph::applyMesh(const std::vector<uint8_t>& d, float sc, const float off[3
     u(4);                                                             // size of the original .bsp
     for (uint32_t n = u(2); ok && n; --n) skip(u(2));                 // place names
     struct Area { float lo[3], hi[3]; };
-    std::vector<Area> areas; std::vector<std::array<float, 3>> hides;
+    std::vector<Area> areas; std::vector<std::array<float, 3>> hides; std::vector<uint8_t> hideFlags;
     for (uint32_t na = u(4); ok && na; --na) {
         u(4); u(1);                                                   // id, flags
         Area a; for (int k = 0; k < 3; ++k) a.lo[k] = f() * sc + off[k]; for (int k = 0; k < 3; ++k) a.hi[k] = f() * sc + off[k];
         const float ne = f() * sc + off[2], sw = f() * sc + off[2];
         for (int dir = 0; dir < 4; ++dir) skip(size_t(u(4)) * 4);
-        for (uint32_t n = u(1); ok && n; --n) { u(4); std::array<float, 3> h; for (int k = 0; k < 3; ++k) h[size_t(k)] = f() * sc + off[k]; u(1); hides.push_back(h); }
+        for (uint32_t n = u(1); ok && n; --n) { u(4); std::array<float, 3> h; for (int k = 0; k < 3; ++k) h[size_t(k)] = f() * sc + off[k]; hideFlags.push_back(uint8_t(u(1))); hides.push_back(h); }
         skip(size_t(u(1)) * 14);                                      // approach areas
         for (uint32_t n = u(4); ok && n; --n) { skip(10); skip(size_t(u(1)) * 5); }   // encounter paths
         u(2);                                                         // place
@@ -153,8 +153,8 @@ bool Graph::applyMesh(const std::vector<uint8_t>& d, float sc, const float off[3
             if (q[0] >= a.lo[0] - 8 && q[0] <= a.hi[0] + 8 && q[1] >= a.lo[1] - 8 && q[1] <= a.hi[1] + 8 && z >= a.lo[2] - 24 && z <= a.hi[2] + 24) { in[i] = 1; break; }
     }
     for (auto& es : adj_) for (Edge& e : es) if (!in[size_t(e.to)]) e.cost *= 2.f;   // costs only go up, so A*'s estimate stays valid
-    spots_.clear();
-    for (const auto& h : hides) { const float at[3] = {h[0], h[1], h[2] + 36.f}; const int n = nearest(at, 48.f); if (n >= 0) spots_.push_back(n); }
+    spots_.clear(); spotFlags_.clear();
+    for (size_t i = 0; i < hides.size(); ++i) { const auto& h = hides[i]; const float at[3] = {h[0], h[1], h[2] + 36.f}; const int n = nearest(at, 48.f); if (n >= 0) { spots_.push_back(n); spotFlags_.push_back(hideFlags[i]); } }
     return true;
 }
 

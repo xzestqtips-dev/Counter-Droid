@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -186,11 +187,17 @@ void viewProj(const wr::Camera& cam, float aspect, float nearZ, float farZ, floa
     for (int c = 0; c < 4; ++c) for (int rr = 0; rr < 4; ++rr) out[c * 4 + rr] = M[rr][c];
 }
 
-GLuint makeTex(int w, int h, const void* rgba, bool repeat) {
+// GoldSrc's default gl_texturemode is GL_LINEAR_MIPMAP_LINEAR: world and model textures are trilinear, so far walls do not shimmer.
+// CS16_MIPS=0 turns the mipmaps off (plain bilinear) for comparing.
+bool mipsOn() { static const bool on = [] { const char* e = std::getenv("CS16_MIPS"); return !(e && *e == '0'); }(); return on; }
+
+GLuint makeTex(int w, int h, const void* rgba, bool repeat, bool mips = false) {
     GLuint t = 0; GenTextures(1, &t); BindTexture(TEXTURE_2D, t);
-    TexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR); TexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, LINEAR);   // bilinear, no mipmaps (GoldSrc GL look)
+    mips = mips && rgba && mipsOn();
+    TexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, mips ? LINEAR_MIPMAP_LINEAR : LINEAR); TexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, LINEAR);
     TexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, repeat ? REPEAT : CLAMP_TO_EDGE); TexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, repeat ? REPEAT : CLAMP_TO_EDGE);
     TexImage2D(TEXTURE_2D, 0, RGBA8, w, h, 0, RGBA, UNSIGNED_BYTE, rgba);
+    if (mips) GenerateMipmap(TEXTURE_2D);
     return t;
 }
 } // namespace
@@ -277,7 +284,7 @@ void GpuWorld::uploadMap() {
     mapTex_.clear(); mapTris_ = 0;
     if (!map_) return;
     const auto& tris = map_->tris(); const auto& tex = map_->textures();
-    for (const map::Texture& t : tex) mapTex_.push_back(makeTex(t.w, t.h, t.rgba.data(), true));
+    for (const map::Texture& t : tex) mapTex_.push_back(makeTex(t.w, t.h, t.rgba.data(), true, true));
     if (mapTex_.empty()) { static const uint8_t mag[4] = {255, 0, 255, 255}; mapTex_.push_back(makeTex(1, 1, mag, true)); }
     // Lightmap atlas layout: shelf-pack one w x 2h block per triangle (front + back), tallest first.
     hasLm_ = map_->hasLightmaps() && map_->lmFrames().size() == tris.size();
@@ -397,7 +404,7 @@ GLuint GpuWorld::meshTexture(const mdl::Texture& t) {
     auto it = meshTex_.find(key);
     if (it != meshTex_.end()) return it->second;
     if (meshTex_.size() > 512) { for (auto& kv : meshTex_) DeleteTextures(1, &kv.second); meshTex_.clear(); }   // weapon swaps: bounded cache
-    const GLuint g = (t.width > 0 && t.height > 0) ? makeTex(t.width, t.height, t.rgba.data(), false) : 0;
+    const GLuint g = (t.width > 0 && t.height > 0) ? makeTex(t.width, t.height, t.rgba.data(), false, true) : 0;
     meshTex_[key] = g;
     return g;
 }

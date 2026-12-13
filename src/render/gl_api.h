@@ -16,7 +16,7 @@ enum : GLenum {
     VIEWPORT = 0x0BA2, BLEND = 0x0BE2, SCISSOR_BOX = 0x0C10, SCISSOR_TEST = 0x0C11, COLOR_CLEAR_VALUE = 0x0C22,
     COLOR_WRITEMASK = 0x0C23, DEPTH_WRITEMASK = 0x0B72, DEPTH_FUNC = 0x0B74, UNPACK_ALIGNMENT = 0x0CF5, MAX_TEXTURE_SIZE = 0x0D33,
     TEXTURE_2D = 0x0DE1, UNSIGNED_BYTE = 0x1401, UNSIGNED_SHORT = 0x1403, UNSIGNED_INT = 0x1405, FLOAT = 0x1406, KEEP = 0x1E00, REPLACE = 0x1E01, VERSION = 0x1F02,
-    NEAREST = 0x2600, LINEAR = 0x2601, TEXTURE_MAG_FILTER = 0x2800, TEXTURE_MIN_FILTER = 0x2801, TEXTURE_WRAP_S = 0x2802,
+    NEAREST = 0x2600, LINEAR = 0x2601, LINEAR_MIPMAP_LINEAR = 0x2703, TEXTURE_MAG_FILTER = 0x2800, TEXTURE_MIN_FILTER = 0x2801, TEXTURE_WRAP_S = 0x2802,
     TEXTURE_WRAP_T = 0x2803, REPEAT = 0x2901, CLAMP_TO_EDGE = 0x812F, RGBA = 0x1908, RGBA8 = 0x8058, RGBA16F = 0x881A,
     BLEND_EQUATION_RGB = 0x8009, BLEND_EQUATION_ALPHA = 0x883D, FUNC_ADD = 0x8006,
     BLEND_DST_RGB = 0x80C8, BLEND_SRC_RGB = 0x80C9, BLEND_DST_ALPHA = 0x80CA, BLEND_SRC_ALPHA = 0x80CB,
@@ -40,7 +40,7 @@ enum : GLenum {
     X(void, BlendEquationSeparate, (GLenum, GLenum)) X(void, StencilFunc, (GLenum, GLint, GLuint)) X(void, StencilOp, (GLenum, GLenum, GLenum)) \
     X(void, StencilMask, (GLuint)) X(void, PixelStorei, (GLenum, GLint)) \
     X(void, GenTextures, (GLsizei, GLuint*)) X(void, DeleteTextures, (GLsizei, const GLuint*)) X(void, BindTexture, (GLenum, GLuint)) \
-    X(void, ActiveTexture, (GLenum)) X(void, TexParameteri, (GLenum, GLenum, GLint)) \
+    X(void, ActiveTexture, (GLenum)) X(void, TexParameteri, (GLenum, GLenum, GLint)) X(void, GenerateMipmap, (GLenum)) \
     X(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
     X(void, TexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
     X(void, GenBuffers, (GLsizei, GLuint*)) X(void, DeleteBuffers, (GLsizei, const GLuint*)) X(void, BindBuffer, (GLenum, GLuint)) \

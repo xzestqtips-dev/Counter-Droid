@@ -9,6 +9,8 @@
 
 namespace nav {
 enum : uint8_t { kJump = 1, kDrop = 2 };
+// CS 1.6 hiding spot flags (HidingSpot::Flags in the .nav): the bits of spotFlags()
+enum : uint8_t { kSpotCover = 1, kSpotGoodSniper = 2, kSpotIdealSniper = 4, kSpotExposed = 8 };
 struct Edge { int to; float cost; uint8_t flags; };
 struct Node { float p[3]; };                      // p = player origin (hull centre) when standing on that spot
 
@@ -34,6 +36,7 @@ public:
     // The graph's own edges stay (they are verified against this map's collision). false = not a readable mesh.
     bool applyMesh(const std::vector<uint8_t>& data, float scale, const float off[3]);
     const std::vector<int>& spots() const { return spots_; }
+    const std::vector<uint8_t>& spotFlags() const { return spotFlags_; }     // parallel to spots(): kSpot* bits
     int count() const { return int(nodes_.size()); }
     int edgeCount() const;
     const Node& node(int i) const { return nodes_[size_t(i)]; }
@@ -45,7 +48,7 @@ public:
     double buildMs() const { return buildMs_; }
 private:
     std::vector<Node> nodes_;
-    std::vector<int> spots_;
+    std::vector<int> spots_; std::vector<uint8_t> spotFlags_;
     std::vector<std::vector<Edge>> adj_;
     std::vector<int> colStart_;                   // CSR over grid columns (nodes are stored column by column)
     int nx_ = 0, ny_ = 0; float cell_ = 32.f, ox_ = 0, oy_ = 0;

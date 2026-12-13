@@ -337,7 +337,7 @@ private:
     bool pickDmSpawn(int skipActor, float o[3], float& yaw);                    // the free spawn farthest from every living enemy
     void placePlayerAt(const float o[3], float yaw);
     void giveDefaultPistol();
-    double time_ = 0;
+    double time_ = 0, playerShotAt_ = -100;
     float eyeOffset_ = 0, eyeStart_ = 0, eyeT_ = 0, lastEyeZ_ = 0;   // stand-up camera ease
     bool wasDucking_ = false;
 };

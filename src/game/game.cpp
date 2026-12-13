@@ -425,7 +425,7 @@ void Game::botGrenades(bot::Bot& b) {
             if (mate) continue;
         }
         nades_.throwNade(world_, eye, fwd, v, time_, b.id, id);
-        --(id == cs::Id::HEGrenade ? b.heNades : b.flashNades);
+        if (id == cs::Id::HEGrenade) --b.heNades; else if (id == cs::Id::Flashbang) --b.flashNades; else --b.smokeNades;
         b.yaw = std::fmod(std::atan2(dy, dx) * 57.29578f + 360.f, 360.f);
         queueWorldSound("weapons/pinpull.wav", b.origin, 0.8f, 0.8f, 1.f, false);
         if (id == cs::Id::HEGrenade) b.holdPosition(time_ + double(cs::nadeFuse(id)) + 0.3);   // do not run into your own blast while the fuse burns
@@ -498,7 +498,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
       world_.actors[0] = {dead_ ? Box{{0, 0, -1e6f}, {1, 1, -1e6f + 1}} : Box{{player_.origin[0] - 16, player_.origin[1] - 16, player_.origin[2] - h}, {player_.origin[0] + 16, player_.origin[1] + 16, player_.origin[2] + h}}, kActorPlayer}; }
     {   // the player as something bots can see
         std::vector<bot::Contact> pl;
-        pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_});
+        pl.push_back({kActorPlayer, ct_, {player_.origin[0], player_.origin[1], player_.origin[2]}, {player_.velocity[0], player_.velocity[1], player_.velocity[2]}, player_.ducking, !dead_, time_ - playerShotAt_ < 0.25});
         constexpr float kTeammateSpeed = 1.0f;                  // 1 = same run speed as you
         for (const auto& bp : bots_.bots()) bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
         bots_.tick(world_, dt, time_, pl);
@@ -547,6 +547,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     pickupTick(cmd.use);
     pm_.setMaxSpeed(arsenal_.maxSpeed());                          // takes effect next tick, like the server's ItemPostFrame order
 
+    if (!ev.shots.empty()) playerShotAt_ = time_;                  // bots hear the gunfire
     for (const cs::ShotEvent& s : ev.shots) {
         if (netOut_ && netShots_.size() < 32) { NetShot ns; ns.weapon = s.id; ns.o[0] = s.origin.x; ns.o[1] = s.origin.y; ns.o[2] = s.origin.z; ns.f[0] = s.forward.x; ns.f[1] = s.forward.y; ns.f[2] = s.forward.z; netShots_.push_back(ns); }
         resolveShot(kActorPlayer, s);
@@ -790,6 +791,14 @@ void Game::ensureNav() {
     if (nav_.ready() && !map_.navData().empty()) {
         if (nav_.applyMesh(map_.navData(), map_.navScale(), map_.navOffset())) SDL_Log("nav: mesh applied, %d hiding spots", int(nav_.spots().size()));
         else SDL_Log("nav: the .nav file could not be read");
+    }
+    {   // where each side starts: rushers go for the enemy base, defenders hold cover near their own
+        double sum[2][3] = {{0, 0, 0}, {0, 0, 0}}; int cnt[2] = {0, 0};
+        for (const map::Spawn& sp : map_.spawns()) { const int s = sp.ct ? 1 : 0; for (int k = 0; k < 3; ++k) sum[s][k] += sp.origin[k]; ++cnt[s]; }
+        if (cnt[0] && cnt[1]) {
+            float t[3], c[3]; for (int k = 0; k < 3; ++k) { t[k] = float(sum[0][k] / cnt[0]); c[k] = float(sum[1][k] / cnt[1]); }
+            bots_.setBases(t, c);
+        }
     }
     bots_.setNav(nav_.ready() ? &nav_ : nullptr);
 }

@@ -41,7 +41,7 @@ const char* skillName(int nr);                    // "best" .. "expert"; kSkillM
 int parseSkill(const std::string& s);             // "best|good|medium|worse|bad|expert|mixed" or "1".."6" -> 0..5 (mixed -> kSkillMixed), else -1
 
 // What a bot can perceive of another fighter (the player or another bot); built by the Manager / Game every tick.
-struct Contact { int id; bool ct; float pos[3]; float vel[3]; bool ducking; bool alive; };
+struct Contact { int id; bool ct; float pos[3]; float vel[3]; bool ducking; bool alive; bool fired = false; };   // fired: pulled the trigger in the last quarter second (gunfire carries)
 inline float contactEyeZ(const Contact& c) { return c.pos[2] + (c.ducking ? 12.f : 17.f); }
 
 // Where a team last saw an enemy (any member's sighting): teammates without a target go and look there.
@@ -72,7 +72,7 @@ public:
     bool hostile(const Contact& c) const { return c.id != id && c.alive && (ffa || c.ct != ct); }
     int shotsFired = 0;
     // ---- grenades: carried counts; think() asks for a throw, the Game works out the arc (and whether it is safe) ----
-    int heNades = 0, flashNades = 0;
+    int heNades = 0, flashNades = 0, smokeNades = 0;
     cs::Id wantNade = cs::Id::None; float nadeTarget[3] = {0, 0, 0};
     void buyNades();
     // ---- loot: the Game points at a better gun lying nearby ----
@@ -100,6 +100,8 @@ public:
         if (g != nav_ || own_.size() != (g ? g->count() : 0)) own_.reset(g ? g->count() : 0);
         nav_ = g; wander_ = wander; if (!g || !wander) { path_.clear(); } sleeping_ = false; }
     void setKnowledge(nav::Knowledge* k) { know_ = k; }
+    // Where each side starts (spawn centroids): rushers push toward the enemy base, defenders hold cover spots near their own.
+    void setBases(const float own[3], const float enemy[3]) { for (int k = 0; k < 3; ++k) { ownBase_[k] = own[k]; enemyBase_[k] = enemy[k]; } hasBase_ = true; }
     void setIntel(Intel* i) { intel_ = i; }                   // the team's shared last-seen-enemy report (null = none, e.g. free for all)       // the team's shared discovered-waypoint set (null = this bot keeps its own)
     void holdPosition(double until) { holdUntil_ = until; holdYaw_ = yaw; spotGoal_ = false; }   // stand still (e.g. while its own grenade is in the air)
     int pathLeft() const { return int(path_.size()) - int(pathIdx_); }
@@ -152,6 +154,10 @@ private:
     // CS 1.6 behaviours: radio, camping, crouch-shooting, scoping, retreating
     std::vector<std::string> radio_; double radioAt_ = -100, zoomAt_ = 0, duckRollAt_ = 0, retreatUntil_ = 0;
     bool camper_ = false, duckShoot_ = false;
+    // roles and hearing
+    bool rusher_ = false, hasBase_ = false; float ownBase_[3] = {0, 0, 0}, enemyBase_[3] = {0, 0, 0}; double hearAt_ = 0;
+    bool sniperRifle() const;
+    bool listen(double now, const std::vector<Contact>& others);
     void say(double now, const char* text, double cooldown = 5.0);
     const Contact* findEnemy(double now, const std::vector<Contact>& others);
     bool inFov(const float p[3]) const;
@@ -178,6 +184,8 @@ public:
     // Movement rules shared with the human player: applied to every bot now and to bots added later.
     void setPhysinfo(const char* k, const char* v) { physinfo_[k] = v; for (auto& b : bots_) b->setPhysinfo(k, v); }
     void setAutoBhop(bool on) { autoBhop_ = on; for (auto& b : bots_) b->setAutoBhop(on); }
+    // Spawn centroids of the two sides, from the map (T first). Bots added later get them too.
+    void setBases(const float t[3], const float ct[3]) { for (int k = 0; k < 3; ++k) { base_[0][k] = t[k]; base_[1][k] = ct[k]; } haveBase_ = true; for (auto& b : bots_) applyBases(*b); }
     void setFollowHuman(bool on) { follow_ = on; for (auto& b : bots_) b->followHuman = on; }   // bot_follow
     void setKnivesOnly(bool on) { knives_ = on; for (auto& b : bots_) b->knivesOnly = on; }   // bot_knives_only
     // Loads bot names from a botm.cfg text (one per line, '#' comments, max kMaxNameLen chars). Returns how many were loaded;
@@ -212,6 +220,8 @@ private:
     uint32_t rng_ = 0xB0757u;
     uint32_t rnd() { rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5; return rng_; }
     std::string pickName(bool ct);
+    float base_[2][3] = {{0, 0, 0}, {0, 0, 0}}; bool haveBase_ = false;      // [0] = T, [1] = CT
+    void applyBases(Bot& b) const { if (haveBase_) b.setBases(base_[b.ct ? 1 : 0], base_[b.ct ? 0 : 1]); }
     std::vector<std::string> namesCT_, namesT_;   // from botm.cfg; empty = built-in kNames
 };
 

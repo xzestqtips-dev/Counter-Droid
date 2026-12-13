@@ -91,7 +91,7 @@ void Bot::spawn(const float o[3], float y) {
     pm_->setOrigin(o[0], o[1], o[2]);
     for (int i = 0; i < 3; ++i) { origin[i] = o[i]; prevOrigin[i] = o[i]; velocity[i] = 0; }
     yaw = y; prevYaw = y; pitch = 0; alive = true; onGround = false; ducking = false; sleeping_ = false;
-    health = 100; enemyId = -1; histEnemy_ = -1; histN_ = 0; lookYawVel_ = lookPitchVel_ = 0.f; aimRollAt_ = aimOffAt_ = 0; for (int k = 0; k < 3; ++k) aimOff_[k] = aimOffGoal_[k] = 0.f; holdUntil_ = 0; spawnT_ = -1; spotGoal_ = false; wantNade = cs::Id::None; hasLoot = false; path_.clear(); chasing_ = false; lastSeenT_ = -100; ev_.clear();
+    health = 100; enemyId = -1; histEnemy_ = -1; histN_ = 0; lookYawVel_ = lookPitchVel_ = 0.f; aimRollAt_ = aimOffAt_ = 0; for (int k = 0; k < 3; ++k) aimOff_[k] = aimOffGoal_[k] = 0.f; holdUntil_ = 0; spawnT_ = -1; spotGoal_ = false; rusher_ = (rnd() % 100u) < 35u; hearAt_ = 0; wantNade = cs::Id::None; hasLoot = false; path_.clear(); chasing_ = false; lastSeenT_ = -100; ev_.clear();
 }
 
 void Bot::giveLoadout(cs::Id primary) {
@@ -105,11 +105,12 @@ void Bot::giveLoadout(cs::Id primary) {
 
 // CS-style shopping: stipend for the new life, the best primary on the list it can afford, then armor with what is left.
 void Bot::buyNades() {
-    heNades = flashNades = 0;
+    heNades = flashNades = smokeNades = 0;
     if (knivesOnly) return;
     if (arsenal.inSlot(cs::Slot::Primary) == cs::Id::None) return;              // eco round: no grenades
     if (rnd() % 100u < 35u && eco.money() >= cs::def(cs::Id::HEGrenade).price) { eco.add(-cs::def(cs::Id::HEGrenade).price); heNades = 1; }       // most bots do not carry any
     if (rnd() % 100u < 35u && eco.money() >= cs::def(cs::Id::Flashbang).price) { eco.add(-cs::def(cs::Id::Flashbang).price); flashNades = 1; }
+    if (rnd() % 100u < 20u && eco.money() >= cs::def(cs::Id::Smoke).price) { eco.add(-cs::def(cs::Id::Smoke).price); smokeNades = 1; }     // a smoke to break contact when hurt
 }
 
 void Bot::buyGear() {
@@ -226,6 +227,37 @@ void Bot::manageWeapon(double now, bool enemyVisible, UserCmd& c) {
     if (!enemyVisible && cur != cs::Id::Knife && arsenal.clip() < std::max(1, cs::def(cur).clip / 4) && arsenal.reserve() > 0) c.reload = true;
 }
 
+bool Bot::sniperRifle() const {
+    const cs::Id c = arsenal.current();
+    return c == cs::Id::AWP || c == cs::Id::Scout || c == cs::Id::SG550 || c == cs::Id::G3SG1;
+}
+
+// Hearing: enemies that run (not walk, not crouch) make footsteps and gunfire carries much further; neither needs a line of sight.
+// A bot with nothing to shoot at goes to have a look. The skill's hear value sets the footstep range (best ~900 units, bad ~420).
+bool Bot::listen(double now, const std::vector<Contact>& others) {
+    if (now < hearAt_ || !nav_ || !nav_->ready()) return false;
+    hearAt_ = now + 0.4;
+    const Skill& sk = bot::skill(skill);
+    const float stepRange = 300.f + 8.f * float(sk.maxHearVolume);
+    const Contact* best = nullptr; float bd = 1e30f; bool gun = false;
+    for (const Contact& o : others) {
+        if (!hostile(o)) continue;
+        const float dx = o.pos[0] - origin[0], dy = o.pos[1] - origin[1], d = std::sqrt(dx * dx + dy * dy);
+        if (std::fabs(o.pos[2] - origin[2]) > 400.f || d < 150.f) continue;                 // another floor / close enough to be seen anyway
+        const bool step = std::hypot(o.vel[0], o.vel[1]) > 140.f && !o.ducking && std::fabs(o.vel[2]) < 60.f;
+        const float range = o.fired ? 1400.f : (step ? stepRange : 0.f);
+        if (d > range || d >= bd) continue;
+        bd = d; best = &o; gun = o.fired;
+    }
+    if (!best) return false;
+    if (rnd() % 100u >= 40u + unsigned(sk.maxHearVolume) / 2u) return false;                // not every bot notices
+    if (now < holdUntil_ && camper_ && (!gun || bd > 700.f)) return false;                   // a camper holding an angle stays put unless shots are close
+    const int n = nav_->nearest(best->pos, 250.f);
+    if (n < 0 || !newGoalTo(n)) return false;
+    holdUntil_ = 0; hearAt_ = now + 4.0;
+    return true;
+}
+
 // Pick a path to a given node (used to run to where an enemy was last seen).
 bool Bot::newGoalTo(int node) {
     spotGoal_ = false;
@@ -267,10 +299,29 @@ bool Bot::newGoal() {
             break;
         }
     }
-    if (!nav_->spots().empty() && rnd() % 4u < (camper_ ? 2u : 1u)) {   // now and then (campers: every other goal): go and hold one of the mesh's hiding spots
-        const int to = nav_->spots()[size_t(rnd() % unsigned(nav_->spots().size()))];
-        const float* a = nav_->node(to).p;
-        if (std::hypot(a[0] - origin[0], a[1] - origin[1]) > 400.f && newGoalTo(to)) { spotGoal_ = true; return true; }
+    // Rush: a third of the bots push toward the enemy base (waypoints 300..900 units from it) instead of roaming at random.
+    if (hasBase_ && !ffa && rusher_ && !sniperRifle() && (rnd() & 1u)) {
+        nav_->nearby(enemyBase_, 900.f, 1500.f, nearTmp_);
+        for (int tries = 0; tries < 8 && !nearTmp_.empty(); ++tries) {
+            const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
+            const float* q = nav_->node(n).p;
+            if (std::hypot(q[0] - enemyBase_[0], q[1] - enemyBase_[1]) < 300.f) continue;
+            if (newGoalTo(n)) return true;
+        }
+    }
+    // Hiding spots of the CS 1.6 mesh: snipers look for a (good / ideal) sniper spot, the rest for cover; defenders prefer cover near their own base.
+    const std::vector<int>& sp = nav_->spots(); const std::vector<uint8_t>& sf = nav_->spotFlags();
+    const bool sniper = sniperRifle();
+    if (!sp.empty() && sf.size() == sp.size() && rnd() % 4u < (camper_ || sniper ? 2u : 1u)) {   // now and then (campers / snipers: every other goal)
+        const uint8_t want = sniper ? uint8_t(nav::kSpotGoodSniper | nav::kSpotIdealSniper) : uint8_t(nav::kSpotCover);
+        for (int tries = 0; tries < 14; ++tries) {
+            const size_t i = size_t(rnd() % unsigned(sp.size()));
+            if (!(sf[i] & want)) continue;
+            if (sniper && tries < 8 && !(sf[i] & nav::kSpotIdealSniper)) continue;            // ideal sniper spots first
+            const float* a = nav_->node(sp[i]).p;
+            if (!sniper && !rusher_ && hasBase_ && !ffa && tries < 8 && std::hypot(a[0] - ownBase_[0], a[1] - ownBase_[1]) > 1800.f) continue;
+            if (std::hypot(a[0] - origin[0], a[1] - origin[1]) > 400.f && newGoalTo(sp[i])) { spotGoal_ = true; return true; }
+        }
     }
     path_.clear(); pathFlags_.clear(); pathIdx_ = 0;
     const int from = nav_->nearest(origin);
@@ -405,6 +456,12 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
             if (sk.canCircleStrafe && flat < 90.f) c.sidemove = strafeDir_;
             return c;
         }
+        // smoke screen: badly hurt with the enemy still at a distance -> throw a smoke between the two (once in a while)
+        if (smokeNades > 0 && health < 40 && dist > 300.f && dist < 1100.f && now >= nadeAt_ && wantNade == cs::Id::None) {
+            nadeAt_ = now + 20.0; wantNade = cs::Id::Smoke;
+            for (int k = 0; k < 3; ++k) nadeTarget[k] = eye[k] + (en->pos[k] - eye[k]) * 0.45f;
+            nadeTarget[2] = en->pos[2];
+        }
         // CS 1.6 fighting habits: scope in with a sniper rifle, crouch for long shots (steadier), back off when badly hurt
         const bool sniperGun = cur == cs::Id::AWP || cur == cs::Id::Scout || cur == cs::Id::SG550 || cur == cs::Id::G3SG1;
         if (sniperGun && dist > 450.f && arsenal.fov() >= 90 && now >= zoomAt_ && !arsenal.reloading()) { c.attack2 = true; zoomAt_ = now + 1.0; }
@@ -429,16 +486,20 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     // ---- no enemy in sight ----
     lookYawVel_ = lookPitchVel_ = 0.f;                          // the attack springs rest; walking uses its own turn logic
     // grenade: the enemy just broke line of sight at a throwable range
-    if (combat_ && now >= nadeAt_ && lastSeenT_ > 0 && now - lastSeenT_ > 0.4 && now - lastSeenT_ < 3.0 && (heNades > 0 || flashNades > 0)) {
+    if (combat_ && now >= nadeAt_ && lastSeenT_ > 0 && now - lastSeenT_ > 0.4 && now - lastSeenT_ < 3.0 && (heNades > 0 || flashNades > 0 || smokeNades > 0)) {
         const float d = std::hypot(lastSeen_[0] - origin[0], lastSeen_[1] - origin[1]);
         nadeAt_ = now + 4.0;
-        if (d > 350.f && d < 750.f && int(rnd() % 10u) < (skill == 5 ? 4 : 3 - skill / 3)) {   // a throw now and then: expert 4 in 10 .. bad 2 in 10
+        if (smokeNades > 0 && health < 60 && d > 250.f && d < 900.f) {                         // broke contact while hurt: smoke the lane so he cannot push
+            nadeAt_ = now + 20.0; wantNade = cs::Id::Smoke;
+            for (int k = 0; k < 3; ++k) nadeTarget[k] = origin[k] + (lastSeen_[k] - origin[k]) * 0.6f;
+        } else if ((heNades > 0 || flashNades > 0) && d > 350.f && d < 750.f && int(rnd() % 10u) < (skill == 5 ? 4 : 3 - skill / 3)) {   // a throw now and then: expert 4 in 10 .. bad 2 in 10
             nadeAt_ = now + 30.0 + double(rnd() % 20u);                                       // and then not again for a long while
             wantNade = (heNades > 0 && (flashNades == 0 || (rnd() & 1u))) ? cs::Id::HEGrenade : cs::Id::Flashbang;
             say(now, "Fire in the hole!", 2.0);
             for (int k = 0; k < 3; ++k) nadeTarget[k] = lastSeen_[k];
         }
     }
+    if (combat_ && wander_ && now - lastSeenT_ > 2.0) listen(now, others);      // footsteps / gunfire: go and look
     if (health < 50 && now < retreatUntil_) {                    // just broke contact while hurt: crouch and wait a moment instead of walking back in
         c.duck = true; holdYaw_ = yaw; holdUntil_ = now + 0.3; path_.clear(); chasing_ = false; c.yaw = yaw; c.pitch = pitch;
         return c;
@@ -486,7 +547,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         }
     }
     if (now < holdUntil_) {                                     // holding a spot: stay put and look around
-        yaw = std::fmod(holdYaw_ + (camper_ ? 25.f : 70.f) * std::sin(float(now) * 1.3f + float(id)) + 360.f, 360.f);   // campers hold one angle, others look around
+        yaw = std::fmod(holdYaw_ + (camper_ || sniperRifle() ? 25.f : 70.f) * std::sin(float(now) * 1.3f + float(id)) + 360.f, 360.f);   // campers and snipers hold one angle, others look around
         c.yaw = yaw; c.pitch = pitch = 0; stuckT_ = 0;
         if (camper_ && (id & 1)) c.duck = true;
         return c;
@@ -501,7 +562,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     }
     if (pathIdx_ >= path_.size()) {
         if (!path_.empty()) ++goalsReached;
-        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + (camper_ ? 8.0 + double(rnd() % 1200u) / 100.0 : 1.0 + double(rnd() % 200u) / 100.0); return c; }   // face back the way it came
+        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + (sniperRifle() ? 10.0 + double(rnd() % 1500u) / 100.0 : camper_ ? 8.0 + double(rnd() % 1200u) / 100.0 : 1.0 + double(rnd() % 200u) / 100.0); return c; }   // face back the way it came
         if (retryT_ > 0.f) return c;
         if (!newGoal()) { retryT_ = 0.4f; return c; }
     }
@@ -638,7 +699,7 @@ Bot* Manager::add(PmWorld& world, const SpawnPicker& pick, bool ct, int skill_, 
     b->giveLoadout((ct ? ctGuns : tGuns)[rnd() % unsigned(ng)]);       // round-one gear: a rifle / SMG for free
     b->buyNades();
     b->spawn(o, yaw);
-    b->setNav(nav_, wander_); b->setCombat(combat_); b->ffa = ffa_;
+    b->setNav(nav_, wander_); b->setCombat(combat_); b->ffa = ffa_; applyBases(*b);
     bots_.push_back(std::move(b));
     return bots_.back().get();
 }
@@ -685,12 +746,12 @@ void Manager::tick(PmWorld& world, float dt, double now, const std::vector<Conta
     }
     for (auto& b : bots_) { b->setKnowledge(ffa_ ? nullptr : &know_[b->ct ? 1 : 0]); b->setIntel(ffa_ ? nullptr : &intel_[b->ct ? 1 : 0]); }   // one shared set + enemy report per team (free for all: each bot alone)
     std::vector<Contact> all(extra);
-    for (const auto& b : bots_) all.push_back({b->id, b->ct, {b->origin[0], b->origin[1], b->origin[2]}, {b->velocity[0], b->velocity[1], b->velocity[2]}, b->ducking, b->alive});
+    for (const auto& b : bots_) all.push_back({b->id, b->ct, {b->origin[0], b->origin[1], b->origin[2]}, {b->velocity[0], b->velocity[1], b->velocity[2]}, b->ducking, b->alive, b->firedRecently(now)});
     for (size_t i = 0; i < bots_.size(); ++i) {
         bots_[i]->step(dt, now, all);
         world.actors[i + 1] = {bots_[i]->hull(), bots_[i]->id};     // the next bot sees where this one ended up
         Contact& c = all[extra.size() + i];                         // ... and where it is now
-        c = {bots_[i]->id, bots_[i]->ct, {bots_[i]->origin[0], bots_[i]->origin[1], bots_[i]->origin[2]}, {bots_[i]->velocity[0], bots_[i]->velocity[1], bots_[i]->velocity[2]}, bots_[i]->ducking, bots_[i]->alive};
+        c = {bots_[i]->id, bots_[i]->ct, {bots_[i]->origin[0], bots_[i]->origin[1], bots_[i]->origin[2]}, {bots_[i]->velocity[0], bots_[i]->velocity[1], bots_[i]->velocity[2]}, bots_[i]->ducking, bots_[i]->alive, bots_[i]->firedRecently(now)};
     }
 }
 
