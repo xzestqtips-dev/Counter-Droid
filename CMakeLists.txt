@@ -71,6 +71,11 @@ target_compile_options(game_core PRIVATE -include pm_compat.h -Wno-write-strings
 target_link_libraries(game_core PUBLIC SDL3::SDL3 enet)
 # Gameplay, skinning and the CPU fallback rasteriser run on the CPU: optimise them even in debug builds (assembleDebug = -O0).
 target_compile_options(game_core PRIVATE -O3)
+# The baked lightmap (.lm) is only valid if the luxel layout comes out identical on every CPU. Fused multiply-add (the default on
+# Android/arm64) changes a few triangle extents by one luxel, the .lm is then rejected as stale and the world falls back to flat
+# shading (no shadows). Keep this geometry code strictly IEEE so the desktop bake and the phone runtime agree.
+set_source_files_properties(src/map/map.cpp src/map/lightmap.cpp src/map/glb.cpp src/map/json.cpp
+                            PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 
 # Headless movement self-test (desktop): ./build/pm_test
 if(NOT ANDROID)
