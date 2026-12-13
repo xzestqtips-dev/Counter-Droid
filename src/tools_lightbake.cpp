@@ -18,6 +18,8 @@ static bool readFile(const std::string& p, std::vector<uint8_t>& out) {
     out.resize(size_t(n)); bool ok = std::fread(out.data(), 1, out.size(), f) == out.size(); std::fclose(f); return ok;
 }
 
+constexpr float kEps = 2e-4f;   // barycentric tolerance: closes the cracks between adjacent triangles that light used to slip through
+
 struct Bvh {
     struct Node { float mn[3], mx[3]; int l = -1, r = -1, start = 0, count = 0; };
     std::vector<Node> nodes; std::vector<int> idx; const std::vector<Tri>* T = nullptr;
@@ -50,9 +52,9 @@ struct Bvh {
         float det = e1[0]*p[0] + e1[1]*p[1] + e1[2]*p[2];
         if (std::fabs(det) < 1e-9f) return false;
         float inv = 1.f / det, tv[3] = {o[0]-t.p[0][0], o[1]-t.p[0][1], o[2]-t.p[0][2]};
-        float u = (tv[0]*p[0] + tv[1]*p[1] + tv[2]*p[2]) * inv; if (u < 0 || u > 1) return false;
+        float u = (tv[0]*p[0] + tv[1]*p[1] + tv[2]*p[2]) * inv; if (u < -kEps || u > 1 + kEps) return false;
         float q[3] = {tv[1]*e1[2]-tv[2]*e1[1], tv[2]*e1[0]-tv[0]*e1[2], tv[0]*e1[1]-tv[1]*e1[0]};
-        float v = (d[0]*q[0] + d[1]*q[1] + d[2]*q[2]) * inv; if (v < 0 || u + v > 1) return false;
+        float v = (d[0]*q[0] + d[1]*q[1] + d[2]*q[2]) * inv; if (v < -kEps || u + v > 1 + kEps) return false;
         float tt = (e2[0]*q[0] + e2[1]*q[1] + e2[2]*q[2]) * inv; return tt > 0.05f && tt < tmax;
     }
     bool anyHit(const float* o, const float* d, float tmax) const {
@@ -111,12 +113,26 @@ int main(int argc, char** argv) {
             uint32_t sd = hash(uint32_t(ti) * 7919u + uint32_t(j * 131 + i) + 17u);
             float sun = 0.f;
             if (lam > 0.f) {
-                int lit = 0;
-                for (int k = 0; k < kSun; ++k) {                      // ~2.5 degree cone -> soft penumbra edge
-                    float d[3] = {L[0] + (rnd(sd)-.5f)*0.09f, L[1] + (rnd(sd)-.5f)*0.09f, L[2] + (rnd(sd)-.5f)*0.09f};
-                    if (!bvh.anyHit(org, d, 1e5f)) ++lit;
+                auto sunAt = [&](const float* q, int rays) {            // fraction of the sun visible from q
+                    const float o2[3] = {q[0] + nl[0]*1.5f, q[1] + nl[1]*1.5f, q[2] + nl[2]*1.5f};
+                    int lit = 0;
+                    for (int k = 0; k < rays; ++k) {                      // ~2.5 degree cone -> soft penumbra edge
+                        float d[3] = {L[0] + (rnd(sd)-.5f)*0.09f, L[1] + (rnd(sd)-.5f)*0.09f, L[2] + (rnd(sd)-.5f)*0.09f};
+                        if (!bvh.anyHit(o2, d, 1e5f)) ++lit;
+                    }
+                    return float(lit) / rays;
+                };
+                const float centre = sunAt(P, kSun);
+                float sum = 0.f; int n = 0;
+                for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {   // 3x3 over the luxel's footprint, kept on the triangle
+                    float qs = ps + di * 0.5f * f.lux, qt = pt + dj * 0.5f * f.lux, Q[3];
+                    float m0 = ((vt[1]-vt[2])*(qs-vs[2]) + (vs[2]-vs[1])*(qt-vt[2])) / den;
+                    float m1 = ((vt[2]-vt[0])*(qs-vs[2]) + (vs[0]-vs[2])*(qt-vt[2])) / den, m2 = 1 - m0 - m1;
+                    m0 = std::max(m0, 0.f); m1 = std::max(m1, 0.f); m2 = std::max(m2, 0.f); const float ms = m0 + m1 + m2; m0 /= ms; m1 /= ms; m2 /= ms;
+                    for (int k = 0; k < 3; ++k) Q[k] = t.p[0][k]*m0 + t.p[1][k]*m1 + t.p[2][k]*m2;
+                    sum += sunAt(Q, 2); ++n;
                 }
-                sun = lam * lit / kSun;
+                sun = lam * std::min(centre, sum / n);
             }
             int open = 0; float rot = rnd(sd) * 6.2831853f;
             for (int k = 0; k < kAO; ++k) {
