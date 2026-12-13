@@ -55,6 +55,9 @@ private:
     int matched_ = 0;
     // Actors showing the same pose (same model, sequences and frames) share one skinned mesh within a frame.
     struct Skinned { mdl::MeshBuffer body, gun; int model = -1, up = -1, legs = -1; float fu = 0, fl = 0; const mdl::Model* gunModel = nullptr; };
+    // Blob shadow under every actor (GPU path): one flat translucent black disc per actor, laid on the floor below it.
+    mdl::MeshBuffer shadowMesh_; std::vector<mdl::Texture> shadowTex_;
+    void buildShadow();
     std::deque<Skinned> cache_;                          // deque: pointers handed out in MeshItem stay valid as it grows
     size_t used_ = 0;                                    // entries filled this frame
     bool pickSeqs(const mdl::Model& md, const Actor& a, const std::string& ext, int& up, int& legs, bool& full, float& fu, float& fl) const;

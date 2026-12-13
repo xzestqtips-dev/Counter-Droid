@@ -27,6 +27,25 @@ void tri(wr::Framebuffer& fb, const P* p, const mdl::Texture& t, const float* li
         fb.px[i] = out; fb.invz[i] = iz;
     }
 }
+
+// Highest floor-like surface at or below p (hull centre), straight down. Plain scan: only a handful of actors per frame.
+bool floorBelow(const map::Map& m, const float p[3], float& outZ) {
+    bool found = false; float best = -1e30f;
+    for (const map::Tri& t : m.tris()) {
+        if (!t.solid || t.n[2] < 0.3f) continue;                                   // floors and ramps only
+        if (p[0] < std::min({t.p[0][0], t.p[1][0], t.p[2][0]}) || p[0] > std::max({t.p[0][0], t.p[1][0], t.p[2][0]})) continue;
+        if (p[1] < std::min({t.p[0][1], t.p[1][1], t.p[2][1]}) || p[1] > std::max({t.p[0][1], t.p[1][1], t.p[2][1]})) continue;
+        const float z = t.p[0][2] - (t.n[0] * (p[0] - t.p[0][0]) + t.n[1] * (p[1] - t.p[0][1])) / t.n[2];
+        if (z > p[2] + 8.f || z <= best) continue;
+        const float ax = t.p[1][0] - t.p[0][0], ay = t.p[1][1] - t.p[0][1], bx = t.p[2][0] - t.p[0][0], by = t.p[2][1] - t.p[0][1];
+        const float det = ax * by - ay * bx; if (std::fabs(det) < 1e-6f) continue;
+        const float dx = p[0] - t.p[0][0], dy = p[1] - t.p[0][1];
+        const float u = (dx * by - dy * bx) / det, v = (ax * dy - ay * dx) / det;
+        if (u < 0.f || v < 0.f || u + v > 1.f) continue;
+        best = z; found = true;
+    }
+    outZ = best; return found;
+}
 // CS player animation set per weapon (the sequence name suffix)
 const char* animExt(const std::string& w) {
     static const char* const table[][2] = {
@@ -213,6 +232,20 @@ bool PlayerView::prepare(const Actor& a, Skinned*& out) {
     return true;
 }
 
+void PlayerView::buildShadow() {
+    if (!shadowMesh_.verts.empty()) return;
+    constexpr int kSeg = 20;                                                         // unit disc, scaled per actor through the item axis
+    auto V = [](float x, float y) { mdl::DrawVertex v{}; v.x = x; v.y = y; v.z = 0.f; v.nz = 1.f; v.u = 0.5f; v.v = 0.5f; return v; };
+    for (int i = 0; i < kSeg; ++i) {
+        const float a0 = 6.2831853f * i / kSeg, a1 = 6.2831853f * (i + 1) / kSeg;
+        shadowMesh_.verts.push_back(V(0.f, 0.f)); shadowMesh_.verts.push_back(V(std::cos(a0), std::sin(a0))); shadowMesh_.verts.push_back(V(std::cos(a1), std::sin(a1)));
+    }
+    mdl::DrawBatch b; b.texture = 0; b.flags = 0; b.first = 0; b.count = uint32_t(shadowMesh_.verts.size());
+    shadowMesh_.batches.push_back(b);
+    mdl::Texture t; t.name = "shadow"; t.width = 1; t.height = 1; t.flags = 0; t.rgba = {0, 0, 0, 255};
+    shadowTex_.assign(1, t);
+}
+
 int PlayerView::collect(const map::Map* m, const std::vector<Actor>& actors, const wr::Camera& cam, float aspect, std::vector<gw::MeshItem>& out) {
     const float k = 0.01745329252f;
     float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
@@ -237,6 +270,24 @@ int PlayerView::collect(const map::Map* m, const std::vector<Actor>& actors, con
         it.radius = 96.f;                                   // covers feet-origin and centre-origin actors (standing player is 72 tall)
         it.mesh = &sk->body; it.tex = &models_[a.model].textures(); out.push_back(it);
         if (!sk->gun.verts.empty() && sk->gunModel) { it.mesh = &sk->gun; it.tex = &sk->gunModel->textures(); out.push_back(it); }
+        if (m) {   // blob shadow: dark disc on the floor under the actor, smaller and fainter the higher it is
+            float fz = 0.f;
+            if (floorBelow(*m, a.pos, fz)) {
+                buildShadow();
+                const float h = std::max(0.f, a.pos[2] - fz);
+                const float s = std::clamp(1.f - (h - 40.f) / 200.f, 0.4f, 1.f);
+                gw::MeshItem sh;
+                const float R = 15.f * s;
+                sh.axis[0][0] = R; sh.axis[0][1] = 0; sh.axis[0][2] = 0;
+                sh.axis[1][0] = 0; sh.axis[1][1] = R; sh.axis[1][2] = 0;
+                sh.axis[2][0] = 0; sh.axis[2][1] = 0; sh.axis[2][2] = 1;
+                sh.pos[0] = a.pos[0]; sh.pos[1] = a.pos[1];
+                sh.pos[2] = fz + 0.6f + 0.004f * std::max(0.f, z);   // lifted off the floor, more with distance (depth precision)
+                sh.light[0] = sh.light[1] = sh.light[2] = 1.f;
+                sh.alpha = 0.45f * s; sh.radius = R + 8.f;
+                sh.mesh = &shadowMesh_; sh.tex = &shadowTex_; out.push_back(sh);
+            }
+        }
         ++drawn;
     }
     return drawn;
