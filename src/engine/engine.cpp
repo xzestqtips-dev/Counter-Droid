@@ -441,7 +441,13 @@ void Engine::event(const SDL_Event& e) {
         if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_MOTION) return;
     } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {   // T opens the chat (a tap on the chat area does too, for touch screens)
         bool openIt = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T;
-        if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh); openIt = chat_.hit(fx, fy) && !touch_.onControl(fx, fy); }
+        if (e.type == SDL_EVENT_FINGER_DOWN) { int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh); const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh); 
+            openIt = false;   // touch: a DOUBLE tap on the chat area opens it (a single tap was too easy to hit by accident while playing)
+            if (chat_.hit(fx, fy) && !touch_.onControl(fx, fy)) {
+                const Uint64 t = e.tfinger.timestamp;   // nanoseconds
+                openIt = chatTapNs_ != 0 && t - chatTapNs_ < 400000000ull;
+                chatTapNs_ = openIt ? 0 : t;
+            } else chatTapNs_ = 0; }
         if (openIt) { chat_.openBox(); SDL_StartTextInput(window_); return; }
     }
     if (showMenu_) {   // the main menu owns all presses; releases still reach the controls so nothing sticks

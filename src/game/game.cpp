@@ -299,7 +299,13 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
         }
         if (died) { killerId_ = attacker == kActorPlayer ? 0 : attacker; killPlayer(); }
     }
-    else died = vb->takeDamage(dmg, hitgroup, time_);
+    else {
+        if (attacker != victim && dmg > 0.f && !vb->remote) {   // the bot turns toward whoever shot it
+            const float* ap = attacker == kActorPlayer ? player_.origin : (ab ? ab->origin : nullptr);
+            if (ap) vb->hurtBy(ap, time_);
+        }
+        died = vb->takeDamage(dmg, hitgroup, time_);
+    }
     if (!died) return false;
     if (hitgroup == 1) queueWorldSound("player/headshot.wav", victim == kActorPlayer ? player_.origin : vb->origin, 1.f, 0.4f, 1.f, victim == kActorPlayer);   // headshot kill: whoever dies (you or a bot)
     if (vb) queueWorldSound(deathSound(), vb->origin, 1.f, 0.8f, 1.f, false);                // DeathSound: die1-3 / death6 (the player's own comes from killPlayer)
@@ -307,7 +313,7 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
     // credit + feed
     const std::string vn = victim == kActorPlayer ? "You" : vb->name, an = attacker == kActorPlayer ? "You" : (ab ? ab->name : "World");
     if (attacker == kActorPlayer) { ++kills_; eco_.onKill(weapon); }
-    else if (ab) { ++ab->kills; ab->eco.onKill(weapon); }
+    else if (ab) { ++ab->kills; ab->eco.onKill(weapon); ab->cheerKill(time_); }
     feed_.push_back({an + " killed " + vn + " [" + cs::name(weapon) + (hitgroup == 1 ? ", headshot]" : "]"), 0.f, attacker == kActorPlayer, victim == kActorPlayer});
     killEvents_.push_back({attacker == kActorPlayer ? playerName_ : (ab ? ab->name : std::string("World")), victim == kActorPlayer ? playerName_ : vb->name, cs::name(weapon),
                            hitgroup == 1, attacker == kActorPlayer ? ct_ : (ab ? ab->ct : false), victim == kActorPlayer ? ct_ : vb->ct, attacker == kActorPlayer, victim == kActorPlayer});

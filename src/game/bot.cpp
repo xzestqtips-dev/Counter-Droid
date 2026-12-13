@@ -241,15 +241,18 @@ bool Bot::listen(double now, const std::vector<Contact>& others) {
     const float stepRange = 300.f + 8.f * float(sk.maxHearVolume);
     const Contact* best = nullptr; float bd = 1e30f; bool gun = false;
     for (const Contact& o : others) {
-        if (!hostile(o)) continue;
+        const bool foe = hostile(o);
+        const bool mate = !foe && !ffa && o.alive && o.id != id && o.id != kActorPlayer && o.ct == ct && o.fired;   // a teammate bot is shooting: back him up
+        if (!foe && !mate) continue;
         const float dx = o.pos[0] - origin[0], dy = o.pos[1] - origin[1], d = std::sqrt(dx * dx + dy * dy);
         if (std::fabs(o.pos[2] - origin[2]) > 400.f || d < 150.f) continue;                 // another floor / close enough to be seen anyway
-        const bool step = std::hypot(o.vel[0], o.vel[1]) > 140.f && !o.ducking && std::fabs(o.vel[2]) < 60.f;
-        const float range = o.fired ? 1400.f : (step ? stepRange : 0.f);
+        const bool step = foe && std::hypot(o.vel[0], o.vel[1]) > 140.f && !o.ducking && std::fabs(o.vel[2]) < 60.f;
+        const float range = mate ? 1000.f : (o.fired ? 1400.f : (step ? stepRange : 0.f));
         if (d > range || d >= bd) continue;
         bd = d; best = &o; gun = o.fired;
     }
     if (!best) return false;
+    if (best->ct == ct && !ffa && rnd() % 100u >= 35u) return false;                          // only some teammates come to help
     if (rnd() % 100u >= 40u + unsigned(sk.maxHearVolume) / 2u) return false;                // not every bot notices
     if (now < holdUntil_ && camper_ && (!gun || bd > 700.f)) return false;                   // a camper holding an angle stays put unless shots are close
     const int n = nav_->nearest(best->pos, 250.f);
@@ -499,6 +502,16 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
             for (int k = 0; k < 3; ++k) nadeTarget[k] = lastSeen_[k];
         }
     }
+    if (now - hurtAt_ < 0.4) {                                  // just shot by somebody unseen: spin toward him, then go after him
+        const float dx = hurtFrom_[0] - origin[0], dy = hurtFrom_[1] - origin[1];
+        if (std::hypot(dx, dy) > 1.f) {
+            const float want = std::atan2(dy, dx) * 57.29578f, diff = wrap180(want - yaw), maxTurn = 720.f * dt;
+            yaw = std::fmod(yaw + std::clamp(diff, -maxTurn, maxTurn) + 360.f, 360.f);
+        }
+        if (lastSeenT_ < hurtAt_) { lastSeenT_ = hurtAt_; for (int k = 0; k < 3; ++k) lastSeen_[k] = hurtFrom_[k]; chasing_ = false; }
+        c.yaw = yaw; c.pitch = pitch; path_.clear();
+        return c;
+    }
     if (combat_ && wander_ && now - lastSeenT_ > 2.0) listen(now, others);      // footsteps / gunfire: go and look
     if (health < 50 && now < retreatUntil_) {                    // just broke contact while hurt: crouch and wait a moment instead of walking back in
         c.duck = true; holdYaw_ = yaw; holdUntil_ = now + 0.3; path_.clear(); chasing_ = false; c.yaw = yaw; c.pitch = pitch;
@@ -562,7 +575,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     }
     if (pathIdx_ >= path_.size()) {
         if (!path_.empty()) ++goalsReached;
-        if (spotGoal_) { spotGoal_ = false; path_.clear(); holdYaw_ = yaw + 180.f; holdUntil_ = now + (sniperRifle() ? 10.0 + double(rnd() % 1500u) / 100.0 : camper_ ? 8.0 + double(rnd() % 1200u) / 100.0 : 1.0 + double(rnd() % 200u) / 100.0); return c; }   // face back the way it came
+        if (spotGoal_) { spotGoal_ = false; path_.clear(); say(now, (camper_ || sniperRifle()) ? "I'm in position." : "Sector clear.", 25.0); holdYaw_ = yaw + 180.f; holdUntil_ = now + (sniperRifle() ? 10.0 + double(rnd() % 1500u) / 100.0 : camper_ ? 8.0 + double(rnd() % 1200u) / 100.0 : 1.0 + double(rnd() % 200u) / 100.0); return c; }   // face back the way it came
         if (retryT_ > 0.f) return c;
         if (!newGoal()) { retryT_ = 0.4f; return c; }
     }

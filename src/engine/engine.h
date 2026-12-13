@@ -55,6 +55,7 @@ private:
     void saveSettings() const;
     void drawModelPreview(float dt);     // Player Models page: the selected model, turning, into previewTex_
     pv::Actor previewActor_{};
+    uint64_t chatTapNs_ = 0;             // time of the last tap on the chat area (double tap opens the chat)
     wr::Framebuffer previewFb_;
     SDL_Texture* previewTex_ = nullptr;
     float previewT_ = 0;

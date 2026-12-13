@@ -115,6 +115,9 @@ public:
     void buyGear();                                // spend money like a CS bot: best affordable primary, then armor
     // Applies damage (hitgroup / armor already considered by the caller's multiplier). Returns true if this killed the bot.
     bool takeDamage(float dmg, int hitgroup, double now);
+    // Somebody shot this bot from `from`: it turns to face the shooter and goes after him (CS bots always react to damage).
+    void hurtBy(const float from[3], double now) { for (int k = 0; k < 3; ++k) hurtFrom_[k] = from[k]; hurtAt_ = now; }
+    void cheerKill(double now) { say(now, "Enemy down.", 4.0); }   // radio call after a kill
     void knock(const float dv[3]) { if (pm_ && alive && !remote) { pm_->addVelocity(dv); sleeping_ = false; } }   // blast knockback (a remote player's own client pushes him)
     std::vector<PmGlue::Sound> takeSounds() { return pm_ ? pm_->takeSounds() : std::vector<PmGlue::Sound>(); }   // footsteps / jumps / landings from its own PM_Move
     std::vector<cs::ShotEvent>& shots() { return ev_.shots; }   // trigger pulls this tick; the Game resolves them (traces + damage) and clears
@@ -154,6 +157,7 @@ private:
     // CS 1.6 behaviours: radio, camping, crouch-shooting, scoping, retreating
     std::vector<std::string> radio_; double radioAt_ = -100, zoomAt_ = 0, duckRollAt_ = 0, retreatUntil_ = 0;
     bool camper_ = false, duckShoot_ = false;
+    float hurtFrom_[3] = {0, 0, 0}; double hurtAt_ = -100;   // last shooter's position / time (hurtBy)
     // roles and hearing
     bool rusher_ = false, hasBase_ = false; float ownBase_[3] = {0, 0, 0}, enemyBase_[3] = {0, 0, 0}; double hearAt_ = 0;
     bool sniperRifle() const;

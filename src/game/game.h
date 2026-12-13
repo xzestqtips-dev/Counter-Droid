@@ -178,7 +178,18 @@ public:
     struct DmgDealt { int dmg; bool headshot; };                                              // damage you dealt to someone else (for the crosshair indicator)
     std::vector<DmgDealt> takeDmgDealt() { std::vector<DmgDealt> v; v.swap(dmgDealt_); return v; }
     struct RadioMsg { std::string name, text; bool ct, ffa; };   // a bot's radio call ("Fire in the hole!"), shown to its own team
-    std::vector<RadioMsg> takeRadio() { std::vector<RadioMsg> v; for (const auto& b : bots_.bots()) for (std::string& t : b->takeRadio()) v.push_back({b->name, std::move(t), b->ct, b->ffa}); return v; }
+    // Radio is throttled per team so the chat is not flooded: one call at a time (the first bot that asks wins, the rest are dropped);
+    // urgent ones (grenade, taking fire) only wait 2 s, the chatter (spotted, sector clear, enemy down ...) 8 s.
+    std::vector<RadioMsg> takeRadio() {
+        std::vector<RadioMsg> v;
+        for (const auto& b : bots_.bots()) for (std::string& t : b->takeRadio()) {
+            double& last = radioAt_[b->ffa ? 0 : (b->ct ? 1 : 0)];
+            const bool urgent = t.rfind("Fire in the hole", 0) == 0 || t.rfind("Taking fire", 0) == 0;
+            if (time_ - last < (urgent ? 2.0 : 8.0)) continue;
+            last = time_; v.push_back({b->name, std::move(t), b->ct, b->ffa});
+        }
+        return v;
+    }
     std::vector<KillEvent> takeKillEvents() { std::vector<KillEvent> v; v.swap(killEvents_); return v; }
     struct KillMsg { std::string text; float age; bool youKilled, youDied; };
     const std::vector<KillMsg>& killFeed() const { return feed_; }
@@ -338,6 +349,7 @@ private:
     void placePlayerAt(const float o[3], float yaw);
     void giveDefaultPistol();
     double time_ = 0, playerShotAt_ = -100;
+    double radioAt_[2] = {-100, -100};                    // last bot radio call per team (takeRadio throttle)
     float eyeOffset_ = 0, eyeStart_ = 0, eyeT_ = 0, lastEyeZ_ = 0;   // stand-up camera ease
     bool wasDucking_ = false;
 };
