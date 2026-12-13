@@ -13,7 +13,7 @@ namespace camshake {
 struct Tuning {
     float hitPitch = 0.045f, hitPitchMax = 3.0f;     // degrees of upward flick per point of damage, capped
     float hitRoll = 0.06f, hitRollMax = 3.0f;        // degrees of roll away from the side the shot came from
-    float landMinSpeed = 280.f, landPitchPerSpeed = 0.010f, landPitchMax = 4.0f;   // landing: downward kick above this fall speed
+    float landMinSpeed = 250.f, landRollPerSpeed = 0.013f;   // landing, PM_CheckFalling: punchangle[ROLL] = fall speed * 0.013 once the fall speed reaches 250 (no pitch dip)
     float fallPitchPerDmg = 0.10f, fallPitchMax = 9.0f;        // fall damage: harder downward slam than a plain landing
     float fallShakeBase = 5.f, fallShakePerDmg = 0.25f, fallShakeMax = 18.f, fallShakeTime = 0.7f;   // rattle after the slam
     float shakeOffsetScale = 0.30f;                  // world units of camera offset per unit of shake amplitude
@@ -31,13 +31,12 @@ public:
         px_ -= up; pz_ += roll;
     }
     void land(float fallSpeed) {
-        if (fallSpeed <= tune.landMinSpeed) return;
-        px_ += std::min((fallSpeed - tune.landMinSpeed) * tune.landPitchPerSpeed, tune.landPitchMax);   // view dips on touchdown
+        if (fallSpeed < tune.landMinSpeed) return;
+        pz_ = fallSpeed * tune.landRollPerSpeed;       // screen tilts sideways on touchdown (assigned, not added, like pm_shared); drops with PM_DropPunchAngle
     }
 
     void fallDamage(float dmg) {                      // took fall damage: slam the view down, roll a little, rattle it
         px_ += std::min(dmg * tune.fallPitchPerDmg, tune.fallPitchMax);
-        pz_ += (rnd() < 0.f ? -1.f : 1.f) * std::min(dmg * 0.04f, 2.5f);
         shake(std::min(tune.fallShakeBase + dmg * tune.fallShakePerDmg, tune.fallShakeMax), 25.f, tune.fallShakeTime + std::min(dmg * 0.01f, 0.5f));
     }
 
