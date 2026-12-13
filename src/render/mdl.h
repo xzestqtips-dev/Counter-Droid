@@ -5,7 +5,7 @@
 //   <name>NN.mdl -> external animation groups (NN = 01, 02, ...)
 // Bone controllers (bone offsets driven by 0..255 values: head turn, mouth, ...), hitboxes (per-bone boxes with a hit group,
 // ray tests) and the sound events of the sequences (the "sound table": every wav the model plays) are supported.
-// Root motion: a sequence's motion flags (STUDIO_X/Y/Z, STUDIO_LX/LY/LZ) are applied to its motion bone in pose(); rootMotion() gives the
+// Root motion: a sequence's motion flags (STUDIO_X/Y/Z pin its motion bone in pose(); STUDIO_LX/LY/LZ do not slide it); rootMotion() gives the
 // per-frame movement the game should apply to the entity.
 #include <array>
 #include <cstdint>
@@ -121,7 +121,7 @@ public:
     // rest pose). Returns the number of bones that follow the donor.
     int shareAnimations(const Model& donor);
     // Entity movement (model space: x fwd, y left, z up) a sequence authors between two frames (STUDIO_LX/LY/LZ: linearMove spread over the
-    // sequence). Zero for sequences without those flags. Apply it to the entity yourself; pose() already pins/slides the motion bone.
+    // sequence). Zero for sequences without those flags. Apply it to the entity yourself; pose() pins the motion bone (X/Y/Z) and never slides it along linearMove.
     void rootMotion(int seq, float fromFrame, float toFrame, float out[3]) const;
     int findSequence(const std::string& name) const;       // -1 if missing
     int findAttachment(const std::string& name) const;     // -1 if missing

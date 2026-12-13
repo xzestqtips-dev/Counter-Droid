@@ -429,17 +429,14 @@ void Model::sampleLocal(int seq, float frame, float blend, std::vector<std::arra
             for (int k = 0; k < 3; ++k) p0[j][k] += (p1[j][k] - p0[j][k]) * bs;
         }
     }
-    // Root motion (StudioCalcRotations): STUDIO_X/Y/Z pin the motion bone's authored translation to 0 (the entity carries it instead),
-    // STUDIO_LX/LY/LZ slide it along linearMove over the sequence.
-    if (sq.motionType & (MF_X | MF_Y | MF_Z | MF_LX | MF_LY | MF_LZ)) {
+    // Root motion (StudioCalcRotations): STUDIO_X/Y/Z pin the motion bone's authored translation to 0 (the entity carries it instead).
+    // STUDIO_LX/LY/LZ (linearMove) is entity movement too: the game moves the entity, so the pose must NOT slide the bone along it
+    // (walk / run authored LX 64 / 150 units: sliding made a running bot glide ahead of its real position and snap back every cycle).
+    if (sq.motionType & (MF_X | MF_Y | MF_Z)) {
         const int mb = sq.motionBone;
         if (mb >= 0 && mb < (int)nb) {
-            const float prog = sq.numFrames > 1 ? std::min(std::max(frame, 0.f) / float(sq.numFrames - 1), 1.f) : 0.f;
-            const int pin[3] = { MF_X, MF_Y, MF_Z }, lin[3] = { MF_LX, MF_LY, MF_LZ };
-            for (int k = 0; k < 3; ++k) {
-                if (sq.motionType & pin[k]) p0[mb][k] = 0.f;
-                if (sq.motionType & lin[k]) p0[mb][k] += prog * sq.linearMove[k];
-            }
+            const int pin[3] = { MF_X, MF_Y, MF_Z };
+            for (int k = 0; k < 3; ++k) if (sq.motionType & pin[k]) p0[mb][k] = 0.f;
         }
     }
 }
