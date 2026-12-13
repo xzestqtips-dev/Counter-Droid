@@ -666,12 +666,6 @@ void Engine::frame() {
     int w, h; SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
     const PlayerState& p = game_.player();
     if (game_.map()) drawWorld(w, h); else drawTopDown(w, h);
-    if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill: blue ScreenFade, held 0.25 s then faded out over 0.25 s
-        const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
-        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, Uint8(a * kKillFlashAlpha));
-        const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
-    }
     if (inGame_ && !showMenu_) {                          // kill feed + death message (health / armor / money / ammo are the GameHud's job); drawn at 2x
         SDL_SetRenderScale(renderer_, 2.f, 2.f);
         const float W = float(w) / 2.f, H = float(h) / 2.f;
@@ -770,6 +764,12 @@ void Engine::frame() {
     if (worldCamOk_ && game_.map() && !gpu_.ready()) brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);   // behind the gun, over the world
     const bool spectating = inGame_ && game_.dead();                          // dead: no gun in your hands, no scope
     if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): blue ScreenFade, held 0.25 s then faded out over 0.25 s
+        const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, Uint8(a * kKillFlashAlpha));
+        const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
+    }
     if (game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
         const float cx = w * .5f, cy = h * .5f, rad = h * .5f;
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
