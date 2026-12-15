@@ -480,6 +480,7 @@ void Arsenal::primary(Events& ev) {
         if (d.acc == AccModel::PistolTime || (cur_ == Id::SG550)) spread = t.base + t.mul * (1.f - acc_);
         else if (cur_ == Id::G3SG1) spread = t.base;
         else spread = t.base + t.mul * acc_;
+        if (tt[i].cond == Cond::SpeedGt) spread *= kMovingSpreadScale;   // running tier only (air / duck / standing stay stock)
         break;
     }
     float cycle = d.cycle;

@@ -13,6 +13,10 @@
 #include <SDL3/SDL_filesystem.h>
 #include "render/mdl.h"   // mdl::defaultFileReader (SDL_LoadFile, works for APK assets)
 
+// Hitbox tuning (units, on every side of each box): the leet head box is only ~6 wide, so bullets that visibly clip the head missed it.
+static constexpr float kHeadBoxPad = 2.5f;   // head (group 1); 0 = stock box
+static constexpr float kBodyBoxPad = 1.0f;   // everything else
+
 void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
     std::string err;
     hasMap_ = !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
@@ -70,7 +74,11 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
     for (const ActorBox& ab : world_.actors) {
         if (ab.id == shooter_ || ab.box.mn[2] < -1e5f) continue;
         float tin;
-        if (!slab(ab.box.mn, ab.box.mx, tin) || tin >= bestT) continue;       // hull = broad phase
+        float bmn[3] = {ab.box.mn[0], ab.box.mn[1], ab.box.mn[2]}, bmx[3] = {ab.box.mx[0], ab.box.mx[1], ab.box.mx[2]};
+        if (const auto xf = actorXf_.find(ab.id); xf != actorXf_.end()) {          // the drawn body can sit a little behind the tick position: widen the broad phase to cover both
+            for (int i = 0; i < 3; ++i) { const float dd = std::fabs(xf->second.pos[i] - (ab.box.mn[i] + ab.box.mx[i]) * .5f); bmn[i] -= dd; bmx[i] += dd; }
+        }
+        if (!slab(bmn, bmx, tin) || tin >= bestT) continue;                   // hull = broad phase
         int grp = -1; float ht = tin;
         const int hb = actorHitboxes(ab, s, e, ht, grp);
         if (hb == 0) continue;                                                 // inside the hull but through no hitbox: the bullet flies on
@@ -128,14 +136,15 @@ int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], 
     else if (const bot::Bot* b = bots_.byId(ab.id)) yaw = b->yaw;
     else return -1;
     const bool duck = ab.box.mx[2] - ab.box.mn[2] < 54.f;                       // 72 standing, 36 crouched
-    const float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f, oz = (ab.box.mn[2] + ab.box.mx[2]) * .5f;
+    float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f, oz = (ab.box.mn[2] + ab.box.mx[2]) * .5f;
+    if (const auto xf = actorXf_.find(ab.id); xf != actorXf_.end()) { ox = xf->second.pos[0]; oy = xf->second.pos[1]; oz = xf->second.pos[2]; yaw = xf->second.yaw; }   // the drawn transform, same as player_view
     const float k = 0.0174532925f, c = std::cos(yaw * k), sn = std::sin(yaw * k);
     auto toModel = [&](const float* p, float* o) { const float dx = p[0] - ox, dy = p[1] - oy; o[0] = dx * c + dy * sn; o[1] = -dx * sn + dy * c; o[2] = p[2] - oz; };
     float ms[3], me[3]; toModel(s, ms); toModel(e, me);
     float tt = 0.f; int g = 0;
     const auto ap = actorPose_.find(ab.id);                                       // the animated pose when the engine supplied one
     const std::vector<mdl::Mat34>& pose = (ap != actorPose_.end() && !ap->second.empty()) ? ap->second : (duck ? hbDuck_ : hbStand_);
-    if (!hbModel_.traceHitboxes(pose, ms, me, tt, &g)) return 0;
+    if (!hbModel_.traceHitboxes(pose, ms, me, tt, &g, nullptr, kHeadBoxPad, kBodyBoxPad, true)) return 0;
     t = tt; group = g;
     return 1;
 }

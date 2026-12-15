@@ -62,6 +62,8 @@ struct ShotEvent {                    // one resolved trigger pull (a shotgun bl
 enum class Sfx { Fire, FireSilenced, Empty, ReloadStart, Deploy, Zoom, SilencerToggle, ModeToggle, ShellInsert, Pump, PinPull, Throw };
 
 // ---- grenades (CS-Droid CombatState::tick_grenade): press = pull the pin (fuse starts), release = throw, hold too long = it goes off in your hand ----
+// Spread while running (the speed > 140 tier) is multiplied by this: 1.0 = stock CS 1.6, lower = easier to hit while moving on a phone.
+constexpr float kMovingSpreadScale = 0.6f;
 constexpr double kNadePinTime = 0.8;       // the pullpin clip (32 frames @ 41 fps): the throw waits for it
 constexpr double kNadeThrowWait = 0.6;     // after the throw, until the next grenade / weapon comes up (CS-Droid: 325 ms, longer here for the HD throw clip)
 inline double nadeFuse(Id id) { return id == Id::HEGrenade ? 2.0 : 1.5; }   // seconds from the pin: HE 2.0, flash / smoke 1.5 (CS-Droid nade_fuse_ms)

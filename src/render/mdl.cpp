@@ -604,8 +604,9 @@ std::vector<std::string> Model::soundTable() const {
     return out;
 }
 
-bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], const float e[3], float& tOut, int* group, int* box) const {
-    bool hit = false; float best = 2.f;
+bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], const float e[3], float& tOut, int* group, int* box,
+                          float headPad, float bodyPad, bool headFirst) const {
+    bool hit = false; float best = 2.f; bool headHit = false; float headBest = 2.f; int headIdx = -1;
     for (size_t i = 0; i < hitboxes_.size(); ++i) {
         const HitBox& hb = hitboxes_[i];
         if (hb.bone < 0 || hb.bone >= (int)bones.size()) continue;
@@ -617,16 +618,19 @@ bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], con
             for (int k = 0; k < 3; ++k) { ls[r] += M.m[k][r] * (s[k] - M.m[k][3]); le[r] += M.m[k][r] * (e[k] - M.m[k][3]); }
         }
         float tin = 0.f, tout = 1.f; bool ok = true;
+        const float pad = hb.group == 1 ? headPad : bodyPad;
         for (int a = 0; a < 3 && ok; ++a) {
             const float d = le[a] - ls[a];
-            if (std::fabs(d) < 1e-9f) { if (ls[a] < hb.mins[a] || ls[a] > hb.maxs[a]) ok = false; continue; }
-            float t1 = (hb.mins[a] - ls[a]) / d, t2 = (hb.maxs[a] - ls[a]) / d;
+            if (std::fabs(d) < 1e-9f) { if (ls[a] < hb.mins[a] - pad || ls[a] > hb.maxs[a] + pad) ok = false; continue; }
+            float t1 = (hb.mins[a] - pad - ls[a]) / d, t2 = (hb.maxs[a] + pad - ls[a]) / d;
             if (t1 > t2) std::swap(t1, t2);
             tin = std::max(tin, t1); tout = std::min(tout, t2);
             if (tin > tout) ok = false;
         }
+        if (ok && hb.group == 1 && tin < headBest) { headBest = tin; headHit = true; headIdx = (int)i; }
         if (ok && tin < best) { best = tin; hit = true; if (group) *group = hb.group; if (box) *box = (int)i; }
     }
+    if (hit && headFirst && headHit) { best = headBest; if (group) *group = 1; if (box) *box = headIdx; }
     if (hit) tOut = best;
     return hit;
 }

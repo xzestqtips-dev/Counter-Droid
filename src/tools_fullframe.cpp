@@ -57,7 +57,7 @@ struct Rig {
         }
         anim.swap(keep);
         g.clearActorPoses();
-        if (const mdl::Model* hm = g.hitModel()) { std::vector<mdl::Mat34> bones; for (auto& kv : anim) if (kv.second.alive && pvw.poseReference(*hm, kv.second.a, bones)) g.setActorPose(kv.first, bones); }
+        if (const mdl::Model* hm = g.hitModel()) { std::vector<mdl::Mat34> bones; for (auto& kv : anim) if (kv.second.alive && pvw.poseReference(*hm, kv.second.a, bones)) g.setActorPose(kv.first, bones, kv.second.a.pos, kv.second.a.yaw); }
     }
     void step(UserCmd c, float dt = 0.01f) {
         g.tick(c, dt);

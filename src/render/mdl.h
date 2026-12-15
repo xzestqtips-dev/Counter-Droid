@@ -110,8 +110,11 @@ public:
     std::vector<std::string> soundTable() const;
     // Ray against the hitboxes of a posed skeleton. s / e are in model space (the same space as the bone matrices).
     // On a hit: t = fraction along s->e of the nearest box entry, group / box = hit group and hitbox index of that box.
+    // headPad / bodyPad grow every box of the head (group 1) / of the rest by that many units on each side (bone space). headFirst: if the ray
+    // touches a head box at all, the head wins even when the torso / arm boxes overlapping it are entered first (a head in front of the
+    // shoulders no longer counts as a chest hit).
     bool traceHitboxes(const std::vector<Mat34>& bones, const float s[3], const float e[3], float& t,
-                       int* group = nullptr, int* box = nullptr) const;
+                       int* group = nullptr, int* box = nullptr, float headPad = 0.f, float bodyPad = 0.f, bool headFirst = false) const;
     const float* eyePosition() const { return eye_; }
     const float* boundsMin() const { return bbmin_; }
     const float* boundsMax() const { return bbmax_; }

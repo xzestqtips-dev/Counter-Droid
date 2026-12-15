@@ -1050,7 +1050,7 @@ void Engine::animateBots(float dt) {
     game_.clearActorPoses();
     if (const mdl::Model* hm = game_.hitModel()) {
         std::vector<mdl::Mat34> bones;
-        for (const auto& kv : botAnim_) if (kv.second.alive && playerView_.poseReference(*hm, kv.second.a, bones)) game_.setActorPose(kv.first, bones);
+        for (const auto& kv : botAnim_) if (kv.second.alive && playerView_.poseReference(*hm, kv.second.a, bones)) game_.setActorPose(kv.first, bones, kv.second.a.pos, kv.second.a.yaw);
     }
 }
 

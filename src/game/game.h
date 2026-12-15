@@ -240,8 +240,12 @@ public:
     // Hitboxes follow the animation: the engine hands over each bot / remote player's current skeleton (posed on hitModel()) every frame.
     // Actors without one (and the local player) use the static idle1 / crouch_idle pose.
     const mdl::Model* hitModel() const { return hbReady_ ? &hbModel_ : nullptr; }
-    void clearActorPoses() { actorPose_.clear(); }
-    void setActorPose(int id, const std::vector<mdl::Mat34>& bones) { actorPose_[id] = bones; }
+    void clearActorPoses() { actorPose_.clear(); actorXf_.clear(); }
+    // pos / yaw = where the actor is DRAWN this frame (interpolated between ticks); bullets test the hitboxes there, so what you see is what you hit.
+    void setActorPose(int id, const std::vector<mdl::Mat34>& bones, const float* pos = nullptr, float yaw = 0.f) {
+        actorPose_[id] = bones;
+        if (pos) { DrawXf x; x.pos[0] = pos[0]; x.pos[1] = pos[1]; x.pos[2] = pos[2]; x.yaw = yaw; actorXf_[id] = x; }
+    }
 private:
     bool traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) const;
     mutable int shooter_ = -1;                                   // actor id of whoever is firing right now (their own hull is not hit)
@@ -297,6 +301,8 @@ private:
     void pushBloodDecal(const float pos[3], const float n[3]);
     // Hitboxes: bullets hit the player model's per-bone boxes (head / chest / stomach / arms / legs groups) inside the actor hull.
     void loadHitboxes(const std::string& assets);
+    struct DrawXf { float pos[3]; float yaw; };
+    std::map<int, DrawXf> actorXf_;                         // per actor id: drawn position + yaw (set with the pose)
     std::map<int, std::vector<mdl::Mat34>> actorPose_;     // per actor id: skeleton in the pose it is drawn in (set by the engine every frame)
     int actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], float& t, int& group) const;   // 1 hit, 0 missed all boxes, -1 no data
     mdl::Model hbModel_;                                   // models/player/leet/leet.mdl: the reference skeleton + hitboxes for every player model
