@@ -788,7 +788,7 @@ void Game::newGame(bool ct, int bots, int botSkill) {
 void Game::separateActors(float dt) {
     if (dt <= 0.f) return;
     constexpr float kMinDist = 30.f;            // hulls are 32 wide; a hair less lets you squeeze past
-    constexpr float kMaxPush = 260.f;           // units / s, total per pair
+    constexpr float kMaxPush = 420.f;           // units / s, total per pair (above walking speed so a shove actually moves a bot)
     struct A { float* o; bool duck; bot::Bot* b; };
     std::vector<A> a;
     if (!dead_) a.push_back({player_.origin, player_.ducking, nullptr});
@@ -805,7 +805,10 @@ void Game::separateActors(float dt) {
         else { dx /= d; dy /= d; }
         const float pen = std::min(kMinDist - d, kMaxPush * dt);
         const bool iFixed = a[i].b && a[i].b->remote, jFixed = a[j].b && a[j].b->remote;   // a human on another device moves himself
-        const float wi = jFixed ? 1.f : iFixed ? 0.f : 0.5f, wj = iFixed ? 1.f : jFixed ? 0.f : 0.5f;
+        float wi = jFixed ? 1.f : iFixed ? 0.f : 0.5f, wj = iFixed ? 1.f : jFixed ? 0.f : 0.5f;
+        // the player is the heavy one: walking into a bot shoves the bot aside instead of stalling you both
+        if (!a[i].b && a[j].b && !jFixed) { wi = 0.15f; wj = 0.85f; }
+        else if (!a[j].b && a[i].b && !iFixed) { wi = 0.85f; wj = 0.15f; }
         push[i][0] -= dx * pen * wi; push[i][1] -= dy * pen * wi;
         push[j][0] += dx * pen * wj; push[j][1] += dy * pen * wj;
     }
