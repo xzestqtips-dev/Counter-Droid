@@ -379,7 +379,7 @@ void Net::update() {
                     break;
                 }
             } else {
-                error_ = connected_ ? "Host closed the game" : ev.data == 1 ? "Server is full or runs another version" : "Connection failed";
+                error_ = connected_ ? "Host closed the game" : ev.data == 1 ? "Server is full or running a different version" : "Connection failed";
                 enet_host_destroy(p_->host); p_->host = nullptr; p_->server = nullptr; mode_ = Mode::Off; connected_ = false; players_.clear();
                 return;
             }

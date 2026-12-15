@@ -241,7 +241,7 @@ void Engine::runMenu(MainMenu::Action a) {
         net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
         { std::string err;
           if (!net_.host(settings_.name, curMap_, err)) { mainMenu_.setStatus("Could not host: " + err); break; }
-          mainMenu_.setStatus("Server open - waiting for players");
+          mainMenu_.setStatus("Server open, waiting for players");
           forceRestart_ = true; runMenu(A::NewGame); }                                                           // load the map and play right away; players join while you are in the match
         break;
     case A::MultiFind: net_.scan(); break;                                                 // LAN Router: broadcast, hosts answer within ~2 s
@@ -253,7 +253,7 @@ void Engine::runMenu(MainMenu::Action a) {
             if (p > 0 && p < 65536) { port = p; ip.resize(colon); }
         }
         if (mainMenu_.lanRouter()) {
-            if (net_.found().empty()) { mainMenu_.setStatus("Find Server first"); break; }
+            if (net_.found().empty()) { mainMenu_.setStatus("Find a server first"); break; }
             ip = net_.found()[0].ip; port = net_.found()[0].port;
         }
         net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
@@ -616,7 +616,7 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 220); SDL_RenderRect(renderer_, &newRoundBtn_);
         text("NEW ROUND", w * .5f, newRoundBtn_.y + nh * .5f - 4.f * u * 1.25f, u * 1.25f, 255, 255, 255);
     } else newRoundBtn_ = {};
-    text(touch_.enabled ? "tap < > to change player" : "Left / Right or click: change player", w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
+    text(touch_.enabled ? "tap < > to change player" : "Left/Right or click to change player", w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
 }
 
 void Engine::frame() {
@@ -868,7 +868,7 @@ void Engine::frame() {
         }
         if (game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
-            if (game_.modeActive() && game_.modeConfig().mode == gm::Mode::Classic) centered("waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
+            if (game_.modeActive() && game_.modeConfig().mode == gm::Mode::Classic) centered("Waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
         }
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     }

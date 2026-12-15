@@ -18,7 +18,7 @@ std::string tr(const std::string& t) {
     static const char* const tab[][2] = {{"GameMenu_ResumeGame", "Resume Game"}, {"GameMenu_Disconnect", "Disconnect"}, {"GameMenu_NewGame", "New Game"},
         {"GameMenu_FindServers", "Find Servers"}, {"GameMenu_Options", "Options"}, {"GameMenu_Quit", "Quit"}, {"PlayerName", "Player name"},
         {"CrosshairDescription", "Crosshair appearance"}, {"ReverseMouse", "Reverse mouse"}, {"ReverseMouseLabel", "Invert up/down"}, {"RawInput", "Raw input"},
-        {"MouseSensitivity", "Mouse sensitivity"}, {"Resolution", "Resolution"}, {"DisplayMode", "Aspect ratio"}, {"Windowed", "Run in a window"}, {"StretchAspect", "Stretch to fill"}};
+        {"MouseSensitivity", "Mouse sensitivity"}, {"Resolution", "Resolution"}, {"DisplayMode", "Aspect ratio"}, {"Windowed", "Windowed"}, {"StretchAspect", "Stretch to fill"}};
     if (t.empty() || t[0] != '#') return t;
     const std::string k = t.substr(t.find('_') == std::string::npos ? 1 : t.find('_', 1) + 1);
     for (const auto& e : tab) if (k == e[0]) return e[1];
@@ -457,7 +457,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         for (int i = 0; i < N; ++i) {
             std::string lab, val;
             if (i == 0) { lab = "Game mode"; val = gm::name(dm_ ? gm::Mode::Deathmatch : gm::Mode::Classic); }
-            else if (i == 1) { lab = dm_ ? "Max. players" : "Players per team"; val = std::to_string(dm_ ? std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers) : std::clamp(s.perTeam, 1, gm::kMaxPerTeam)); }
+            else if (i == 1) { lab = dm_ ? "Max players" : "Players per team"; val = std::to_string(dm_ ? std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers) : std::clamp(s.perTeam, 1, gm::kMaxPerTeam)); }
             else if (i == 2) { lab = "Bot difficulty"; val = ui::kDifficultyNames[std::clamp(s.botSkill, 0, ui::kNumDifficulties - 1)]; }
             else if (i == N - 1) { lab = "Server type"; val = hostLan_ ? "LAN" : "Single player"; }
             else { lab = gm::optionName(ids[i - 3]); val = gm::optionValue(ids[i - 3], s.opt[ids[i - 3]]); }

@@ -58,24 +58,24 @@ const char* blurb(Id id) {
         case Id::P228: return "Compact, reliable 9mm sidearm.";
         case Id::Deagle: return "Huge .50 AE rounds. Hits hard, kicks hard.";
         case Id::Elite: return "Twin pistols. Lots of lead, wide spread.";
-        case Id::FiveSeven: return "Light, accurate, and armor piercing.";
+        case Id::FiveSeven: return "Light, accurate and armor-piercing.";
         case Id::M3: return "Pump shotgun. Devastating at close range.";
         case Id::XM1014: return "Semi-auto shotgun. Fast follow-up shots.";
         case Id::MAC10: return "Cheap and fast, but poor at range.";
         case Id::TMP: return "Light, quiet SMG. Great for running around.";
-        case Id::MP5N: return "Balanced, accurate and cheap SMG.";
+        case Id::MP5N: return "Balanced, accurate and cheap.";
         case Id::UMP45: return "Strong .45 rounds with low recoil.";
         case Id::P90: return "50 round drum. Lots of firepower, light.";
         case Id::Galil: return "Budget assault rifle. Big magazine.";
         case Id::Famas: return "Burst-capable rifle with solid accuracy.";
-        case Id::AK47: return "Hard hitting rifle. Kicks like a mule.";
+        case Id::AK47: return "Hard-hitting rifle. Kicks like a mule.";
         case Id::M4A1: return "Accurate rifle. Silencer can be toggled.";
         case Id::SG552: return "Scoped rifle with great range.";
         case Id::AUG: return "Scoped rifle, accurate and steady.";
         case Id::Scout: return "Cheap bolt-action sniper. Light and fast.";
         case Id::AWP: return "Magnum sniper. One shot, one kill.";
-        case Id::G3SG1: return "Auto sniper. Big magazine, heavy.";
-        case Id::SG550: return "Auto sniper. Fast, accurate, pricey.";
+        case Id::G3SG1: return "Auto sniper. Big magazine, but heavy.";
+        case Id::SG550: return "Auto sniper. Fast and accurate, but pricey.";
         case Id::M249: return "100 round light machine gun. Heavy.";
         default: return "";
     }
@@ -203,10 +203,10 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
     default: {   // Quick Buy: rebuy last round's gear, autobuy the saved favorite, save the current gear as the favorite, autobuy every round
         auto quick = [&](const char* name, const char* cmd, const std::string& sub, const char* desc, bool usable) {
             Item it; it.name = name; it.cmd = cmd; it.cls = "Quick Buy"; it.sub = sub; it.desc = desc; it.quick = true; it.afford = usable; out.push_back(it); };
-        quick("Rebuy", "rebuy", Game::describeLoadout(g.lastLoadout()), "Buys what you carried when you last died or the last round ended.", g.lastLoadout().valid);
+        quick("Rebuy", "rebuy", Game::describeLoadout(g.lastLoadout()), "Buys what you carried when you last died or when the last round ended.", g.lastLoadout().valid);
         quick("Autobuy", "autobuy", Game::describeLoadout(g.favoriteLoadout()), "Buys your saved favorite loadout.", g.favoriteLoadout().valid);
         quick("Save Favorite", "savebuy", Game::describeLoadout(g.favoriteLoadout()), "Saves what you carry now as the favorite (kept between games).", true);
-        quick(g.autoBuyEnabled() ? "Auto: ON" : "Auto: OFF", "autobuy_toggle", g.autoBuyEnabled() ? "Autobuy runs every round" : "Autobuy is manual", "Buys the favorite loadout at the start of every Classic round.", true);
+        quick(g.autoBuyEnabled() ? "Auto: ON" : "Auto: OFF", "autobuy_toggle", g.autoBuyEnabled() ? "Autobuy runs every round" : "Autobuy is off", "Buys the favorite loadout at the start of every Classic round.", true);
         break; }
     }
     return out;
