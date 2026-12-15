@@ -1,16 +1,23 @@
 name: Build And Deploy
 
+# One workflow, one run: Android APK + Linux + Windows build in parallel,
+# and a tag (v*) publishes a single GitHub Release with all three files.
 on:
   push:
     branches: [main, master]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write            # needed to create the GitHub Release
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-and-deploy:
+  android:
     runs-on: ubuntu-latest
     env:
       APK_NAME: Counter-Droid.apk
@@ -62,14 +69,105 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Counter-Droid-release-apk
+          name: Counter-Droid-android
           path: android/app/build/outputs/apk/release/${{ env.APK_NAME }}
+          if-no-files-found: error
 
-      # Deploy: a tag (v1.0, v1.1, ...) publishes a GitHub Release with the APK attached.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL3 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config \
+            libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libxtst-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
+            libasound2-dev libpulse-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --target cs16_sdl3 pm_test weapon_test
+
+      - name: Self-tests
+        working-directory: build
+        run: |
+          ./pm_test
+          ./weapon_test
+
+      - name: Package
+        run: |
+          cmake --install build --prefix dist
+          cd build && cpack -G TGZ
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Counter-Droid-linux
+          path: build/Counter-Droid-Linux-*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --target cs16_sdl3 pm_test weapon_test
+
+      - name: Self-tests
+        working-directory: build
+        run: |
+          ./pm_test.exe
+          ./weapon_test.exe
+
+      - name: Package
+        run: |
+          cmake --install build --prefix dist
+          cd build && cpack -G ZIP
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Counter-Droid-windows
+          path: build/Counter-Droid-Windows-*.zip
+          if-no-files-found: error
+
+  # Runs only when all three platforms built; a v* tag publishes one release with every file.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - run: ls -lR release
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: Counter Droid ${{ github.ref_name }}
           generate_release_notes: true
-          files: android/app/build/outputs/apk/release/${{ env.APK_NAME }}
+          files: |
+            release/Counter-Droid.apk
+            release/Counter-Droid-Linux-*.tar.gz
+            release/Counter-Droid-Windows-*.zip

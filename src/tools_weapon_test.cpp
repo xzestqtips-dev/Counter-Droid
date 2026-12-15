@@ -26,7 +26,7 @@ int main() {
       CHECK(std::fabs(s.log[0].spread - 0.0275f * 0.2f) < 1e-4f, "AK47 first standing shot spread = 0.0275*0.2 = %.5f", s.log[0].spread);
       CHECK(std::fabs(s.a.punch().x) <= 5.75f + 1e-3f && s.a.punch().x < 0, "AK47 vertical punch stays within 5.75 deg: %.2f", s.a.punch().x); }
     { Sim s(Id::AK47); s.in.onGround = false; s.press(true); s.run(.2); CHECK(s.log[0].spread > .04f + .4f*.2f - 1e-3f, "AK47 in air: spread 0.04+0.4*acc = %.3f", s.log[0].spread); }
-    { Sim s(Id::AK47); s.in.speed2D = 200; s.press(true); s.run(.2); CHECK(std::fabs(s.log[0].spread - (.04f + .07f*.2f)) < 1e-4f, "AK47 running: spread 0.04+0.07*acc = %.4f", s.log[0].spread); }
+    { Sim s(Id::AK47); s.in.speed2D = 200; s.press(true); s.run(.2); CHECK(std::fabs(s.log[0].spread - (.04f + .07f*.2f) * kMovingSpreadScale) < 1e-4f, "AK47 running: (0.04+0.07*acc) * kMovingSpreadScale = %.4f", s.log[0].spread); }
     { Sim s(Id::AK47); s.press(true); s.run(4.0); CHECK(s.shots == 30 && s.a.clip() == 0, "AK47 empties 30 rounds (%d, clip %d)", s.shots, s.a.clip());
       s.press(false); s.in.reload = true; double t0 = s.t; while (!s.a.reloading() && s.t - t0 < 1) s.run(.01); s.in.reload = false;
       CHECK(s.a.reloading(), "reload starts after the empty-click delay (%.2fs)", s.t - t0); double r0 = s.t;
