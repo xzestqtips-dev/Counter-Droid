@@ -40,6 +40,7 @@ public:
     }
     void loadWeaponIcons(SDL_Renderer* r, const std::string& dir);   // dir/<weapon>.png
     void setSlotIcon(const std::string& buttonName, const std::string& weapon);  // e.g. ("slot_primary","m4a1")
+    bool scoresHeld() const { return isHeld("+showscores"); }   // the hold-only scoreboard button; still works while dead / spectating
     void takeLook(float& dyaw, float& dpitch);                  // accumulated look since last call
     void merge(UserCmd& c) const;                               // touch -> UserCmd
     std::vector<std::string> takeCommands();                    // one-shot commands (slot2, buy, ...)

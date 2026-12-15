@@ -17,7 +17,7 @@
 struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, showFps = false, leftHand = false; int killScope = 0;   /* kill messages in chat: 0 everyone, 1 my team */ int model = 0; int botSkill = 1; int mode = 0, perTeam = 5, dmPlayers = 8; int opt[gm::kNumOptions] = {2, 2, 2, 1, 1, 0, 0, 0};
     // Options pages: multiplayer name, crosshair, sound (stored; there is no audio yet), video
     std::string name = "Player";
-    int crossColor = 0, crossSize = 1;
+    int crossColor = 0, crossSize = 2;
     int volMaster = 8, volFx = 10, volMusic = 6;          // 0..ui::kMaxVolume
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;   // Options > Touch: look speed of finger / mouse, ui::sensScale()
     bool invertY = false, rawInput = true;                // invert the vertical look; raw input = mouse motion without the system's acceleration

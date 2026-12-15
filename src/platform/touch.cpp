@@ -96,6 +96,11 @@ void TouchControls::loadTextures(SDL_Renderer* r, const std::string& dir) {
         b.texture = it->second;
         if (b.kind == Kind::Joy) joyTex_ = b.texture;
     }
+    if (!joyTex_) {                                    // floating-stick layouts (cs16-client default) have no _joy button: still draw the stick from joy.png
+        auto it = cache.find("joy");
+        if (it == cache.end()) it = cache.emplace("joy", loadPng(r, dir + "joy.png")).first;
+        joyTex_ = it->second;
+    }
     textures_owned_ = cache;
 }
 
@@ -104,7 +109,7 @@ void TouchControls::loadWeaponIcons(SDL_Renderer* r, const std::string& dir) {
         "mac10","mp5","p90","scout","smokegrenade","tmp","ump45","usp","xm1014"};
     for (const char* n : names) if (SDL_Texture* t = loadPng(r, dir + n + ".png")) weaponIcons_[n] = t;
     // defaults until the game reports the real loadout
-    slotIcon_ = {{"slot_pistol","usp"},{"slot_primary","ak47"},{"slot_knife","knife"},
+    slotIcon_ = {{"slot_pistol","usp"},{"slot_primary","ak47"},{"slot_knife","knife"},{"slot_nade","hegrenade"},
                  {"nade_he","hegrenade"},{"nade_flash","flashbang"},{"nade_smoke","smokegrenade"}};
 }
 
@@ -138,7 +143,14 @@ void TouchControls::setSuppressed(bool on) {
 
 void TouchControls::event(const SDL_Event& e) {
     if (!enabled) return;
-    if (suppressed_ && e.type == SDL_EVENT_FINGER_DOWN) return;
+    if (suppressed_ && e.type == SDL_EVENT_FINGER_DOWN) {      // dead / spectating: only the scoreboard button still answers
+        const float fx = e.tfinger.x * scrW_, fy = e.tfinger.y * scrH_;
+        for (int i = (int)buttons_.size() - 1; i >= 0; --i)
+            if (buttons_[i].kind == Kind::Button && buttons_[i].cmd == "+showscores" && inside(buttons_[i].px, fx, fy) && !hidden_.count(buttons_[i].name)) {
+                Finger f; f.cx = f.x = fx; f.cy = f.y = fy; f.role = Finger::Btn; f.btn = i; press(buttons_[i]); fingers_[e.tfinger.fingerID] = f; break;
+            }
+        return;
+    }
     const bool down = e.type == SDL_EVENT_FINGER_DOWN;
     const bool up = e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED;
     const bool move = e.type == SDL_EVENT_FINGER_MOTION;
@@ -213,9 +225,10 @@ void TouchControls::merge(UserCmd& c) const {
 }
 
 void TouchControls::draw(SDL_Renderer* r) const {
-    if (!enabled || suppressed_) return;
+    if (!enabled) return;
     for (const auto& b : buttons_) {
         if (b.kind == Kind::Look || b.kind == Kind::Move || hidden_.count(b.name)) continue;
+        if (suppressed_ && b.cmd != "+showscores") continue;      // dead / spectating: only the scoreboard button stays
         const bool on = b.pressCount > 0;
         SDL_FRect d = b.px;
         if (on) { d.x += d.w * 0.04f; d.y += d.h * 0.04f; d.w *= 0.92f; d.h *= 0.92f; }

@@ -87,7 +87,7 @@ public:
     int teamWins(bool ct) const { return wins_[ct ? 1 : 0]; }
     int aliveCount(bool ct) const;                                              // Classic: living players of a side, you included
     const std::string& banner() const { return banner_; }                       // "Terrorists win the round" ..., empty when there is nothing to announce
-    struct Standing { std::string name; int kills, deaths; bool you, ct; };
+    struct Standing { std::string name; int kills, deaths; bool you, ct; bool alive = true, bot = true; };   // bot: a computer player (false = you and humans on other devices)
     std::vector<Standing> standings() const;                                    // everybody, best score first
     // Final result of a Classic match (valid while phase() == MatchEnd): winner -1 = draw / 0 = T / 1 = CT, round wins, the full table (best first),
     // MVP = best player (kills, then fewer deaths) of the winning team (of everybody on a draw), mostKills = best player overall (indices into table).

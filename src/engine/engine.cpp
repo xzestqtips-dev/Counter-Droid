@@ -4,6 +4,7 @@
 #include "game/killmsg.h"
 #include "net/net.h"
 #include "render/crosshair.h"
+#include "render/scoreboard.h"
 #include "render/retro_ui.h"
 #include "audio/weapon_sounds.h"
 static void loadMenuTheme(const std::string& assets);
@@ -78,7 +79,7 @@ bool Engine::init(int w, int h, const char* title) {
 #endif
     gfs::init(assets);                                  // game folder (skins): files there override the packed assets
     if (touch_.enabled) {
-        touch_.loadLayoutFile(assets + "touch/touch_presets/my_touch.cfg");
+        touch_.loadLayoutFile(assets + "touch/touch_presets/cs16_default.cfg");
         touch_.loadTextures(renderer_, assets + "touch/touch_custom/");
         touch_.loadWeaponIcons(renderer_, assets + "touch/weapon_icons/");
     } else {
@@ -359,7 +360,8 @@ void Engine::loadSettings() {
         const int iv = std::atoi(v.c_str());
         if (k == "name") settings_.name = ui::sanitizeName(v);
         else if (k == "crossColor") settings_.crossColor = std::clamp(iv, 0, ui::kNumCrossColors - 1);
-        else if (k == "crossSize") settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
+        else if (k == "crossSize") settings_.crossSize = std::clamp(iv + 1, 0, ui::kNumCrossSizes - 1);   // old config: sizes were Small/Medium/Large, "Very Small" now sits in front
+        else if (k == "crossSizeV2") settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
         else if (k == "volMaster") settings_.volMaster = std::clamp(iv, 0, ui::kMaxVolume);
         else if (k == "volFx") settings_.volFx = std::clamp(iv, 0, ui::kMaxVolume);
         else if (k == "volMusic") settings_.volMusic = std::clamp(iv, 0, ui::kMaxVolume);
@@ -389,7 +391,7 @@ void Engine::saveSettings() const {
     if (!dir) return;
     const std::string path = std::string(dir) + "config.cfg"; SDL_free(dir);
     const MenuSettings& s = settings_;
-    std::string t = "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) + "\ncrossSize=" + std::to_string(s.crossSize) +
+    std::string t = "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) + "\ncrossSizeV2=" + std::to_string(s.crossSize) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) + "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspectMode=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
         "\nbotSkill=" + std::to_string(s.botSkill) + "\ntouchSens=" + std::to_string(s.touchSens) + "\nmouseSens=" + std::to_string(s.mouseSens) + "\ninvertY=" + std::to_string(s.invertY ? 1 : 0) + "\nrawInput=" + std::to_string(s.rawInput ? 1 : 0) +
@@ -854,7 +856,8 @@ void Engine::frame() {
     }
     red_.track(game_.health());
     red_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));   // under the HUD
-    if (inGame_ && game_.dead() && !showMenu_) drawSpectatorUi(w, h); else touch_.draw(renderer_);
+    if (inGame_ && game_.dead() && !showMenu_) drawSpectatorUi(w, h);
+    touch_.draw(renderer_);   // while dead only the scoreboard button is drawn
     if (!buyMenu_.isOpen()) {
         const auto& a = game_.arsenal(); const auto& eco = game_.economy();
         const bool gun = a.clip() > 0 || a.reserve() > 0;
@@ -869,6 +872,15 @@ void Engine::frame() {
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
     buyMenu_.draw(renderer_, w, h, game_, float(dt > 0.25 ? 0.25 : dt));
+    if (inGame_ && !showMenu_ && !buyMenu_.isOpen() && (touch_.scoresHeld() || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB])) {   // hold Tab / the touch scores button
+        std::vector<ui::ScoreRow> rows;
+        const bool online = net_.connected(); const int ping = net_.pingMs();
+        for (const Game::Standing& e : game_.standings())
+            rows.push_back({e.name, e.kills, e.deaths, e.you, e.ct, e.alive, e.bot, e.bot ? -1 : e.you ? (online && net_.mode() == Net::Mode::Client ? ping : 0) : (online ? ping : -1)});
+        ui::ScoreInfo info; info.ffa = game_.freeForAll(); info.classic = game_.modeActive() && !info.ffa;
+        info.round = game_.roundNumber(); info.winsT = game_.teamWins(false); info.winsCT = game_.teamWins(true);
+        ui::drawScoreboard(renderer_, w, h, sx, rows, info);
+    }
     if (inGame_) chat_.draw(renderer_, w, h);
     SDL_RenderPresent(renderer_);
 }

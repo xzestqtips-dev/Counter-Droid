@@ -1245,8 +1245,8 @@ int Game::aliveCount(bool ct) const {
 
 std::vector<Game::Standing> Game::standings() const {
     std::vector<Standing> v;
-    v.push_back({playerName_, kills_, deaths_, true, ct_});
-    for (const auto& b : bots_.bots()) v.push_back({b->name, b->kills, b->deaths, false, b->ct});
+    v.push_back({playerName_, kills_, deaths_, true, ct_, !dead_, false});
+    for (const auto& b : bots_.bots()) v.push_back({b->name, b->kills, b->deaths, false, b->ct, b->alive, !b->remote});
     std::stable_sort(v.begin(), v.end(), [](const Standing& a, const Standing& b) { return a.kills != b.kills ? a.kills > b.kills : a.deaths < b.deaths; });
     return v;
 }

@@ -27,9 +27,9 @@ struct CrossColor { const char* name; unsigned char r, g, b; };
 constexpr CrossColor kCrossColors[] = {{"Green", 50, 250, 50}, {"Red", 250, 50, 50}, {"Blue", 60, 90, 255}, {"Yellow", 250, 250, 50},
                                        {"Cyan", 50, 250, 250}, {"Pink", 250, 80, 250}, {"White", 255, 255, 255}};
 constexpr int kNumCrossColors = int(sizeof kCrossColors / sizeof kCrossColors[0]);
-constexpr const char* kCrossSizes[] = {"Small", "Medium", "Large"};
-constexpr int kNumCrossSizes = 3;
-constexpr int kCrossLen[kNumCrossSizes] = {5, 8, 12};                              // arm length in pixels at 720p
+constexpr const char* kCrossSizes[] = {"Very Small", "Small", "Medium", "Large"};
+constexpr int kNumCrossSizes = 4;
+constexpr int kCrossLen[kNumCrossSizes] = {2, 5, 8, 12};                              // arm length in pixels at 720p
 
 // Look sensitivity steps for Options > Touch: index 0..kNumSens-1 = 0.25x .. 3.0x of the built-in speed (index kDefaultSens = 1.0x).
 constexpr int kNumSens = 12, kDefaultSens = 3;
