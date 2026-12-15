@@ -128,6 +128,7 @@ public:
     void setCombat(bool on) { combat_ = on; }
     void setPhysinfo(const char* k, const char* v) { if (pm_) pm_->setPhysinfo(k, v); }   // same movement rules as the player (slj ...)
     void setAutoBhop(bool on) { if (pm_) pm_->setAutoBhop(on); }
+    void nudge(const PmWorld& w, float dx, float dy);   // soft push from overlapping bodies: moves the origin horizontally, stopping at walls
     Box hull() const;                             // movement hull as an AABB at the current origin
     float speed2D() const;
     float eyeHeight() const;

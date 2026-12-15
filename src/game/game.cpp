@@ -530,6 +530,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         for (const auto& bp : bots_.bots()) bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
         bots_.tick(world_, dt, time_, pl);
     }
+    separateActors(dt);
     for (const auto& bp : bots_.bots()) {                          // bots' footsteps / jumps / landings, 3D at their feet
         if (bp->remote) { remoteFootsteps(*bp, dt); continue; }
         if (!bp->alive) { bp->takeSounds(); continue; }
@@ -776,6 +777,48 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     const int mates = bots / 2, enemies = bots - mates;          // balanced sides: you + mates vs enemies
     for (int i = 0; i < enemies; ++i) addBot(!ct);
     for (int i = 0; i < mates; ++i) addBot(ct);
+}
+
+// Bodies are not solid walls for movement (that wedged players between bots and let them stand on heads). Instead overlapping
+// players / bots are pushed apart sideways a little each tick, so you slide around them and can never get stuck.
+void Game::separateActors(float dt) {
+    if (dt <= 0.f) return;
+    constexpr float kMinDist = 30.f;            // hulls are 32 wide; a hair less lets you squeeze past
+    constexpr float kMaxPush = 260.f;           // units / s, total per pair
+    struct A { float* o; bool duck; bot::Bot* b; };
+    std::vector<A> a;
+    if (!dead_) a.push_back({player_.origin, player_.ducking, nullptr});
+    for (const auto& bp : bots_.bots()) if (bp->alive) a.push_back({bp->origin, bp->ducking, bp.get()});
+    float push[64][2] = {};
+    const size_t n = std::min<size_t>(a.size(), 64);
+    for (size_t i = 0; i < n; ++i) for (size_t j = i + 1; j < n; ++j) {
+        const float hi = a[i].duck ? 18.f : 36.f, hj = a[j].duck ? 18.f : 36.f;
+        if (std::fabs(a[i].o[2] - a[j].o[2]) >= hi + hj) continue;     // one is above the other
+        float dx = a[j].o[0] - a[i].o[0], dy = a[j].o[1] - a[i].o[1];
+        float d = std::sqrt(dx * dx + dy * dy);
+        if (d >= kMinDist) continue;
+        if (d < 0.01f) { const float ang = float(i * 7 + j * 13); dx = std::cos(ang); dy = std::sin(ang); d = 0.f; }
+        else { dx /= d; dy /= d; }
+        const float pen = std::min(kMinDist - d, kMaxPush * dt);
+        const bool iFixed = a[i].b && a[i].b->remote, jFixed = a[j].b && a[j].b->remote;   // a human on another device moves himself
+        const float wi = jFixed ? 1.f : iFixed ? 0.f : 0.5f, wj = iFixed ? 1.f : jFixed ? 0.f : 0.5f;
+        push[i][0] -= dx * pen * wi; push[i][1] -= dy * pen * wi;
+        push[j][0] += dx * pen * wj; push[j][1] += dy * pen * wj;
+    }
+    bool moved = false;
+    for (size_t i = 0; i < n; ++i) {
+        if (push[i][0] == 0.f && push[i][1] == 0.f) continue;
+        moved = true;
+        if (a[i].b) { a[i].b->nudge(world_, push[i][0], push[i][1]); continue; }
+        const float h = player_.ducking ? 18.f : 36.f;
+        const float mn[3] = {-16.f, -16.f, -h}, mx[3] = {16.f, 16.f, h};
+        const float e[3] = {player_.origin[0] + push[i][0], player_.origin[1] + push[i][1], player_.origin[2]};
+        SweepResult r = sweepWorld(world_, player_.origin, e, mn, mx);
+        if (r.allsolid) continue;
+        player_.origin[0] = r.endpos[0]; player_.origin[1] = r.endpos[1];
+        pm_.setOrigin(player_.origin[0], player_.origin[1], player_.origin[2]);
+    }
+    if (moved) syncActors();
 }
 
 void Game::syncActors() {

@@ -32,6 +32,7 @@ constexpr int kActorPlayer = 0;                      // actor id of the human pl
 struct PmWorld {
     std::vector<Box> boxes;
     std::vector<ActorBox> actors;                    // refreshed by Game every tick
+    bool actorsSolid = false;                        // false: bodies never block pm_shared traces (Game pushes overlapping actors apart instead, so nobody wedges)
     TriCollider mesh;                                // map triangles (empty = box test level only)
     void addBox(float x0, float y0, float z0, float x1, float y1, float z1);
     void buildTestLevel();    // floor (top z=0), wall, 8-unit stairs, 16/24-unit ledges, a 50-unit-high crawl space

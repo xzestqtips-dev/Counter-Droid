@@ -284,7 +284,7 @@ SweepResult sweepWorld(const PmWorld& w, const float* s, const float* e, const f
 
 SweepResult sweepMove(const PmWorld& w, const float* s, const float* e, const float* hmin, const float* hmax, int selfId) {
     SweepResult a = sweepWorld(w, s, e, hmin, hmax);
-    if (w.actors.empty() || a.allsolid) return a;
+    if (!w.actorsSolid || w.actors.empty() || a.allsolid) return a;
     SweepResult r;                                   // actors only
     float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
     const float len = std::sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);

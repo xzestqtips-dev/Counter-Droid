@@ -671,6 +671,17 @@ void Bot::setRemoteState(const float o[3], const float v[3], float yaw_, float p
     if (!weaponName.empty()) weapon = weaponName;
 }
 
+void Bot::nudge(const PmWorld& w, float dx, float dy) {
+    if (!pm_ || !alive || remote) return;
+    const float h = ducking ? 18.f : 36.f;
+    const float mn[3] = {-16.f, -16.f, -h}, mx[3] = {16.f, 16.f, h};
+    const float e[3] = {origin[0] + dx, origin[1] + dy, origin[2]};
+    SweepResult r = sweepWorld(w, origin, e, mn, mx);
+    if (r.allsolid) return;
+    origin[0] = r.endpos[0]; origin[1] = r.endpos[1];
+    pm_->setOrigin(origin[0], origin[1], origin[2]);
+}
+
 Box Bot::hull() const {
     if (!alive) return Box{{0, 0, -1e6f}, {1, 1, -1e6f + 1}};     // a corpse blocks nobody (and the slot stays so indices keep matching)
     const float h = ducking ? 18.f : 36.f;

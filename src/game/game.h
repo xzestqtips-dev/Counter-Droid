@@ -348,7 +348,8 @@ private:
     void clearNades();
     uint32_t decalRng_ = 0xDECA15u;
     bool findSpawn(bool ct, float origin[3], float& yaw, int skipActor);   // free spot at / around the next spawn of that side
-    void syncActors();                                           // world_.actors = player + bots at their current positions
+    void syncActors();                                                       // world_.actors = player + bots at their current positions
+    void separateActors(float dt);                                           // push overlapping players / bots apart sideways (soft collision)
     bot::Manager bots_;
     nav::Graph nav_;
     PmWorld world_;
