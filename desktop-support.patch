@@ -1,0 +1,204 @@
+diff --git a/.github/workflows/desktop.yml b/.github/workflows/desktop.yml
+new file mode 100644
+index 0000000..efc583a
+--- /dev/null
++++ b/.github/workflows/desktop.yml
+@@ -0,0 +1,97 @@
++name: Build Desktop (Windows + Linux)
++
++on:
++  push:
++    branches: [main, master]
++    tags: ['v*']
++  pull_request:
++  workflow_dispatch:
++
++permissions:
++  contents: write            # needed to attach the packages to a GitHub Release
++
++jobs:
++  linux:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Install SDL3 build dependencies
++        run: |
++          sudo apt-get update
++          sudo apt-get install -y ninja-build pkg-config \
++            libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libxtst-dev \
++            libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
++            libasound2-dev libpulse-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev
++
++      - name: Configure
++        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
++
++      - name: Build
++        run: cmake --build build --target cs16_sdl3 pm_test weapon_test
++
++      - name: Self-tests
++        run: |
++          ./build/pm_test
++          ./build/weapon_test
++
++      - name: Package
++        run: |
++          cmake --install build --prefix dist
++          cd build && cpack -G TGZ
++
++      - uses: actions/upload-artifact@v4
++        with:
++          name: Counter-Droid-linux-x86_64
++          path: build/Counter-Droid-Linux-*.tar.gz
++
++      - name: Attach to GitHub Release
++        if: startsWith(github.ref, 'refs/tags/v')
++        uses: softprops/action-gh-release@v2
++        with:
++          files: build/Counter-Droid-Linux-*.tar.gz
++
++  windows:
++    runs-on: windows-latest
++    defaults:
++      run:
++        shell: msys2 {0}
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: msys2/setup-msys2@v2
++        with:
++          msystem: MINGW64
++          update: true
++          install: >-
++            mingw-w64-x86_64-gcc
++            mingw-w64-x86_64-cmake
++            mingw-w64-x86_64-ninja
++            mingw-w64-x86_64-python
++
++      - name: Configure
++        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
++
++      - name: Build
++        run: cmake --build build --target cs16_sdl3 pm_test weapon_test
++
++      - name: Self-tests
++        run: |
++          ./build/pm_test.exe
++          ./build/weapon_test.exe
++
++      - name: Package
++        run: |
++          cmake --install build --prefix dist
++          cd build && cpack -G ZIP
++
++      - uses: actions/upload-artifact@v4
++        with:
++          name: Counter-Droid-windows-x86_64
++          path: build/Counter-Droid-Windows-*.zip
++
++      - name: Attach to GitHub Release
++        if: startsWith(github.ref, 'refs/tags/v')
++        uses: softprops/action-gh-release@v2
++        with:
++          files: build/Counter-Droid-Windows-*.zip
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 515d61d..756da18 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3,6 +3,19 @@ project(cs16_sdl3 LANGUAGES C CXX)
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
++# Desktop targets (Linux, Windows) need GCC or Clang: pm_shared is force-included with pm_compat.h (-include) and the GCC
++# flags below. On Windows use MinGW-w64 (MSYS2 / llvm-mingw) or clang, not cl.exe.
++if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
++  message(FATAL_ERROR "MSVC (cl.exe) is not supported. On Windows use MinGW-w64 (MSYS2 mingw64) or clang.")
++endif()
++
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
++endif()
++
++# Desktop: link a fetched SDL3 statically so the game is one exe + assets/ (no SDL3.dll / libSDL3.so to ship).
++option(CS16_STATIC_SDL "Link the fetched SDL3 statically (desktop)" ON)
++
+ # SDL3: use system package if present, otherwise fetch a pinned release.
+ find_package(SDL3 QUIET CONFIG)
+ if(NOT SDL3_FOUND)
+@@ -11,6 +24,10 @@ if(NOT SDL3_FOUND)
+     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+     GIT_TAG release-3.2.10 GIT_SHALLOW TRUE)
+   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
++  if(NOT ANDROID AND CS16_STATIC_SDL)
++    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
++    set(SDL_STATIC ON CACHE BOOL "" FORCE)
++  endif()
+   FetchContent_MakeAvailable(SDL3)
+ endif()
+ 
+@@ -130,6 +147,44 @@ endforeach()
+ if(NOT ANDROID)
+   add_custom_command(TARGET cs16_sdl3 POST_BUILD
+     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:cs16_sdl3>/assets)
++
++  if(WIN32)
++    # No console window for the game (SDL's main-callbacks supplies WinMain); the test/tool executables keep theirs.
++    # Configure with -DCS16_CONSOLE=ON to get the log window back.
++    option(CS16_CONSOLE "Show a console window on Windows (SDL_Log output)" OFF)
++    if(NOT CS16_CONSOLE)
++      set_target_properties(cs16_sdl3 PROPERTIES WIN32_EXECUTABLE TRUE)
++    endif()
++    # MinGW: do not depend on libgcc / libstdc++ / winpthread DLLs.
++    if(MINGW)
++      target_link_options(cs16_sdl3 PRIVATE -static -static-libgcc -static-libstdc++)
++    endif()
++    # A shared SDL3 (system package or CS16_STATIC_SDL=OFF): put SDL3.dll next to the exe.
++    if(TARGET SDL3::SDL3-shared)
++      add_custom_command(TARGET cs16_sdl3 POST_BUILD
++        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:cs16_sdl3>)
++    endif()
++  elseif(UNIX AND NOT APPLE)
++    # Shared SDL3 shipped beside the exe is found without LD_LIBRARY_PATH.
++    set_target_properties(cs16_sdl3 PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
++  endif()
++
++  # Portable package: cmake --install build --prefix dist && cpack  (zip on Windows, tar.gz on Linux)
++  install(TARGETS cs16_sdl3 RUNTIME DESTINATION .)
++  install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets DESTINATION .)
++  install(FILES ${CMAKE_SOURCE_DIR}/README.md DESTINATION .)
++  if(TARGET SDL3::SDL3-shared)
++    install(FILES $<TARGET_FILE:SDL3::SDL3-shared> DESTINATION .)
++  endif()
++  set(CPACK_PACKAGE_NAME "Counter-Droid")
++  set(CPACK_PACKAGE_FILE_NAME "Counter-Droid-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
++  if(WIN32)
++    set(CPACK_GENERATOR ZIP)
++  else()
++    set(CPACK_GENERATOR TGZ)
++  endif()
++  set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
++  include(CPack)
+ endif()
+ 
+ 
+diff --git a/README.md b/README.md
+index 9f4dd74..27da881 100644
+--- a/README.md
++++ b/README.md
+@@ -5,6 +5,16 @@ Layout: src/platform (input), src/engine (loop, window, fixed 100 Hz tick), src/
+ extern/cs16 (drop the pm_shared/gamerules code here), android/ (notes).
+ WASD move, mouse look, Space jump, Ctrl duck (hold), Shift walk, Esc quit.
+ 
++## Desktop (Windows / Linux)
++
++Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/`.
++
++**Linux** - install the SDL3 build deps once (Debian/Ubuntu): `sudo apt install build-essential cmake ninja-build libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libgl-dev libegl-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev`. Then `cmake -S . -B build -G Ninja && cmake --build build --target cs16_sdl3 && ./build/cs16_sdl3`.
++
++**Windows** - install [MSYS2](https://www.msys2.org), open the *MSYS2 MINGW64* shell and run `pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja`, then the same three commands as Linux (`./build/cs16_sdl3.exe`). The exe is a GUI-subsystem program with no console window; configure with `-DCS16_CONSOLE=ON` to see the `SDL_Log` output. Cross-compiling from Linux works too with `x86_64-w64-mingw32-g++-posix` and a MinGW toolchain file.
++
++**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
++
+ ## Android APK
+ Push this repo to GitHub: Actions > "Build And Deploy" builds the signed release APK `Counter-Droid.apk` (arm64-v8a) and
+ uploads it as an artifact; a `v*` tag also publishes it as a GitHub Release. Locally: Android Studio, open android/, or `cd android && ./gradlew assembleRelease`

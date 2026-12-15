@@ -5,6 +5,16 @@ Layout: src/platform (input), src/engine (loop, window, fixed 100 Hz tick), src/
 extern/cs16 (drop the pm_shared/gamerules code here), android/ (notes).
 WASD move, mouse look, Space jump, Ctrl duck (hold), Shift walk, Esc quit.
 
+## Desktop (Windows / Linux)
+
+Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/`.
+
+**Linux** - install the SDL3 build deps once (Debian/Ubuntu): `sudo apt install build-essential cmake ninja-build libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libgl-dev libegl-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev`. Then `cmake -S . -B build -G Ninja && cmake --build build --target cs16_sdl3 && ./build/cs16_sdl3`.
+
+**Windows** - install [MSYS2](https://www.msys2.org), open the *MSYS2 MINGW64* shell and run `pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja`, then the same three commands as Linux (`./build/cs16_sdl3.exe`). The exe is a GUI-subsystem program with no console window; configure with `-DCS16_CONSOLE=ON` to see the `SDL_Log` output. Cross-compiling from Linux works too with `x86_64-w64-mingw32-g++-posix` and a MinGW toolchain file.
+
+**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
+
 ## Android APK
 Push this repo to GitHub: Actions > "Build And Deploy" builds the signed release APK `Counter-Droid.apk` (arm64-v8a) and
 uploads it as an artifact; a `v*` tag also publishes it as a GitHub Release. Locally: Android Studio, open android/, or `cd android && ./gradlew assembleRelease`

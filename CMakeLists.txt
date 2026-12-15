@@ -3,6 +3,19 @@ project(cs16_sdl3 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Desktop targets (Linux, Windows) need GCC or Clang: pm_shared is force-included with pm_compat.h (-include) and the GCC
+# flags below. On Windows use MinGW-w64 (MSYS2 / llvm-mingw) or clang, not cl.exe.
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  message(FATAL_ERROR "MSVC (cl.exe) is not supported. On Windows use MinGW-w64 (MSYS2 mingw64) or clang.")
+endif()
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+# Desktop: link a fetched SDL3 statically so the game is one exe + assets/ (no SDL3.dll / libSDL3.so to ship).
+option(CS16_STATIC_SDL "Link the fetched SDL3 statically (desktop)" ON)
+
 # SDL3: use system package if present, otherwise fetch a pinned release.
 find_package(SDL3 QUIET CONFIG)
 if(NOT SDL3_FOUND)
@@ -11,6 +24,10 @@ if(NOT SDL3_FOUND)
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.2.10 GIT_SHALLOW TRUE)
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  if(NOT ANDROID AND CS16_STATIC_SDL)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  endif()
   FetchContent_MakeAvailable(SDL3)
 endif()
 
@@ -130,6 +147,44 @@ endforeach()
 if(NOT ANDROID)
   add_custom_command(TARGET cs16_sdl3 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:cs16_sdl3>/assets)
+
+  if(WIN32)
+    # No console window for the game (SDL's main-callbacks supplies WinMain); the test/tool executables keep theirs.
+    # Configure with -DCS16_CONSOLE=ON to get the log window back.
+    option(CS16_CONSOLE "Show a console window on Windows (SDL_Log output)" OFF)
+    if(NOT CS16_CONSOLE)
+      set_target_properties(cs16_sdl3 PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+    # MinGW: do not depend on libgcc / libstdc++ / winpthread DLLs.
+    if(MINGW)
+      target_link_options(cs16_sdl3 PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+    # A shared SDL3 (system package or CS16_STATIC_SDL=OFF): put SDL3.dll next to the exe.
+    if(TARGET SDL3::SDL3-shared)
+      add_custom_command(TARGET cs16_sdl3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:cs16_sdl3>)
+    endif()
+  elseif(UNIX AND NOT APPLE)
+    # Shared SDL3 shipped beside the exe is found without LD_LIBRARY_PATH.
+    set_target_properties(cs16_sdl3 PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+  endif()
+
+  # Portable package: cmake --install build --prefix dist && cpack  (zip on Windows, tar.gz on Linux)
+  install(TARGETS cs16_sdl3 RUNTIME DESTINATION .)
+  install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets DESTINATION .)
+  install(FILES ${CMAKE_SOURCE_DIR}/README.md DESTINATION .)
+  if(TARGET SDL3::SDL3-shared)
+    install(FILES $<TARGET_FILE:SDL3::SDL3-shared> DESTINATION .)
+  endif()
+  set(CPACK_PACKAGE_NAME "Counter-Droid")
+  set(CPACK_PACKAGE_FILE_NAME "Counter-Droid-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+  if(WIN32)
+    set(CPACK_GENERATOR ZIP)
+  else()
+    set(CPACK_GENERATOR TGZ)
+  endif()
+  set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+  include(CPack)
 endif()
 
 
