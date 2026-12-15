@@ -4,6 +4,12 @@
 //   Classic     Two teams, played in rounds. You get a freeze period (buy time), then everybody fights; a round ends when one team has
 //               nobody left alive (time up = the team with more players alive wins, then more health, else a draw). Dead players wait for the next round.
 //               First team to winRounds round wins takes the match. Team size is free: 1v1 .. 12v12 (you included).
+//   TeamDeathmatch  Two teams, no rounds: dead players respawn after a short delay; every kill scores for the killer's team. First team to
+//               fragLimit team kills, or the better team when the timer runs out. Team size is free: 1v1 .. 12v12 (you included).
+//   LastManStanding  Free for all in one long round, no respawns: a freeze (buy) period, then the last one alive wins. Every elimination shrinks the
+//               remaining clock (to at most kLmsBase + kLmsPerAlive seconds per survivor); when the clock runs out the healthiest survivor wins.
+//   Vip         Rounds like Classic, but the CT side has a VIP (one random living CT each round: pistol only, full armor) and the Ts must kill him.
+//               The VIP dying = T win; the VIP alive when the time is up (or every T dead) = CT win.
 //   Deathmatch  Free for all: every other player is your enemy, whatever team model they wear. Dead players respawn after a short delay
 //               at the spawn that is farthest from the living. First to fragLimit kills, or the best score when the timer runs out.
 #include <cstdio>
@@ -11,8 +17,16 @@
 
 namespace gm {
 
-enum class Mode { Classic, Deathmatch };
+enum class Mode { Classic = 0, Deathmatch = 1, TeamDeathmatch = 2, LastManStanding = 3, Vip = 4 };   // the value is also the menu / network index
+constexpr int kNumModes = 5;
+inline Mode modeFromIndex(int i) { return i >= 0 && i < kNumModes ? Mode(i) : Mode::Classic; }
+inline bool isFfa(Mode m) { return m == Mode::Deathmatch || m == Mode::LastManStanding; }                    // everybody against everybody, no sides
+inline bool roundBased(Mode m) { return m == Mode::Classic || m == Mode::Vip || m == Mode::LastManStanding; }   // freeze time, then one life until the round is decided
+inline bool respawning(Mode m) { return m == Mode::Deathmatch || m == Mode::TeamDeathmatch; }                  // the dead come back after a short delay
+inline bool teamSized(Mode m) { return !isFfa(m); }                                                            // the size setting is "players per team"
 enum class Phase { Freeze, Live, RoundEnd, MatchEnd };   // Deathmatch is always Live until the match ends
+
+constexpr float kLmsBase = 20.f, kLmsPerAlive = 10.f;   // Last Man Standing: after every elimination the clock is capped to base + perAlive * survivors
 
 constexpr int kMaxPerTeam = 12;       // 2 * 12 - 1 = 23 bots, bot::kMaxBots is 24
 constexpr int kMaxDmPlayers = 25;     // 24 bots + you
@@ -30,7 +44,7 @@ struct Config {
     bool friendlyFire = false;        // mp_friendlyfire
     bool botKnivesOnly = false;       // bot_knives_only
 
-    int bots() const { return mode == Mode::Classic ? 2 * perTeam - 1 : dmPlayers - 1; }
+    int bots() const { return teamSized(mode) ? 2 * perTeam - 1 : dmPlayers - 1; }
     void clamp() {
         perTeam = perTeam < 1 ? 1 : (perTeam > kMaxPerTeam ? kMaxPerTeam : perTeam);
         dmPlayers = dmPlayers < 2 ? 2 : (dmPlayers > kMaxDmPlayers ? kMaxDmPlayers : dmPlayers);
@@ -55,7 +69,7 @@ inline int optionCount(int i) {
                  default: return 2; }
 }
 inline const char* optionName(int i) {
-    static const char* const n[kNumOptions] = {"Round time", "Freeze time", "Rounds to win", "Frag limit", "Time limit (DM)", "Start money", "Friendly fire", "Bot knives only"};
+    static const char* const n[kNumOptions] = {"Round time", "Freeze time", "Rounds to win", "Frag limit", "Time limit", "Start money", "Friendly fire", "Bot knives only"};
     return n[i < 0 ? 0 : (i >= kNumOptions ? kNumOptions - 1 : i)];
 }
 inline std::string optionValue(int i, int idx) {
@@ -79,6 +93,15 @@ inline void applyOptions(Config& c, const int* o) {
     c.friendlyFire = at(OptFriendlyFire) != 0; c.botKnivesOnly = at(OptBotKnives) != 0;
 }
 
-inline const char* name(Mode m) { return m == Mode::Classic ? "Classic" : "Deathmatch"; }
+inline const char* name(Mode m) {
+    switch (m) {
+        case Mode::Classic: return "Classic";
+        case Mode::Deathmatch: return "Deathmatch";
+        case Mode::TeamDeathmatch: return "Team Deathmatch";
+        case Mode::LastManStanding: return "Last Man Standing";
+        case Mode::Vip: return "VIP Escort";
+    }
+    return "Classic";
+}
 
 }  // namespace gm

@@ -504,7 +504,7 @@ void Game::bots_afterTick() {
         }
         if (!b.remote && b.alive && !inputLocked()) { botGrenades(b); botLoot(b); }
     }
-    if (!classic()) {                                              // Classic: the dead wait for the next round
+    if (!roundBased()) {                                           // round modes: the dead wait for the next round
         for (const auto& bp : bots_.bots()) if (!bp->remote && !bp->alive && time_ - bp->diedAt >= kRespawnDelay) respawnBot(*bp);
         if (dead_ && time_ - diedAt_ >= kRespawnDelay && !(active_ && phase_ == gm::Phase::MatchEnd)) respawnPlayer();
     }
@@ -1444,17 +1444,23 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
     eco_.setMoney(cfg_.startMoney);                                // mp_startmoney
     bots_.setStartMoney(cfg_.startMoney); bots_.setKnivesOnly(cfg_.botKnivesOnly);   // bot_knives_only
     active_ = true; round_ = 0; wins_[0] = wins_[1] = 0; banner_.clear();
-    const bool dm = cfg_.mode == gm::Mode::Deathmatch;
+    const bool dm = gm::isFfa(cfg_.mode);                          // Deathmatch / Last Man Standing: everybody against everybody
+    vipId_ = -1; lmsAlivePrev_ = 0;
     bots_.setFreeForAll(dm);
     if (!noBots_) ensureNav();                                     // multiplayer: the other seats are humans, nobody needs the graph
     if (dm) {
         for (int i = 0; i < cfg_.dmPlayers - 1; ++i) addBot(i % 2 == 0);          // both models, no sides
-        phase_ = gm::Phase::Live; phaseT_ = cfg_.timeLimit;
-        newRound(); buyTimeLeft_ = eco::kBuyTime;
+        if (cfg_.mode == gm::Mode::Deathmatch) {
+            phase_ = gm::Phase::Live; phaseT_ = cfg_.timeLimit;
+            newRound(); buyTimeLeft_ = eco::kBuyTime;
+        } else beginRound();                                       // Last Man Standing: freeze (buy) time, then one life each
     } else {
         for (int i = 0; i < cfg_.perTeam; ++i) addBot(!ct);                       // the enemy team
         for (int i = 0; i < cfg_.perTeam - 1; ++i) addBot(ct);                    // your mates
-        beginRound();
+        if (cfg_.mode == gm::Mode::TeamDeathmatch) {                              // no rounds: spawn, buy any time, respawn after a death
+            phase_ = gm::Phase::Live; phaseT_ = cfg_.timeLimit;
+            newRound(); buyTimeLeft_ = eco::kBuyTime;
+        } else beginRound();                                                      // Classic / VIP
     }
     ++matchSerial_; sentPhase_ = int(phase_); sentRound_ = round_; clockT_ = 0.f; netRounds_.clear();
     for (const auto& b : bots_.bots()) { b->kills = b->deaths = 0; }                                   // humans on other devices start the match at 0 too
@@ -1463,6 +1469,7 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
 
 // Classic: everybody back to their spawn with full health. The dead lose their gear and buy again, survivors keep theirs.
 void Game::beginRound() {
+    const int prevVip = vipId_; vipId_ = -1;                       // last round's VIP lost his special gear: he shops like everybody else now
     ++round_; drops_.clear(); lastWinner_ = -1;                    // the floor is swept clean every round
     swapSpawns_ = classic() && ((round_ - 1) & 1) != 0;            // every round CT and T trade spawn locations (round 1 normal, 2 swapped, ...)
     phase_ = gm::Phase::Freeze; phaseT_ = cfg_.freezeTime; banner_.clear();
@@ -1474,16 +1481,67 @@ void Game::beginRound() {
         syncActors();
         float o[3], yaw = 0;
         if (!findSpawn(b.ct, o, yaw, b.id)) { SDL_Log("round %d: no free spawn spot for %s", round_, b.name.c_str()); continue; }
-        const bool wasDead = !b.alive;
+        const bool wasDead = !b.alive || b.id == prevVip;
         b.spawn(o, yaw);                                           // full health, back on its feet
         if (wasDead) { b.eco.onDeath(); b.buyGear(); }             // new gear from the money it has (round bonus already paid)
     }
     syncActors();
-    if (dead_) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); }
+    if (dead_ || prevVip == kActorPlayer) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); if (prevVip == kActorPlayer) eco_.setArmor(0, false); }
     health_ = 100;
     respawn(ct_);                                                  // team spawn, buy timer back to full
     if (autoBuy_ && favorite_.valid) buyLoadout(favorite_);        // Options: autobuy every round
     if (arsenal_.current() == cs::Id::Knife) arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
+    if (cfg_.mode == gm::Mode::Vip && netRole_ != 2) pickVip();      // a client learns the result from the host's messages, it never picks
+    if (cfg_.mode == gm::Mode::LastManStanding) lmsAlivePrev_ = lmsAlive();
+}
+
+// VIP mode: one random living CT (you included) is this round's VIP. He gets a pistol and full armor and cannot buy; the guards
+// walk to him and the Ts hunt him. Humans on other devices are never picked: their gear is theirs to manage.
+void Game::pickVip() {
+    vipId_ = -1;
+    std::vector<int> c;
+    if (ct_ && !dead_) c.push_back(kActorPlayer);
+    for (const auto& b : bots_.bots()) if (b->ct && b->alive && !b->remote) c.push_back(b->id);
+    if (c.empty()) return;
+    vipId_ = c[std::min(c.size() - 1, size_t(dropRnd() * float(c.size())))];
+    if (vipId_ == kActorPlayer) {
+        arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol();
+        arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
+        eco_.setArmor(100, true); health_ = 100;
+    } else if (bot::Bot* v = bots_.byId(vipId_)) v->makeVip();
+    for (const auto& bp : bots_.bots()) {
+        bot::Bot& b = *bp;
+        b.vipSelf = b.id == vipId_;
+        b.vipGuard = b.ct;
+        b.vipTarget = b.id == vipId_ ? -1 : vipId_;
+    }
+    SDL_Log("vip: %s", vipName().c_str());
+}
+
+std::string Game::vipName() const {
+    if (vipId_ < 0) return std::string();
+    if (vipId_ == kActorPlayer) return playerName_;
+    const bot::Bot* b = bots_.byId(vipId_);
+    return b ? b->name : std::string();
+}
+
+bool Game::actorAlive(int actorId) const {
+    if (actorId == kActorPlayer) return !dead_;
+    const bot::Bot* b = bots_.byId(actorId);
+    return b && b->alive;
+}
+
+int Game::lmsAlive() const {
+    int n = dead_ ? 0 : 1;
+    for (const auto& b : bots_.bots()) n += b->alive;
+    return n;
+}
+
+// Team Deathmatch: the score of a side is the sum of the kills of its members (shown through the same wins_[] the round modes use, and sent that way).
+void Game::syncTeamScore() {
+    wins_[0] = wins_[1] = 0;
+    wins_[ct_ ? 1 : 0] += kills_;
+    for (const auto& b : bots_.bots()) wins_[b->ct ? 1 : 0] += b->kills;
 }
 
 void Game::applyRoundEnd(int winner) {
@@ -1533,7 +1591,17 @@ void Game::modeTick(float dt) {
     phaseT_ -= dt;
     if (netRole_ == 2) {                                           // client: the host decides everything, we only count the clock down for display
         if (phaseT_ < 0.f) phaseT_ = 0.f;
-        if (cfg_.mode == gm::Mode::Deathmatch) buyTimeLeft_ = eco::kBuyTime;
+        if (gm::respawning(cfg_.mode)) buyTimeLeft_ = eco::kBuyTime;
+        return;
+    }
+    if (cfg_.mode == gm::Mode::TeamDeathmatch) {
+        if (phase_ == gm::Phase::MatchEnd) { if (phaseT_ <= 0.f) startMatch(cfg_, ct_, botSkill_); return; }
+        buyTimeLeft_ = eco::kBuyTime;                              // buy any time
+        if (noBots_ && (members(false) == 0 || members(true) == 0)) { phaseT_ = cfg_.timeLimit; return; }   // multiplayer: the clock starts when both sides have somebody
+        syncTeamScore();
+        static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+        if (wins_[0] >= cfg_.fragLimit || wins_[1] >= cfg_.fragLimit || phaseT_ <= 0.f)
+            endMatch(wins_[0] == wins_[1] ? std::string("Match draw") : std::string(teamName[wins_[1] > wins_[0] ? 1 : 0]) + " win the match");
         return;
     }
     if (cfg_.mode == gm::Mode::Deathmatch) {
@@ -1550,8 +1618,33 @@ void Game::modeTick(float dt) {
         if (phaseT_ <= 0.f) { phase_ = gm::Phase::Live; phaseT_ = cfg_.roundTime; banner_.clear(); bots_.setCombat(true); bots_.setWander(true); }
         break;
     case gm::Phase::Live: {
+        if (cfg_.mode == gm::Mode::LastManStanding) {              // one life each; the last one alive wins, every elimination shrinks the clock
+            if (noBots_ && bots_.count() == 0) { phaseT_ = cfg_.roundTime; break; }                           // multiplayer: wait until somebody else is here
+            if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) break;
+            const int alive = lmsAlive();
+            if (alive < lmsAlivePrev_) {
+                const float cap = gm::kLmsBase + gm::kLmsPerAlive * float(alive);
+                if (phaseT_ > cap) phaseT_ = cap;
+            }
+            lmsAlivePrev_ = alive;
+            if (alive <= 1 || phaseT_ <= 0.f) {
+                std::string who; int bestHp = -1, bestKills = -1;
+                auto consider = [&](const std::string& n, int hp, int k) { if (hp > bestHp || (hp == bestHp && k > bestKills)) { bestHp = hp; bestKills = k; who = n; } };
+                if (!dead_) consider(playerName_, std::max(health_, 0), kills_);
+                for (const auto& b : bots_.bots()) if (b->alive) consider(b->name, std::max(b->health, 0), b->kills);
+                if (who.empty()) lmsFinish("Nobody is left standing");
+                else lmsFinish(who == playerName_ ? std::string(alive <= 1 ? "You are the last one standing" : "You win on health") : who + (alive <= 1 ? " is the last one standing" : " wins on health"));
+            }
+            break;
+        }
         if (noBots_ && (members(false) == 0 || members(true) == 0)) { phaseT_ = cfg_.roundTime; break; }   // multiplayer: wait until both sides have a player
         if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) break;                                          // let the others' "alive" reports of the new round arrive first
+        if (cfg_.mode == gm::Mode::Vip) {                          // the Ts must kill the VIP; he has to live until the time is up (or every T is dead)
+            if (vipId_ < 0) { phaseT_ = cfg_.roundTime; break; }   // nobody to protect yet (multiplayer: no CT of this device)
+            if (!actorAlive(vipId_)) finishRound(0);
+            else if (aliveCount(false) == 0 || phaseT_ <= 0.f) finishRound(1);
+            break;
+        }
         const int t = aliveCount(false), c = aliveCount(true);
         if (t == 0 && c == 0) finishRound(-1);
         else if (t == 0) finishRound(1);
@@ -1585,13 +1678,13 @@ void Game::netRoundIn(const NetRound& n) {
     if (netRole_ != 2 || !active_ || n.phase < 0 || n.phase > int(gm::Phase::MatchEnd)) return;
     const gm::Phase ph = gm::Phase(n.phase);
     const gm::Phase before = phase_;
-    if (classic()) {
+    if (roundBased()) {
         if (ph == gm::Phase::Freeze && (n.round != round_ || before != gm::Phase::Freeze)) { round_ = n.round - 1; beginRound(); }   // a new round: back to the (swapped) spawn
         else if (n.round != round_) {                                                                 // joined in the middle of a round / missed a message
             round_ = n.round; swapSpawns_ = ((round_ - 1) & 1) != 0;
             if (ph == gm::Phase::Live && !dead_) { dead_ = true; health_ = 0; diedAt_ = time_; }     // sit this round out
         }
-        if (before == gm::Phase::Live && (ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) && n.winner >= -1 && n.winner <= 1) applyRoundEnd(n.winner);
+        if (before == gm::Phase::Live && (ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) && n.winner >= -1 && n.winner <= 1 && cfg_.mode != gm::Mode::LastManStanding) applyRoundEnd(n.winner);
     }
     wins_[0] = n.wins[0]; wins_[1] = n.wins[1];
     phase_ = ph;

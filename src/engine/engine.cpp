@@ -127,7 +127,7 @@ bool Engine::init(int w, int h, const char* title) {
     playerView_.load(assets + "models/player/", mdl::defaultFileReader());
     buildStandIns();
     setStandIns(true);
-    if (const char* md = std::getenv("CS16_MODE")) settings_.mode = (md[0] == 'd' || md[0] == 'D') ? 1 : 0;            // default for New Game: classic | dm
+    if (const char* md = std::getenv("CS16_MODE")) { const char c0 = char(std::tolower(md[0])); settings_.mode = c0 == 'd' ? 1 : c0 == 't' ? 2 : c0 == 'l' ? 3 : c0 == 'v' ? 4 : 0; }   // default for New Game: classic | dm | tdm | lms | vip
     if (const char* np = std::getenv("CS16_PLAYERS")) { const int n = std::atoi(np); if (n > 0) { settings_.perTeam = std::clamp(n, 1, gm::kMaxPerTeam); settings_.dmPlayers = std::clamp(n, 2, gm::kMaxDmPlayers); } }
     if (const char* sk = std::getenv("CS16_BOT_SKILL")) { const int s = bot::parseSkill(sk); if (s >= 0) settings_.botSkill = s; }   // best|good|medium|worse|bad|expert|mixed
     loadSettings(); loadLoadout(); refreshNative(); applyVideo(); applyLook(); game_.setPlayerName(settings_.name);
@@ -209,7 +209,7 @@ void Engine::runMenu(MainMenu::Action a) {
         botAnim_.clear();
         game_.setNoBots(net_.active());                         // LAN session running: no computer players, the other seats are humans
         game_.setNetRole(net_.mode() == Net::Mode::Host ? 1 : net_.mode() == Net::Mode::Client ? 2 : 0);
-        {   gm::Config c; c.mode = settings_.mode == 1 ? gm::Mode::Deathmatch : gm::Mode::Classic; c.perTeam = settings_.perTeam; c.dmPlayers = settings_.dmPlayers; gm::applyOptions(c, settings_.opt);
+        {   gm::Config c; c.mode = gm::modeFromIndex(settings_.mode); c.perTeam = settings_.perTeam; c.dmPlayers = settings_.dmPlayers; gm::applyOptions(c, settings_.opt);
             if (net_.mode() == Net::Mode::Client && hasNetCfg_) c = netCfgToConfig(netCfg_);   // a client plays by the host's rules
             game_.startMatch(c, settings_.ct, settings_.botSkill); }
         { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
@@ -293,9 +293,9 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::ToggleFps: settings_.showFps = !settings_.showFps; break;
     case A::ToggleLeftHand: settings_.leftHand = !settings_.leftHand; break;   // Options > Game > Left hand: mirrors the view model (cl_righthand 0)
     case A::ToggleDebug: settings_.killScope ^= 1; break;     // Options > Kill messages: Everyone / My team
-    case A::CycleMode: settings_.mode ^= 1; break;
+    case A::CycleMode: settings_.mode = (settings_.mode + 1) % gm::kNumModes; break;
     case A::CycleSize:                                    // takes effect on the next New Game
-        if (settings_.mode == 0) settings_.perTeam = settings_.perTeam % gm::kMaxPerTeam + 1;
+        if (gm::teamSized(gm::modeFromIndex(settings_.mode))) settings_.perTeam = settings_.perTeam % gm::kMaxPerTeam + 1;
         else settings_.dmPlayers = settings_.dmPlayers >= gm::kMaxDmPlayers ? 2 : settings_.dmPlayers + 1;
         break;
     case A::CycleOption: {                                 // Options > Game options; takes effect on the next New Game
@@ -685,7 +685,7 @@ void Engine::frame() {
         }
         const bool mine = game_.isCT();
         if (settings_.killScope == 1 && !(ev.killerCt == mine || ev.victimYou) ) continue;
-        if (settings_.killScope == 1 && game_.modeActive() && game_.modeConfig().mode == gm::Mode::Deathmatch && !(ev.killerYou || ev.victimYou)) continue;
+        if (settings_.killScope == 1 && game_.modeActive() && gm::isFfa(game_.modeConfig().mode) && !(ev.killerYou || ev.victimYou)) continue;
         killCount_ += 1;
         const SDL_Color col = ev.killerYou ? SDL_Color{255, 235, 140, 255} : ev.victimYou ? SDL_Color{255, 120, 100, 255} : SDL_Color{230, 230, 230, 255};
         chat_.add(killmsg::make(ev.killer, ev.victim, ev.weapon, ev.headshot, killCount_), col);
@@ -795,16 +795,25 @@ void Engine::frame() {
         if (game_.modeActive()) {   // game mode HUD: score, round / match state, announcements, free-for-all leaderboard
             const gm::Config& cf = game_.modeConfig();
             char b[96];
-            if (cf.mode == gm::Mode::Classic) {
-                std::snprintf(b, sizeof b, "T %d  -  %d CT", game_.teamWins(false), game_.teamWins(true));
+            const bool teamHud = !gm::isFfa(cf.mode);   // Classic, VIP, Team Deathmatch: two sides
+            if (teamHud) {
+                if (cf.mode == gm::Mode::TeamDeathmatch) std::snprintf(b, sizeof b, "Team Deathmatch - first to %d   T %d  -  %d CT", cf.fragLimit, game_.teamWins(false), game_.teamWins(true));
+                else std::snprintf(b, sizeof b, "T %d  -  %d CT", game_.teamWins(false), game_.teamWins(true));
                 centered(b, 50.f, 255, 235, 140);
-                if (game_.phase() == gm::Phase::Freeze && game_.banner().empty()) {
+                if (cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze && game_.banner().empty()) {
                     std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(), int(std::ceil(game_.phaseTimeLeft())));
                     centered(b, H * 0.28f, 255, 235, 140);
                 }
+                if (cf.mode == gm::Mode::Vip && game_.phase() != gm::Phase::MatchEnd && game_.phase() != gm::Phase::RoundEnd && game_.vipId() >= 0) {   // who the VIP is, and what that means for your side
+                    if (game_.youAreVip()) std::snprintf(b, sizeof b, "You are the VIP - stay alive!");
+                    else if (game_.isCT()) std::snprintf(b, sizeof b, "Protect the VIP: %.15s", game_.vipName().c_str());
+                    else std::snprintf(b, sizeof b, "Kill the VIP: %.15s", game_.vipName().c_str());
+                    if (game_.youAreVip() || game_.isCT()) centered(b, 60.f, 120, 170, 255); else centered(b, 60.f, 255, 170, 60);
+                }
             } else {
                 const std::vector<Game::Standing> st = game_.standings();
-                std::snprintf(b, sizeof b, "Deathmatch - first to %d frags", cf.fragLimit);
+                if (cf.mode == gm::Mode::LastManStanding) std::snprintf(b, sizeof b, "Last Man Standing - %d alive", game_.lmsAlive());
+                else std::snprintf(b, sizeof b, "Deathmatch - first to %d frags", cf.fragLimit);
                 centered(b, 50.f, 255, 235, 140);
                 float ly = 76.f; size_t you = 0;
                 for (size_t i = 0; i < st.size(); ++i) if (st[i].you) you = i;
@@ -815,7 +824,7 @@ void Engine::frame() {
                 }
                 if (you >= 5) { std::snprintf(b, sizeof b, "%zu. %-15s %3d", you + 1, "You", st[you].kills); SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255); SDL_RenderDebugText(renderer_, 56.f, ly, b); }
             }
-            const bool finalBoard = cf.mode == gm::Mode::Classic && game_.phase() == gm::Phase::MatchEnd;
+            const bool finalBoard = teamHud && game_.phase() == gm::Phase::MatchEnd;
             if (!finalBoard && !game_.banner().empty()) centered(game_.banner(), H * 0.28f, 255, 235, 140);
             if (finalBoard) {                                       // final scoreboard: who won, MVP, most kills, everybody's kills / deaths
                 const Game::MatchSummary ms = game_.matchSummary();
@@ -832,7 +841,7 @@ void Engine::frame() {
                 else if (ms.winner == 1) centered("COUNTER-TERRORISTS WIN", y, 120, 170, 255);
                 else centered("TERRORISTS WIN", y, 255, 170, 60);
                 y += lh;
-                std::snprintf(b, sizeof b, "Rounds   T %d - %d CT", ms.wins[0], ms.wins[1]); centered(b, y, 210, 214, 200); y += lh + 3.f;
+                std::snprintf(b, sizeof b, "%s   T %d - %d CT", cf.mode == gm::Mode::TeamDeathmatch ? "Score " : "Rounds", ms.wins[0], ms.wins[1]); centered(b, y, 210, 214, 200); y += lh + 3.f;
                 if (ms.mvp >= 0) { const auto& e = ms.table[size_t(ms.mvp)]; std::snprintf(b, sizeof b, "MVP: %.15s (%s)  %dK %dD", e.name.c_str(), e.ct ? "CT" : "T", e.kills, e.deaths); centered(b, y, 255, 235, 140); y += lh; }
                 if (ms.mostKills >= 0) { const auto& e = ms.table[size_t(ms.mostKills)]; std::snprintf(b, sizeof b, "Most kills: %.15s  %d", e.name.c_str(), e.kills); centered(b, y, 255, 235, 140); y += lh + 3.f; }
                 const float tx = std::floor(W * 0.5f - 15.f * 8.f - 8.f);
@@ -868,7 +877,7 @@ void Engine::frame() {
         }
         if (game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
-            if (game_.modeActive() && game_.modeConfig().mode == gm::Mode::Classic) centered("Waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
+            if (game_.roundBased()) centered(game_.modeConfig().mode == gm::Mode::LastManStanding ? "Out - waiting for the last one standing" : "Waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
         }
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     }
@@ -964,6 +973,7 @@ void Engine::frame() {
         for (const Game::Standing& e : game_.standings())
             rows.push_back({e.name, e.kills, e.deaths, e.you, e.ct, e.alive, e.bot, e.bot ? -1 : e.you ? (online && net_.mode() == Net::Mode::Client ? ping : 0) : (online ? ping : -1)});
         ui::ScoreInfo info; info.ffa = game_.freeForAll(); info.classic = game_.modeActive() && !info.ffa;
+        info.rounds = !game_.modeActive() || game_.modeConfig().mode != gm::Mode::TeamDeathmatch; info.modeName = game_.modeActive() ? gm::name(game_.modeConfig().mode) : "Deathmatch";
         info.round = game_.roundNumber(); info.winsT = game_.teamWins(false); info.winsCT = game_.teamWins(true);
         ui::drawScoreboard(renderer_, w, h, sx, rows, info);
     }
@@ -1233,7 +1243,7 @@ void Engine::drawTopDown(int w, int h) {
 }
 
 static gm::Config netCfgToConfig(const Net::CfgMsg& m) {
-    gm::Config c; c.mode = m.mode == 1 ? gm::Mode::Deathmatch : gm::Mode::Classic; c.perTeam = m.perTeam; c.dmPlayers = m.dmPlayers; c.winRounds = m.winRounds; c.fragLimit = m.fragLimit;
+    gm::Config c; c.mode = gm::modeFromIndex(m.mode); c.perTeam = m.perTeam; c.dmPlayers = m.dmPlayers; c.winRounds = m.winRounds; c.fragLimit = m.fragLimit;
     c.timeLimit = m.timeLimit; c.freezeTime = m.freezeTime; c.roundTime = m.roundTime; c.endDelay = m.endDelay; c.matchEndDelay = m.matchEndDelay; c.startMoney = m.startMoney;
     c.friendlyFire = m.friendlyFire != 0; c.botKnivesOnly = m.botKnives != 0; c.clamp(); return c;
 }
@@ -1355,7 +1365,7 @@ void Engine::netSync(float dt) {
         if (game_.matchSerial() != sentMatch_) {                                  // a match (re)started: everybody gets the rules
             sentMatch_ = game_.matchSerial();
             const gm::Config& c = game_.modeConfig(); Net::CfgMsg m;
-            m.mode = c.mode == gm::Mode::Deathmatch ? 1 : 0; m.perTeam = (unsigned char)c.perTeam; m.dmPlayers = (unsigned char)c.dmPlayers; m.friendlyFire = c.friendlyFire; m.botKnives = c.botKnivesOnly;
+            m.mode = (unsigned char)int(c.mode); m.perTeam = (unsigned char)c.perTeam; m.dmPlayers = (unsigned char)c.dmPlayers; m.friendlyFire = c.friendlyFire; m.botKnives = c.botKnivesOnly;
             m.winRounds = c.winRounds; m.fragLimit = c.fragLimit; m.startMoney = c.startMoney; m.timeLimit = c.timeLimit; m.freezeTime = c.freezeTime; m.roundTime = c.roundTime;
             m.endDelay = c.endDelay; m.matchEndDelay = c.matchEndDelay; std::snprintf(m.map, sizeof m.map, "%s", curMap_.c_str());
             net_.sendCfg(m);

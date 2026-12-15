@@ -66,7 +66,7 @@ public:
     bool isCT() const { return ct_; }
     float buyTimeLeft() const { return buyTimeLeft_; }
     bool inBuyZone() const;                                    // standing in your own base (around your team's spawns)
-    bool canShop() const { return !dead_ && buyTimeLeft_ > 0.f && inBuyZone(); }
+    bool canShop() const { return !dead_ && buyTimeLeft_ > 0.f && inBuyZone() && !youAreVip(); }   // the VIP has to make do with his pistol
     bool weaponInReach() const;                                // a dropped weapon the pickup button could take
     eco::Result lastBuyResult() const { return lastBuy_; }
     unsigned buySerial() const { return buySerial_; }          // bumps on every buy attempt (the UI shows a toast when it changes)
@@ -98,7 +98,13 @@ public:
     void startMatch(const gm::Config& cfg, bool ct, int botSkill = 1);
     bool modeActive() const { return active_; }
     const gm::Config& modeConfig() const { return cfg_; }
-    bool freeForAll() const { return active_ && cfg_.mode == gm::Mode::Deathmatch; }
+    bool freeForAll() const { return active_ && gm::isFfa(cfg_.mode); }                                  // Deathmatch / Last Man Standing: no sides
+    bool roundBased() const { return active_ && gm::roundBased(cfg_.mode); }                             // Classic / VIP / Last Man Standing: freeze time, one life per round
+    bool vipMode() const { return active_ && cfg_.mode == gm::Mode::Vip; }
+    int vipId() const { return vipId_; }                                                                 // actor id of this round's VIP (kActorPlayer = you), -1 none
+    bool youAreVip() const { return vipMode() && vipId_ == 0; }
+    std::string vipName() const;                                                                         // "" when there is no VIP
+    int lmsAlive() const;                                                                                // Last Man Standing: how many are still alive
     gm::Phase phase() const { return phase_; }
     float phaseTimeLeft() const { return phaseT_ > 0.f ? phaseT_ : 0.f; }     // Freeze / Live / RoundEnd / MatchEnd countdown; Deathmatch: match time left
     int roundNumber() const { return round_; }
@@ -380,6 +386,11 @@ private:
     int botSkill_ = 1; bool noBots_ = false;
     int members(bool ct) const { return bots_.count(ct) + (ct_ == ct ? 1 : 0); }   // everybody on a side, you included
     bool classic() const { return active_ && cfg_.mode == gm::Mode::Classic; }
+    int vipId_ = -1, lmsAlivePrev_ = 0;
+    void pickVip();                                                             // VIP mode: one random living CT becomes the VIP (pistol only, full armor)
+    bool actorAlive(int actorId) const;
+    void syncTeamScore();                                                       // Team Deathmatch: wins_[] = the kills of each side
+    void lmsFinish(const std::string& text) { endMatch(text); }
     void modeTick(float dt);
     void beginRound();
     void finishRound(int winner);                                               // winner: 0 T, 1 CT, -1 nobody

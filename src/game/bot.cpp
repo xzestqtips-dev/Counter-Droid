@@ -123,6 +123,13 @@ void Bot::giveLoadout(cs::Id primary) {
     weapon = cs::name(arsenal.current());
 }
 
+void Bot::makeVip() {
+    giveLoadout(cs::Id::None);                                 // knife + team pistol, nothing else
+    eco.setArmor(100, true);
+    heNades = flashNades = smokeNades = 0;
+    health = 100;
+}
+
 // CS-style shopping: stipend for the new life, the best primary on the list it can afford, then armor with what is left.
 void Bot::buyNades() {
     heNades = flashNades = smokeNades = 0;
@@ -297,6 +304,33 @@ bool Bot::newGoalTo(int node) {
 // Pick a random far-away goal and a path to it (a few tries). Spread over time: a failed attempt waits before the next one.
 bool Bot::newGoal() {
     spotGoal_ = false;
+    // VIP mode: the VIP waits close to his own base; guards walk to him; hunters walk to where he is.
+    if (vipSelf && hasBase_ && !ffa) {
+        nav_->nearby(ownBase_, 600.f, 120.f, nearTmp_);
+        for (int tries = 0; tries < 8 && !nearTmp_.empty(); ++tries) {
+            const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
+            if (newGoalTo(n)) return true;
+        }
+    }
+    if (vipTarget >= 0 && others_ && !ffa && (rnd() % 3u) != 0) {
+        for (const Contact& o : *others_) {
+            if (o.id != vipTarget || !o.alive) continue;
+            if (std::hypot(o.pos[0] - origin[0], o.pos[1] - origin[1]) < (vipGuard ? 300.f : 150.f)) break;   // already there: carry on as usual
+            if (vipGuard) {                                                                                  // guards stand near him, not on top of him
+                nav_->nearby(o.pos, 300.f, 60.f, nearTmp_);
+                for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
+                    const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
+                    const float* q = nav_->node(n).p;
+                    if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 100.f) continue;
+                    if (newGoalTo(n)) return true;
+                }
+            } else {
+                const int n = nav_->nearest(o.pos, 300.f);
+                if (n >= 0 && newGoalTo(n)) return true;
+            }
+            break;
+        }
+    }
     // Hunt: nothing seen or heard for a while (the round drags on) -> go to where a living enemy is, instead of roaming at random.
     if (combat_ && others_ && now_ - std::max(lastSeenT_, spawnT_) > 25.0 && (rnd() & 1u)) {
         std::vector<const Contact*> foes;

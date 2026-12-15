@@ -14,7 +14,7 @@
 namespace ui {
 
 struct ScoreRow { std::string name; int kills = 0, deaths = 0; bool you = false, ct = false, alive = true, bot = true; int ping = -1; };   // ping -1 = unknown ("--")
-struct ScoreInfo { bool ffa = false, classic = false; int round = 0, winsT = 0, winsCT = 0; };
+struct ScoreInfo { bool ffa = false, classic = false, rounds = true; int round = 0, winsT = 0, winsCT = 0; const char* modeName = "Deathmatch"; };   // rounds false: the wins are a team score (Team Deathmatch)
 
 // sx = horizontal stretch of the 4:3 picture (1 when not stretched), same factor the HUD uses.
 inline void drawScoreboard(SDL_Renderer* r, int w, int h, float sx, const std::vector<ScoreRow>& rows, const ScoreInfo& info) {
@@ -44,9 +44,10 @@ inline void drawScoreboard(SDL_Renderer* r, int w, int h, float sx, const std::v
     // title: game name on the left, round and round wins on the right (Classic)
     text(tx, y, 255, 255, 255, 255, "COUNTER DROID");
     if (info.classic) {
-        std::snprintf(b, sizeof b, "Round %d  T %d - %d CT", info.round, info.winsT, info.winsCT);
+        if (info.rounds) std::snprintf(b, sizeof b, "Round %d  T %d - %d CT", info.round, info.winsT, info.winsCT);
+        else std::snprintf(b, sizeof b, "%s  T %d - %d CT", info.modeName, info.winsT, info.winsCT);
         text(tx + float(kChars - int(std::strlen(b))) * 8.f, y, 255, 235, 140, 255, b);
-    } else if (info.ffa) text(tx + float(kChars - 10) * 8.f, y, 255, 235, 140, 255, "Deathmatch");
+    } else if (info.ffa) text(tx + float(kChars - int(std::strlen(info.modeName))) * 8.f, y, 255, 235, 140, 255, info.modeName);
     y += kLine + kGap;
 
     auto block = [&](const std::vector<const ScoreRow*>& v, const char* title, bool ffa, Uint8 cr, Uint8 cg, Uint8 cb) {

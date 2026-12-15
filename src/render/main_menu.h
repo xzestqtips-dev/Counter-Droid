@@ -25,7 +25,7 @@ struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, sh
     int keys[ui::kNumBinds] = {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT,
                                SDL_SCANCODE_E, SDL_SCANCODE_B, SDL_SCANCODE_G, SDL_SCANCODE_T};   // Options > Keyboard (ui::Bind order)
     int res = ui::kDefaultRes, aspect = 0, stretch = 1;   // aspect: 0 Normal (4:3) / 1 Widescreen; stretch: 1 = fill the whole screen (no black bars), 0 = keep the picture's shape with bars
-};   // opt = value-table indices of Options > Game options (gm::applyOptions)   // model: 0..3 within the team; botSkill 0 best .. 4 bad, 5 expert, 6 mixed (ui::kDifficulty*); mode 0 Classic / 1 Deathmatch, perTeam (Classic, you included), dmPlayers (Deathmatch, you included)
+};   // opt = value-table indices of Options > Game options (gm::applyOptions)   // model: 0..3 within the team; botSkill 0 best .. 4 bad, 5 expert, 6 mixed (ui::kDifficulty*); mode = gm::Mode index (0 Classic, 1 Deathmatch, 2 Team Deathmatch, 3 Last Man Standing, 4 VIP), perTeam (Classic, you included), dmPlayers (Deathmatch, you included)
 
 class MainMenu {
 public:
@@ -82,7 +82,7 @@ private:
     bool editing_ = false; std::string edit_;
     bool lanRouter_ = false, ipEditing_ = false; std::string ip_ = "192.168.43.1", ipEdit_, status_, netInfo_;   // 192.168.43.1 = the usual Android hotspot gateway
     bool hostLan_ = false;                                     // New Game page: "Server" row, false = single player, true = host a LAN server
-    bool dm_ = false;                                          // Game Mode page: Deathmatch shows other options than Classic (set each draw / on CycleMode)
+    int mode_ = 0;                                             // Game Mode page: the mode shown (a gm::Mode index; set each draw / on CycleMode), each mode lists its own options
     int modeOptions(int* out) const;                           // the gm::Opt ids shown for the current mode; returns how many
     int modeOptCount() const { int t[gm::kNumOptions]; return modeOptions(t); }
     int modeNextRow() const { return 5 + modeOptCount(); }     // rows: Mode, Size, Difficulty, options..., Server, Back, Next

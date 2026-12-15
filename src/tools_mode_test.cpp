@@ -1,5 +1,5 @@
 // Headless check of the game modes: ./mode_test [assets dir/] [map]
-// Classic (teams, freeze, rounds, match end) and Deathmatch (free for all, frags, respawn, match end).
+// Classic (teams, freeze, rounds, match end), Deathmatch (free for all, frags, respawn, match end), Team Deathmatch, Last Man Standing, VIP.
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -127,6 +127,94 @@ int main(int argc, char** argv) {
         Game g; g.init(assets, mapName, false); g.startMatch(c, true, 4);
         run(g, 2.3f);
         check(g.phase() == gm::Phase::MatchEnd, "time limit ends the match");
+    }
+
+    // ---------------------------------------------------------------- Team Deathmatch
+    gm::Config tdm; tdm.mode = gm::Mode::TeamDeathmatch; tdm.perTeam = 3; tdm.fragLimit = 3; tdm.timeLimit = 60.f; tdm.matchEndDelay = 3.f;
+    {
+        Game g; g.init(assets, mapName, false); g.startMatch(tdm, true, 1);          // you = CT
+        check(g.modeActive() && !g.freeForAll() && !g.roundBased(), "TDM: teams matter, no rounds");
+        check(g.bots().size() == 5 && g.botManager().count(false) == 3 && g.botManager().count(true) == 2, "TDM 3v3: you + 2 mates vs 3 enemies");
+        check(g.phase() == gm::Phase::Live && g.teamWins(true) == 0 && g.teamWins(false) == 0, "TDM is live straight away at 0 - 0");
+        bot::Bot* foe = nullptr; for (const auto& x : g.bots()) if (!x->ct) { foe = x.get(); break; }
+        check(foe && g.damage(kActorPlayer, foe->id, 500.f, 2, cs::Id::AK47) && !foe->alive, "TDM: you can kill an enemy");
+        run(g, 0.05f);
+        check(g.teamWins(true) == 1, "TDM: the kill scores for your team");
+        run(g, 3.2f);
+        check(foe->alive && foe->health == 100, "TDM: the dead respawn after the delay (no rounds)");
+        killSide(g, false); run(g, 0.05f);
+        check(g.phase() == gm::Phase::MatchEnd && contains(g.banner(), "Counter-Terrorists win"), "TDM: the team that reaches the frag limit wins");
+        run(g, 3.2f);
+        check(g.phase() == gm::Phase::Live && g.teamWins(true) == 0 && g.kills() == 0, "TDM: the next match starts at 0 - 0");
+    }
+    {   // time limit: the better team wins, a tie is a draw
+        gm::Config c = tdm; c.fragLimit = 1000; c.timeLimit = 2.f;
+        Game g; g.init(assets, mapName, false); g.startMatch(c, false, 4);
+        run(g, 2.3f);
+        check(g.phase() == gm::Phase::MatchEnd, "TDM: time limit ends the match");
+    }
+
+    // ---------------------------------------------------------------- Last Man Standing
+    gm::Config lms; lms.mode = gm::Mode::LastManStanding; lms.dmPlayers = 4; lms.freezeTime = 2.f; lms.roundTime = 60.f; lms.matchEndDelay = 3.f;
+    {
+        Game g; g.init(assets, mapName, false); g.startMatch(lms, true, 1);
+        check(g.modeActive() && g.freeForAll() && g.roundBased(), "LMS: free for all, round based");
+        check(g.bots().size() == 3 && g.phase() == gm::Phase::Freeze && g.lmsAlive() == 4, "LMS: 4 players start in a freeze");
+        run(g, 2.3f);
+        check(g.phase() == gm::Phase::Live, "LMS: live after the freeze");
+        bot::Bot* a = g.bots()[0].get();
+        check(g.damage(kActorPlayer, a->id, 500.f, 2, cs::Id::AK47) && !a->alive, "LMS: you can eliminate a bot");
+        run(g, 0.05f);
+        check(g.phaseTimeLeft() <= gm::kLmsBase + gm::kLmsPerAlive * 3.f + 0.2f, "LMS: an elimination shrinks the clock");
+        run(g, 6.f);
+        check(!a->alive && g.lmsAlive() == 3, "LMS: nobody respawns");
+        for (size_t i = 1; i < g.bots().size(); ++i) if (g.bots()[i]->alive) g.damage(kActorPlayer, g.bots()[i]->id, 500.f, 2, cs::Id::AK47);
+        run(g, 0.05f);
+        check(g.phase() == gm::Phase::MatchEnd && contains(g.banner(), "last one standing"), "LMS: the last one alive wins the match");
+        run(g, 3.2f);
+        check(g.phase() == gm::Phase::Freeze && g.lmsAlive() == 4 && !g.dead(), "LMS: a new match starts with everybody back");
+    }
+    {   // you die: you stay dead
+        Game g; g.init(assets, mapName, false); g.startMatch(lms, true, 1);
+        run(g, 2.3f);
+        g.damage(g.bots()[0]->id, kActorPlayer, 500.f, 2, cs::Id::AK47);
+        run(g, 6.f);
+        check(g.dead() && g.phase() != gm::Phase::MatchEnd, "LMS: you stay dead, the match goes on without you");
+    }
+    {   // the clock runs out: the healthiest survivor wins
+        gm::Config c = lms; c.freezeTime = 0.5f; c.roundTime = 3.f;
+        Game g; g.init(assets, mapName, false); g.startMatch(c, true, 4);
+        run(g, 4.5f);
+        check(g.phase() == gm::Phase::MatchEnd && contains(g.banner(), "win"), "LMS: time up ends the match with a winner");
+    }
+
+    // ---------------------------------------------------------------- VIP
+    gm::Config vip; vip.mode = gm::Mode::Vip; vip.perTeam = 3; vip.freezeTime = 2.f; vip.roundTime = 20.f; vip.endDelay = 2.f; vip.matchEndDelay = 3.f; vip.winRounds = 2;
+    {
+        Game g; g.init(assets, mapName, false); g.startMatch(vip, false, 1);         // you = T, the VIP is one of the CT bots
+        check(g.vipMode() && g.roundBased() && !g.freeForAll(), "VIP: teams, rounds");
+        const bot::Bot* v = g.botManager().byId(g.vipId());
+        check(v && v->ct && g.vipId() > 0 && !g.youAreVip(), "VIP: a CT bot is the VIP when you are a T");
+        check(v && v->arsenal.inSlot(cs::Slot::Primary) == cs::Id::None && v->eco.armor() == 100, "VIP: pistol only, full armor");
+        run(g, 2.3f);
+        check(g.phase() == gm::Phase::Live, "VIP: live after the freeze");
+        check(g.damage(kActorPlayer, g.vipId(), 500.f, 2, cs::Id::AK47), "VIP: you can kill the VIP");
+        run(g, 0.1f);
+        check(g.phase() == gm::Phase::RoundEnd && g.teamWins(false) == 1 && contains(g.banner(), "Terrorists win"), "VIP: killing the VIP wins the round for the Ts");
+        run(g, 2.3f);
+        check(g.phase() == gm::Phase::Freeze && g.roundNumber() == 2 && g.vipId() >= 0 && g.botManager().byId(g.vipId())->alive, "VIP: the next round has a (living) VIP again");
+    }
+    {   // every T dead: the VIP side wins
+        Game g; g.init(assets, mapName, true); g.startMatch(vip, true, 1);
+        run(g, 2.3f);
+        killSide(g, false); run(g, 0.1f);
+        check(g.phase() != gm::Phase::Live && g.teamWins(true) == 1, "VIP: every T dead = CT win");
+    }
+    {   // the VIP survives until the time is up
+        gm::Config c = vip; c.roundTime = 2.f; c.freezeTime = 0.5f;
+        Game g; g.init(assets, mapName, false); g.startMatch(c, true, 4);
+        run(g, 3.2f);
+        check(g.teamWins(true) + g.teamWins(false) >= 1, "VIP: the round is decided when the time is up");
     }
     {   // newGame turns modes off again (practice setup)
         Game g; g.init(assets, mapName, false); g.startMatch(dm, true, 1); g.newGame(true, 4, 1);

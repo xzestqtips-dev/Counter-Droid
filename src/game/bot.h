@@ -111,6 +111,10 @@ public:
     void step(float dt, double now, const std::vector<Contact>& others);   // think + weapon logic + one PM_Move (skipped while at rest)
     void respawn(const float origin[3], float yaw);   // full health, fresh gear (knife + pistol, then buy with the money it has)
     bool knivesOnly = false;                       // bot_knives_only: no guns, ever
+    // VIP mode (set by the Game every round): the VIP stays near his own base, his guards walk to him, the hunters walk to him to kill him.
+    int vipTarget = -1;                            // actor id of the VIP to hunt / guard (-1 = none, or this bot is the VIP)
+    bool vipGuard = false, vipSelf = false;        // guard (CT) / this bot is the VIP
+    void makeVip();                                // pistol only, full armor, no grenades
     bool followHuman = true;                       // bot_follow: teammates stick with the human player (not in free for all)
     void giveLoadout(cs::Id primary);              // free round-one gear: knife, team pistol, a primary
     void buyGear();                                // spend money like a CS bot: best affordable primary, then armor

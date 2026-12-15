@@ -107,7 +107,17 @@ int MainMenu::rowCount() const {
 int MainMenu::modeOptions(int* out) const {
     static const int classic[] = {gm::OptRoundTime, gm::OptFreezeTime, gm::OptWinRounds, gm::OptStartMoney, gm::OptFriendlyFire, gm::OptBotKnives};
     static const int dmatch[]  = {gm::OptFragLimit, gm::OptTimeLimit, gm::OptStartMoney, gm::OptBotKnives};
-    const int* src = dm_ ? dmatch : classic; const int n = dm_ ? int(sizeof dmatch / sizeof dmatch[0]) : int(sizeof classic / sizeof classic[0]);
+    static const int tdm[]     = {gm::OptFragLimit, gm::OptTimeLimit, gm::OptStartMoney, gm::OptFriendlyFire, gm::OptBotKnives};
+    static const int lms[]     = {gm::OptRoundTime, gm::OptFreezeTime, gm::OptStartMoney, gm::OptBotKnives};          // round time = the clock before the first elimination
+    static const int vip[]     = {gm::OptRoundTime, gm::OptFreezeTime, gm::OptWinRounds, gm::OptStartMoney, gm::OptFriendlyFire, gm::OptBotKnives};
+    const int* src = classic; int n = int(sizeof classic / sizeof classic[0]);
+    switch (gm::modeFromIndex(mode_)) {
+        case gm::Mode::Deathmatch:      src = dmatch; n = int(sizeof dmatch / sizeof dmatch[0]); break;
+        case gm::Mode::TeamDeathmatch:  src = tdm;    n = int(sizeof tdm / sizeof tdm[0]); break;
+        case gm::Mode::LastManStanding: src = lms;    n = int(sizeof lms / sizeof lms[0]); break;
+        case gm::Mode::Vip:             src = vip;    n = int(sizeof vip / sizeof vip[0]); break;
+        default: break;
+    }
     for (int i = 0; i < n; ++i) out[i] = src[i];
     return n;
 }
@@ -156,7 +166,7 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
         mapPick_ = row; return Action::ChangeMap;
     }
     if (page_ == kMode) {                                                                   // New Game, step 1: Classic / Deathmatch + how many players
-        if (row == 0) { dm_ = !dm_; return Action::CycleMode; }
+        if (row == 0) { mode_ = (mode_ + 1) % gm::kNumModes; return Action::CycleMode; }
         if (row == 1) return Action::CycleSize;
         const int n = modeOptCount();
         if (row == 2) { setting_ = Setting::BotSkill; settingDirOut_ = optDir_; return Action::CycleSetting; }                 // Difficulty
@@ -368,7 +378,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         const float wellH = float(pn) * rowH2 + 4 * V, wh = 20 * V + 14 * V + (netInfo_.empty() ? 0.f : 12 * V) + wellH + 12 * V;
         const float wx = std::floor((float(w) - ww) * .5f), wy = std::floor((float(h) - wh) * .5f);
         float cy = windowFrame(r, wx, wy, ww, wh, V, wu, "Game Paused");
-        const std::string sub = std::string(s.mode == 1 ? "Deathmatch" : "Classic") + " - " + (maps_.empty() ? "" : maps_[size_t(mapCur_)] + " - ") + (s.ct ? "Counter-Terrorist" : "Terrorist");
+        const std::string sub = std::string(gm::name(gm::modeFromIndex(s.mode))) + " - " + (maps_.empty() ? "" : maps_[size_t(mapCur_)] + " - ") + (s.ct ? "Counter-Terrorist" : "Terrorist");
         text(r, sub.c_str(), wx + pad + V, cy, std::max(1, wu - 1), kDim);
         cy += 14 * V;
         if (!netInfo_.empty()) { text(r, netInfo_.c_str(), wx + pad + V, cy, std::max(1, wu - 1), kBright); cy += 12 * V; }   // LAN / hotspot: router IP + ping
@@ -448,7 +458,7 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
     };
 
     if (page_ == kMode) {                                                                   // Create Server
-        dm_ = s.mode == 1;
+        mode_ = s.mode;
         int ids[gm::kNumOptions]; const int no = modeOptions(ids);
         const int N = 4 + no; const float rowH = 19, ch = 68 + float(N) * rowH + 34;
         dialog("Create Server", 420, ch);
@@ -456,8 +466,8 @@ void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings&
         panel(10, 51, 400, float(N) * rowH + 14, kWin, true);
         for (int i = 0; i < N; ++i) {
             std::string lab, val;
-            if (i == 0) { lab = "Game mode"; val = gm::name(dm_ ? gm::Mode::Deathmatch : gm::Mode::Classic); }
-            else if (i == 1) { lab = dm_ ? "Max players" : "Players per team"; val = std::to_string(dm_ ? std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers) : std::clamp(s.perTeam, 1, gm::kMaxPerTeam)); }
+            if (i == 0) { lab = "Game mode"; val = gm::name(gm::modeFromIndex(mode_)); }
+            else if (i == 1) { const bool ts = gm::teamSized(gm::modeFromIndex(mode_)); lab = ts ? "Players per team" : "Max players"; val = std::to_string(ts ? std::clamp(s.perTeam, 1, gm::kMaxPerTeam) : std::clamp(s.dmPlayers, 2, gm::kMaxDmPlayers)); }
             else if (i == 2) { lab = "Bot difficulty"; val = ui::kDifficultyNames[std::clamp(s.botSkill, 0, ui::kNumDifficulties - 1)]; }
             else if (i == N - 1) { lab = "Server type"; val = hostLan_ ? "LAN" : "Single player"; }
             else { lab = gm::optionName(ids[i - 3]); val = gm::optionValue(ids[i - 3], s.opt[ids[i - 3]]); }
