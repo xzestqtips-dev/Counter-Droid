@@ -39,6 +39,7 @@ public:
     ~ViewModel() { unload(); }
     void init(SDL_Renderer* r, const std::string& modelDir);        // modelDir e.g. "assets/models/"
     void unload();
+    bool leftHand = false;   // Options > Game > Left hand: mirror the gun to the left side of the screen (cl_righthand 0)
     float stretchX = 1.f;   // 4:3 stretched: the gun is projected on a 4:3 canvas and widened by this
     void setGpu(gw::GpuWorld* g) { gpu_ = g; }                     // draw the gun on the GPU when it is ready
     cs::Id weapon() const { return id_; }

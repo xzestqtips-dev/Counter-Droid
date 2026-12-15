@@ -60,7 +60,7 @@ static_assert(sizeof kOptKeys / sizeof kOptKeys[0] == ui::kNumBinds + 1, "one ro
 constexpr int kTabKeys = 1;
 inline int layoutOf(int tab) { return tab == 0 ? 0 : tab == 2 ? 1 : tab == 3 ? 2 : -1; }   // the tabs laid out by a .res file: Multiplayer, Mouse, Video
 const OptItem kOptGame[] = {{"Game", "Team", okAction, int(A_::ToggleTeam)}, {"Game", "Kill messages", okAction, int(A_::ToggleDebug)}, {"Game", "Bot difficulty", okValue, int(S_::BotSkill)},
-                            {"Game", "Flash on kill", okAction, int(A_::ToggleKillFlash)}, {"Game", "FPS counter", okAction, int(A_::ToggleFps)}};
+                            {"Game", "Flash on kill", okAction, int(A_::ToggleKillFlash)}, {"Game", "FPS counter", okAction, int(A_::ToggleFps)}, {"Game", "Left hand", okAction, int(A_::ToggleLeftHand)}};
 const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::TouchSens)}};
 const OptItem kOptAudio[] = {{"Volume", "Master volume", okSlider, int(S_::VolMaster)}, {"Volume", "Sound effects", okSlider, int(S_::VolFx)}, {"Volume", "Music", okSlider, int(S_::VolMusic)}};
 #define TAB(a) n = int(sizeof a / sizeof a[0]); return a
@@ -700,6 +700,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                     case Action::ToggleDebug: val = s.killScope ? "My team" : "Everyone"; break;
                     case Action::ToggleKillFlash: val = s.killFlash ? "On" : "Off"; break;
                     case Action::ToggleFps: val = s.showFps ? "On" : "Off"; break;
+                    case Action::ToggleLeftHand: val = s.leftHand ? "On" : "Off"; break;
                     case Action::ToggleFullscreen: val = s.fullscreen ? "On" : "Off"; break;
                     default: break;
                 }

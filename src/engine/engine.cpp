@@ -218,7 +218,7 @@ void Engine::runMenu(MainMenu::Action a) {
         const bool fsChanged = before.fullscreen != settings_.fullscreen || before.res != settings_.res || before.aspect != settings_.aspect || before.stretch != settings_.stretch;
         settings_.crossColor = before.crossColor; settings_.crossSize = before.crossSize; settings_.name = before.name; game_.setPlayerName(settings_.name);
         settings_.volMaster = before.volMaster; settings_.volFx = before.volFx; settings_.volMusic = before.volMusic;
-        settings_.ct = before.ct; settings_.killScope = before.killScope; settings_.botSkill = before.botSkill; settings_.killFlash = before.killFlash; settings_.showFps = before.showFps;
+        settings_.ct = before.ct; settings_.killScope = before.killScope; settings_.botSkill = before.botSkill; settings_.killFlash = before.killFlash; settings_.showFps = before.showFps; settings_.leftHand = before.leftHand;
         settings_.fullscreen = before.fullscreen; settings_.res = before.res; settings_.aspect = before.aspect; settings_.stretch = before.stretch;
         settings_.gamma = before.gamma; settings_.bright = before.bright; for (int j = 0; j < ui::kNumBinds; ++j) settings_.keys[j] = before.keys[j];
         settings_.touchSens = before.touchSens; settings_.mouseSens = before.mouseSens; settings_.invertY = before.invertY; settings_.rawInput = before.rawInput;
@@ -287,6 +287,7 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::BindDefaults: { const MenuSettings def; for (int j = 0; j < ui::kNumBinds; ++j) settings_.keys[j] = def.keys[j]; applyLook(); break; }
     case A::ToggleKillFlash: settings_.killFlash = !settings_.killFlash; break;
     case A::ToggleFps: settings_.showFps = !settings_.showFps; break;
+    case A::ToggleLeftHand: settings_.leftHand = !settings_.leftHand; break;   // Options > Game > Left hand: mirrors the view model (cl_righthand 0)
     case A::ToggleDebug: settings_.killScope ^= 1; break;     // Options > Kill messages: Everyone / My team
     case A::CycleMode: settings_.mode ^= 1; break;
     case A::CycleSize:                                    // takes effect on the next New Game
@@ -376,6 +377,7 @@ void Engine::loadSettings() {
         else if (k == "killScope") settings_.killScope = iv ? 1 : 0;
         else if (k == "killFlash") settings_.killFlash = iv != 0;
         else if (k == "showFps") settings_.showFps = iv != 0;
+        else if (k == "leftHand") settings_.leftHand = iv != 0;
         else if (k == "gamma") settings_.gamma = std::clamp(iv, 0, ui::kLevels - 1);
         else if (k == "bright") settings_.bright = std::clamp(iv, 0, ui::kLevels - 1);
         else if (k.rfind("key", 0) == 0 && k.size() > 3 && std::isdigit((unsigned char)k[3])) { const int bi = std::atoi(k.c_str() + 3); if (bi >= 0 && bi < ui::kNumBinds && iv >= 0 && iv < SDL_SCANCODE_COUNT) settings_.keys[bi] = iv; }
@@ -391,7 +393,7 @@ void Engine::saveSettings() const {
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) + "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) + "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) + "\naspectMode=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) + "\nkillScope=" + std::to_string(s.killScope) +
         "\nbotSkill=" + std::to_string(s.botSkill) + "\ntouchSens=" + std::to_string(s.touchSens) + "\nmouseSens=" + std::to_string(s.mouseSens) + "\ninvertY=" + std::to_string(s.invertY ? 1 : 0) + "\nrawInput=" + std::to_string(s.rawInput ? 1 : 0) +
-        "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) +
+        "\nkillFlash=" + std::to_string(s.killFlash ? 1 : 0) + "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) + "\nleftHand=" + std::to_string(s.leftHand ? 1 : 0) +
         "\ngamma=" + std::to_string(s.gamma) + "\nbright=" + std::to_string(s.bright) + "\n";
     for (int j = 0; j < ui::kNumBinds; ++j) t += "key" + std::to_string(j) + "=" + std::to_string(s.keys[j]) + "\n";
     SDL_SaveFile(path.c_str(), t.data(), t.size());
@@ -682,6 +684,7 @@ void Engine::frame() {
             float port[3], fw[3], rt[3], up[3];
             while (viewModel_.takeEject(eye, ps.pitch, ps.yaw, game_.viewPunch(), port)) {
                 vm::angleVectors(ps.pitch, ps.yaw, 0.f, fw, rt, up);
+                if (settings_.leftHand) for (float& c : rt) c = -c;      // left-handed: the ejection port is on the left, casings fly left
                 game_.ejectBrass(brass::shellFor(viewModel_.weapon()), port, fw, rt, up);
             }
         }
@@ -810,6 +813,7 @@ void Engine::frame() {
     const float sx = settings_.aspect == 0 && settings_.stretch ? float(w) / (float(h) * 4.f / 3.f) : 1.f;
     const int vw = int(float(w) / sx + .5f);
     viewModel_.stretchX = sx;
+    viewModel_.leftHand = settings_.leftHand;
     if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
     if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): dark blue ScreenFade, held 0.25 s then faded out over 0.2 s
         const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;

@@ -188,7 +188,7 @@ bool ViewModel::takeEject(const float eye[3], float pitch, float yaw, const cs::
     if (!cur_ || seq_ < 0) return false;
     cur_->model.pose(seq_, frame_, bones_);
     float p[3]; cur_->model.attachmentPos(att, bones_, p);
-    const vm::Placement pl = vm::placement(id_, pitch, yaw, punch);
+    const vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
     float c[3]; for (int i = 0; i < 3; ++i) c[i] = pl.R[i][0]*p[0] + pl.R[i][1]*p[1] + pl.R[i][2]*p[2] + pl.t[i];   // camera space: x fwd, y left, z up
     float f[3], r[3], u[3]; vm::angleVectors(pitch + punch.x, yaw + punch.y, punch.z, f, r, u);
     for (int i = 0; i < 3; ++i) out[i] = eye[i] + c[0] * f[i] - c[1] * r[i] + c[2] * u[i];
@@ -230,7 +230,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     cur_->model.buildMesh(0, 0, bones_, mesh_);
     if (mesh_.verts.empty()) return;
     vm::View v; v.pitch = pitch; v.yaw = yaw; v.punch = punch; v.fov = (float)fov; v.w = int(float(w) / stretchX + .5f); v.h = h;
-    vm::Placement pl = vm::placement(id_, pitch, yaw, punch);
+    vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
     if (inspectT_ >= 0.f) {   // knife inspect: R' = R * Q, Q = turn about the model's up axis, then roll about its length (eased in and out, small wobble while held)
         // Pivot = centre of the part of the model that is on screen now. Turning about the model origin (which sits near the camera, far from
         // the blade) swung the whole knife sideways and out of view; turning about this point keeps it where it is and just spins it in place.

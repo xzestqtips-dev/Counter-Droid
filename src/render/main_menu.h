@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, showFps = false; int killScope = 0;   /* kill messages in chat: 0 everyone, 1 my team */ int model = 0; int botSkill = 1; int mode = 0, perTeam = 5, dmPlayers = 8; int opt[gm::kNumOptions] = {2, 2, 2, 1, 1, 0, 0, 0};
+struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, showFps = false, leftHand = false; int killScope = 0;   /* kill messages in chat: 0 everyone, 1 my team */ int model = 0; int botSkill = 1; int mode = 0, perTeam = 5, dmPlayers = 8; int opt[gm::kNumOptions] = {2, 2, 2, 1, 1, 0, 0, 0};
     // Options pages: multiplayer name, crosshair, sound (stored; there is no audio yet), video
     std::string name = "Player";
     int crossColor = 0, crossSize = 1;
@@ -29,7 +29,7 @@ struct MenuSettings { bool ct = false, fullscreen = false, killFlash = false, sh
 
 class MainMenu {
 public:
-    enum class Action { None, Resume, Drop, NewGame, ChangeMap, MainMenu, Quit, ToggleTeam, ToggleFullscreen, ToggleDebug, ToggleKillFlash, ToggleFps, CycleMode, CycleSize, CycleOption, CycleSetting, EditName, NameDone, NameCancel,
+    enum class Action { None, Resume, Drop, NewGame, ChangeMap, MainMenu, Quit, ToggleTeam, ToggleFullscreen, ToggleDebug, ToggleKillFlash, ToggleFps, ToggleLeftHand, CycleMode, CycleSize, CycleOption, CycleSetting, EditName, NameDone, NameCancel,
                         MultiCreate, MultiFind, MultiConnect, EditIp, IpDone, IpCancel,
                         OptionsApply, OptionsCancel, BindKey, BindDefaults };   // Options window buttons: OK / Apply keep what is set (it is already applied), Cancel: the engine puts snapshot() back   // Multiplayer > LAN Hotspot / LAN Router (see lanRouter() / lanIp())
     enum class Setting { CrossColor, CrossSize, VolMaster, VolFx, VolMusic, Resolution, Aspect, Stretch, TouchSens, MouseSens, InvertY, RawInput, BotSkill, Gamma, Brightness };
