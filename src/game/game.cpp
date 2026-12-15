@@ -30,6 +30,9 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
     if (hasMap_) {
         for (const map::Tri& t : map_.tris()) if (t.solid) world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
         world_.mesh.build();
+        world_.waterVols.clear(); world_.ladderVols.clear();
+        for (const map::Map::Volume& v : map_.waterVolumes()) world_.waterVols.push_back(Box{{v.mn[0], v.mn[1], v.mn[2]}, {v.mx[0], v.mx[1], v.mx[2]}});
+        for (const map::Map::Volume& v : map_.ladderVolumes()) world_.ladderVols.push_back(Box{{v.mn[0], v.mn[1], v.mn[2]}, {v.mx[0], v.mx[1], v.mx[2]}});
         SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(), map_.spawns().size());
     } else {
         if (!mapName.empty()) SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());

@@ -891,6 +891,11 @@ void Engine::frame() {
     const int fpFov = fpb && fpb->alive ? (fpb->remote ? fpb->net.fov : fpb->arsenal.fov()) : 90;   // his zoom
     if (fpb && fpb->alive) { const cs::Vec3 none{}; viewModel_.draw(renderer_, w, h, fpb->pitch, fpb->yaw, none, fpFov, vmLight_); }   // first person: the watched player's gun
     else if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    if (inGame_ && !showMenu_ && game_.waterLevel() >= 3) {   // eyes under water: blue-green tint over the whole picture
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 20, 60, 110, 110);
+        const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
+    }
     if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): dark blue ScreenFade, held 0.25 s then faded out over 0.2 s
         const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);

@@ -9,6 +9,8 @@
 //       spawn_ct <x> <y> <z> <yaw>
 //       sky <r> <g> <b>               clear colour behind the map
 //       nav <scale> <dx> <dy> <dz>    use maps/<name>.nav (CS 1.6 mesh) for bot routes and hiding spots
+//       water  <x0> <y0> <z0> <x1> <y1> <z1>   swimmable water volume (game units, any two opposite corners; several lines allowed)
+//       ladder <x0> <y0> <z0> <x1> <y1> <z1>   climbable ladder volume (put it in front of the ladder, about 8-16 units thick, as tall as the ladder)
 //       nocollide <material>          material drawn but not solid (e.g. skybox shell)
 //       hide <material>               material neither drawn nor solid
 //       surface <material> <type>     what it sounds like underfoot / on impact: concrete (default) metal dirt vent grate tile slosh snow (or the letter C M D V G T S N)
@@ -41,6 +43,9 @@ public:
     const std::vector<Texture>& textures() const { return textures_; }
     char surfaceOf(int tex) const { return tex >= 0 && tex < int(textures_.size()) ? textures_[size_t(tex)].surf : 'C'; }
     const std::vector<Spawn>& spawns() const { return spawns_; }
+    struct Volume { float mn[3], mx[3]; };
+    const std::vector<Volume>& waterVolumes() const { return water_; }
+    const std::vector<Volume>& ladderVolumes() const { return ladders_; }
     const float* mins() const { return mins_; }
     const float* maxs() const { return maxs_; }
     const uint8_t* sky() const { return sky_; }
@@ -60,6 +65,7 @@ private:
     std::vector<Tri> tris_;
     std::vector<Texture> textures_;
     std::vector<Spawn> spawns_;
+    std::vector<Volume> water_, ladders_;
     float mins_[3] = {}, maxs_[3] = {}, scale_ = 36.f;
     uint8_t sky_[3] = {150, 170, 196};
     int missing_ = 0;

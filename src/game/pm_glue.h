@@ -26,6 +26,7 @@ public:
     const float* origin() const;
     const float* velocity() const;
     bool onGround() const;
+    int waterLevel() const;                       // 0 dry, 1 feet, 2 waist, 3 eyes under (map "water" volumes)
     bool ducking() const;
     float viewHeight() const;
 private:

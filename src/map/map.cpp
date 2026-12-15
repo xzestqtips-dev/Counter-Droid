@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <map>
 #include <cctype>
 #include "map/map.h"
@@ -38,6 +39,10 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
             if (k == "scale") ls >> scale_;
             else if (k == "spawn_t" || k == "spawn_ct") { Spawn s{}; s.ct = k == "spawn_ct";
                 if (ls >> s.origin[0] >> s.origin[1] >> s.origin[2] >> s.yaw) spawns_.push_back(s); }
+            else if (k == "water" || k == "ladder") { float a[6];
+                if (ls >> a[0] >> a[1] >> a[2] >> a[3] >> a[4] >> a[5]) {
+                    Volume v; for (int i = 0; i < 3; ++i) { v.mn[i] = std::min(a[i], a[i + 3]); v.mx[i] = std::max(a[i], a[i + 3]); }
+                    (k == "water" ? water_ : ladders_).push_back(v); } }
             else if (k == "nav") { if (ls >> navScale_ >> navOff_[0] >> navOff_[1] >> navOff_[2]) rd(dir + name + ".nav", navData_); }
             else if (k == "sky") { int r, g, b; if (ls >> r >> g >> b) { sky_[0] = uint8_t(r); sky_[1] = uint8_t(g); sky_[2] = uint8_t(b); } }
             else if (k == "nocollide") { std::string m; ls >> m; nocollide.insert(m); }

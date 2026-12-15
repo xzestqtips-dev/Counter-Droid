@@ -14,6 +14,7 @@ extern "C++" {
 #include "mathlib.h"
 #include "const.h"
 #include "usercmd.h"
+#include "com_model.h"
 #include "pm_defs.h"
 #include "pm_shared.h"
 #include "pm_movevars.h"
@@ -56,13 +57,33 @@ int cbTestPos(float* pos, pmtrace_t* tr) {
     return t.allsolid ? 0 : -1;                   // index of blocking physent, or -1 if free
 }
 int cbTestPosEx(float* pos, pmtrace_t* tr, int (*)(physent_t*)) { return cbTestPos(pos, tr); }
+bool inVol(const Box& b, const float* p) {
+    return p[0] > b.mn[0] && p[0] < b.mx[0] && p[1] > b.mn[1] && p[1] < b.mx[1] && p[2] > b.mn[2] && p[2] < b.mx[2];
+}
+int contentsAt(const float* p) {
+    if (pointSolid(*g_world, p)) return CONTENTS_SOLID;
+    for (const Box& b : g_world->waterVols) if (inVol(b, p)) return CONTENTS_WATER;     // maps/<name>.cfg "water" volumes
+    return CONTENTS_EMPTY;
+}
 int cbPointContents(float* p, int* truec) {
-    int c = pointSolid(*g_world, p) ? CONTENTS_SOLID : CONTENTS_EMPTY;
+    const int c = contentsAt(p);
     if (truec) *truec = c;
     return c;
 }
-int cbTruePointContents(float* p) { return pointSolid(*g_world, p) ? CONTENTS_SOLID : CONTENTS_EMPTY; }
-int cbHullPointContents(struct hull_s*, int, float* p) { return cbTruePointContents(p); }
+int cbTruePointContents(float* p) { return contentsAt(p); }
+// Ladders (maps/<name>.cfg "ladder" volumes) are fed to pm_shared as moveents: model pointer = index + 1, skin = CONTENTS_LADDER.
+// Its PM_Ladder() asks for the hull and tests the player's origin against it, so the volume is grown by the player hull (= the hull touches it).
+hull_t g_ladderHull;
+int cbHullPointContents(struct hull_s* h, int num, float* p) {
+    if (h == &g_ladderHull) {
+        if (num < 0 || num >= int(g_world->ladderVols.size())) return CONTENTS_EMPTY;
+        const Box& b = g_world->ladderVols[size_t(num)];
+        const float *mn, *mx; hullFor(g_pm->usehull, mn, mx);
+        for (int i = 0; i < 3; ++i) if (!(p[i] > b.mn[i] - mx[i] && p[i] < b.mx[i] - mn[i])) return CONTENTS_EMPTY;
+        return CONTENTS_SOLID;
+    }
+    return contentsAt(p);
+}
 void cbStuckTouch(int, pmtrace_t*) {}
 // physinfo is a "\key\value\key\value" string kept in playermove_t (set through PmGlue::setPhysinfo); pm_shared reads slj (super long jump) from it.
 // A key that is not set reads as "0", so everything stays off until it is switched on.
@@ -90,10 +111,32 @@ double cbTime() {
 }
 int cbRandLong(int lo, int hi) { return hi <= lo ? lo : lo + std::rand() % (hi - lo + 1); }
 float cbRandFloat(float lo, float hi) { return lo + (hi - lo) * (std::rand() / float(RAND_MAX)); }
-int cbModelType(struct model_s*) { return 0; }
-void cbModelBounds(struct model_s*, float* a, float* b) { for (int i = 0; i < 3; ++i) a[i] = b[i] = 0; }
-void* cbHullForBsp(physent_t*, float*) { return nullptr; }
-float cbTraceModel(physent_t*, float*, float*, trace_t*) { return 1.f; }
+int cbModelType(struct model_s* m) { return m ? mod_brush : mod_studio; }
+const Box* ladderOf(struct model_s* m) {
+    const size_t i = size_t(reinterpret_cast<uintptr_t>(m));
+    return i >= 1 && i <= g_world->ladderVols.size() ? &g_world->ladderVols[i - 1] : nullptr;
+}
+void cbModelBounds(struct model_s* m, float* a, float* b) {
+    const Box* v = ladderOf(m);
+    for (int i = 0; i < 3; ++i) { a[i] = v ? v->mn[i] : 0.f; b[i] = v ? v->mx[i] : 0.f; }
+}
+void* cbHullForBsp(physent_t* pe, float* offset) {
+    offset[0] = offset[1] = offset[2] = 0.f;
+    g_ladderHull.firstclipnode = pe ? pe->info : 0;
+    return &g_ladderHull;
+}
+// PM_LadderMove only needs the ladder's face normal (pointing out toward the player): the thinner horizontal side of the volume.
+float cbTraceModel(physent_t* pe, float* start, float*, trace_t* tr) {
+    std::memset(tr, 0, sizeof *tr);
+    const Box* v = pe ? ladderOf(pe->model) : nullptr;
+    if (!v) { tr->fraction = 1.f; return 1.f; }
+    const float cx = (v->mn[0] + v->mx[0]) * 0.5f, cy = (v->mn[1] + v->mx[1]) * 0.5f;
+    const bool faceX = (v->mx[0] - v->mn[0]) < (v->mx[1] - v->mn[1]);
+    tr->fraction = 0.5f;
+    if (faceX) tr->plane.normal[0] = start[0] >= cx ? 1.f : -1.f;
+    else       tr->plane.normal[1] = start[1] >= cy ? 1.f : -1.f;
+    return tr->fraction;
+}
 int cbFileSize(char*) { return -1; }
 // pm_shared reads sound/materials.txt to learn texture -> surface type. We have no texture names, so the table maps the pseudo names the
 // map's per-triangle surface letters become ("SRF_M" = metal, ...) back to their letters. The map cfg decides which material is which.
@@ -201,6 +244,16 @@ void PmGlue::step(const UserCmd& c, float dt) {
     playermove_t& pm = p_->pm;
     g_pm = &pm; g_self = p_->actorId; g_sink = &p_->sounds;
     p_->time_ms += dt * 1000.f;
+    {   // ladders of this map as moveents
+        const int n = int(std::min<size_t>(g_world->ladderVols.size(), MAX_MOVEENTS));
+        pm.nummoveent = n;
+        for (int i = 0; i < n; ++i) {
+            physent_t& e = pm.moveents[i];
+            std::memset(&e, 0, sizeof e);
+            std::strcpy(e.name, "ladder");
+            e.model = reinterpret_cast<struct model_s*>(uintptr_t(i + 1)); e.skin = CONTENTS_LADDER; e.info = i; e.solid = SOLID_NOT;
+        }
+    }
 
     usercmd_t& u = pm.cmd;
     std::memset(&u, 0, sizeof u);
@@ -263,6 +316,7 @@ void PmGlue::setActorId(int id) { p_->actorId = id; }
 void PmGlue::setMaxSpeed(float v) { p_->pm.maxspeed = p_->pm.clientmaxspeed = v; }
 const float* PmGlue::origin() const { return p_->pm.origin; }
 const float* PmGlue::velocity() const { return p_->pm.velocity; }
+int PmGlue::waterLevel() const { return p_->pm.waterlevel; }
 bool PmGlue::onGround() const { return p_->pm.onground != -1; }
 bool PmGlue::ducking() const { return (p_->pm.flags & FL_DUCKING) != 0; }
 float PmGlue::viewHeight() const { return p_->pm.view_ofs[2]; }

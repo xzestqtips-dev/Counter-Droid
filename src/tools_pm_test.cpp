@@ -17,6 +17,19 @@ struct Sim {
 };
 
 int main() {
+    // ---- ladder (test level: volume x 500..508, z 0..200) and water (x 700..900, z 0..80) ----
+    { Sim s(470, 0, 36.1f); s.cmd.forwardmove = 1; s.run(1.5f);
+      CHECK(s.p().origin[2] > 120.f && !s.p().onGround, "ladder: walking into it climbs, z=%.1f onGround=%d (expect > 120, off the floor)", s.p().origin[2], s.p().onGround); }
+    { Sim s(470, 0, 36.1f); s.cmd.forwardmove = 1; s.run(1.0f); s.cmd.forwardmove = 0; s.run(0.5f); float z = s.p().origin[2]; s.run(0.5f);
+      CHECK(std::fabs(s.p().origin[2] - z) < 1.f && !s.p().onGround, "ladder: no input = hold on, z %.1f -> %.1f", z, s.p().origin[2]); }
+    { Sim s(470, 0, 36.1f); s.cmd.forwardmove = 1; s.run(1.0f); s.cmd.jump = true; s.g.tick(s.cmd, DT); s.cmd.jump = false; s.cmd.forwardmove = 0; s.run(0.2f);
+      CHECK(s.p().velocity[0] < -100.f, "ladder: jump kicks you off the face (vx=%.0f, expect strongly negative)", s.p().velocity[0]); }
+    { Sim s(800, 0, 40.f); s.run(0.3f);
+      CHECK(s.g.waterLevel() == 3, "water: waterlevel=%d at z=40 inside a pool 80 deep (expect 3)", s.g.waterLevel());
+      CHECK(std::fabs(s.p().velocity[2]) < 100.f, "water: sinks slowly, vz=%.1f (free fall would be ~-240)", s.p().velocity[2]); }
+    { Sim s(800, 0, 40.f); s.cmd.jump = true; s.run(1.0f);
+      CHECK(s.p().origin[2] > 60.f, "water: holding jump swims up, z=%.1f (expect > 60)", s.p().origin[2]); }
+    { Sim s(0, 0, 36.1f); s.run(0.3f); CHECK(s.g.waterLevel() == 0, "dry land: waterlevel=%d (expect 0)", s.g.waterLevel()); }
     { Sim s(0, 0, 60); s.run(1.5f);
       CHECK(s.p().onGround && std::fabs(s.p().origin[2] - 36.f) < 0.5f, "falls and lands on floor: z=%.2f onGround=%d (expect ~36)", s.p().origin[2], s.p().onGround); }
     { Sim s(0, 0, 36.1f); s.run(0.5f); float z0 = s.p().origin[2], maxz = z0;

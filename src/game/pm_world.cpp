@@ -15,6 +15,9 @@ void PmWorld::buildTestLevel() {
     addBox(100, -300, 0, 180, -240, 16);                // 16-unit ledge (steppable)
     addBox(100, 240, 0, 180, 300, 24);                  // 24-unit ledge (needs a jump)
     addBox(-60, 400, 50, 60, 600, 64);                  // crawl-space roof: bottom z=50 (duck hull 36 tall fits, standing 72 does not)
+    ladderVols.clear(); waterVols.clear();
+    ladderVols.push_back(Box{{500, -16, 0}, {508, 16, 200}});     // ladder, 200 high, face toward -x
+    waterVols.push_back(Box{{700, -100, 0}, {900, 100, 80}});     // shallow pool 80 deep on the floor
 }
 
 static const float kEps = 0.03125f;   // back-off distance, like the engine's DIST_EPSILON

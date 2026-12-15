@@ -32,6 +32,7 @@ constexpr int kActorPlayer = 0;                      // actor id of the human pl
 struct PmWorld {
     std::vector<Box> boxes;
     std::vector<ActorBox> actors;                    // refreshed by Game every tick
+    std::vector<Box> waterVols, ladderVols;          // map volumes (maps/<name>.cfg: water / ladder lines): contents for pm_shared's swimming and ladder code
     bool actorsSolid = false;                        // false: bodies never block pm_shared traces (Game pushes overlapping actors apart instead, so nobody wedges)
     TriCollider mesh;                                // map triangles (empty = box test level only)
     void addBox(float x0, float y0, float z0, float x1, float y1, float z1);

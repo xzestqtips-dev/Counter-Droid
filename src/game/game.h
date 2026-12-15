@@ -43,6 +43,7 @@ public:
     // Camera view offset: pm_shared's value plus a short visual ease after standing up (kStandEase seconds).
     // Shots and collision keep using the real, unsmoothed eye (pm_.viewHeight()).
     float viewHeight() const { return pm_.viewHeight() + eyeOffset_; }
+    int waterLevel() const { return pm_.waterLevel(); }                    // 0 dry .. 3 eyes under water (map "water" volumes)
     static constexpr float kStandEase = 0.1f;
     void respawn(bool ct);
     bool takeSpawnYaw(float& yaw) { if (!spawnYawPending_) return false; spawnYawPending_ = false; yaw = spawnYaw_; return true; }                     // move to the next spawn of that team (map spawns, else the origin)
