@@ -2,7 +2,7 @@
 // Game modes. Engine independent (no SDL): the Game owns the match state, the menu only edits a Config.
 //
 //   Classic     Two teams, played in rounds. You get a freeze period (buy time), then everybody fights; a round ends when one team has
-//               nobody left alive (time up = Counter-Terrorists win, there is no bomb). Dead players wait for the next round.
+//               nobody left alive (time up = the team with more players alive wins, then more health, else a draw). Dead players wait for the next round.
 //               First team to winRounds round wins takes the match. Team size is free: 1v1 .. 12v12 (you included).
 //   Deathmatch  Free for all: every other player is your enemy, whatever team model they wear. Dead players respawn after a short delay
 //               at the spawn that is farthest from the living. First to fragLimit kills, or the best score when the timer runs out.

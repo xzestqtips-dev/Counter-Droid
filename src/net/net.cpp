@@ -30,7 +30,7 @@ namespace {
 enum Msg : unsigned char { kHello = 1, kRoster = 2, kChatUp = 3, kChatDown = 4, kWelcome = 5, kInfo = 6, kState = 7, kWorld = 8, kShotUp = 9, kShotDown = 10, kHitUp = 11, kHitDown = 12, kKillUp = 13, kKillDown = 14, kRound = 15, kCfg = 16, kDropUp = 17, kDropDown = 18, kNadeUp = 19, kNadeDown = 20 };
 constexpr const char* kMagicAsk = "CS16?1";          // discovery request  (v1)
 constexpr const char* kMagicAns = "CS16!1";          // discovery answer: CS16!1|name|map|players|max|port
-constexpr const char* kProto = "CS16NET5";           // in the Hello: refuse mismatching builds
+constexpr const char* kProto = "CS16NET6";           // in the Hello: refuse mismatching builds
 bool sane(const std::string& s) { for (char c : s) if (c == '|' || c == '\n' || (unsigned char)c < 32) return false; return true; }
 std::string clean(std::string s) { for (char& c : s) if (c == '|' || c == '\n' || (unsigned char)c < 32) c = '_'; return s; }
 std::vector<std::string> split(const std::string& s, char d) { std::vector<std::string> v; size_t p = 0; for (;;) { size_t e = s.find(d, p); v.push_back(s.substr(p, e == std::string::npos ? e : e - p)); if (e == std::string::npos) break; p = e + 1; } return v; }

@@ -15,8 +15,9 @@ public:
     enum class Mode { Off, Host, Client };
     struct Server { std::string ip, name, map; int players = 0, max = 0, port = kGamePort; };
     // Phase 3: movement. Everybody simulates their own movement and reports it (about 30 times a second) to the host, which relays it to all.
-    struct State { float o[3] = {0, 0, 0}, v[3] = {0, 0, 0}; float yaw = 0, pitch = 0; unsigned char flags = 0; char weapon[15] = {0}; unsigned sendMs = 0;   // sendMs: the sender's SDL_GetTicks() when he sent it (the receivers smooth with it)
-                   static constexpr unsigned char kDuck = 1, kGround = 2, kAlive = 4; };
+    struct State { float o[3] = {0, 0, 0}, v[3] = {0, 0, 0}; float yaw = 0, pitch = 0; unsigned char flags = 0; char weapon[15] = {0}; unsigned char health = 100, armor = 0, clip = 0, reserve = 0, fov = 90; unsigned sendMs = 0;   // health..fov: what a spectator's HUD / scope shows (fov: his current zoom, 90 = none)
+                     // sendMs: the sender's SDL_GetTicks() when he sent it (the receivers smooth with it)
+                   static constexpr unsigned char kDuck = 1, kGround = 2, kAlive = 4, kReloading = 8, kNoAmmo = 16, kHelmet = 32; };
     struct Player { int id = 0; std::string name; bool ct = false; int model = 0; bool ready = false; bool hasState = false; State st; unsigned stSeq = 0, stMs = 0; };   // stSeq counts received states, stMs = SDL_GetTicks() when the latest arrived   // ready = in the match (false: still in the menu / lobby)
 
     Net();

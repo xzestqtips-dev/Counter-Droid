@@ -20,6 +20,7 @@ struct Sample {
     float yaw = 0, pitch = 0;
     unsigned char flags = 0;
     char weapon[15] = {0};
+    unsigned char health = 100, armor = 0, clip = 0, reserve = 0, fov = 90;
 };
 
 class Buffer {

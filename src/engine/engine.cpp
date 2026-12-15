@@ -130,7 +130,7 @@ bool Engine::init(int w, int h, const char* title) {
     if (const char* md = std::getenv("CS16_MODE")) settings_.mode = (md[0] == 'd' || md[0] == 'D') ? 1 : 0;            // default for New Game: classic | dm
     if (const char* np = std::getenv("CS16_PLAYERS")) { const int n = std::atoi(np); if (n > 0) { settings_.perTeam = std::clamp(n, 1, gm::kMaxPerTeam); settings_.dmPlayers = std::clamp(n, 2, gm::kMaxDmPlayers); } }
     if (const char* sk = std::getenv("CS16_BOT_SKILL")) { const int s = bot::parseSkill(sk); if (s >= 0) settings_.botSkill = s; }   // best|good|medium|worse|bad|expert|mixed
-    loadSettings(); refreshNative(); applyVideo(); applyLook(); game_.setPlayerName(settings_.name);
+    loadSettings(); loadLoadout(); refreshNative(); applyVideo(); applyLook(); game_.setPlayerName(settings_.name);
     gpu_.setSky(&sky_); gpu_.setDecalTextures(&decalTex_); gpu_.setPuffSprites(&puffSpr_);
     viewModel_.init(renderer_, assets + "models/");
     viewModel_.setGpu(&gpu_);
@@ -161,6 +161,9 @@ void Engine::runBuy(const std::string& cmd) {
     if (cmd.empty()) return;
     const unsigned serial = game_.buySerial();
     game_.onCommand(cmd);
+    if (game_.takeLoadoutDirty()) saveLoadout();                   // savebuy / autobuy_toggle: keep it between games
+    if (cmd == "savebuy") { buyMenu_.setToast("FAVORITE SAVED", true); return; }
+    if (cmd == "autobuy_toggle") { buyMenu_.setToast(game_.autoBuyEnabled() ? "AUTOBUY: ON" : "AUTOBUY: OFF", true); return; }
     if (game_.buySerial() == serial) return;                       // not a purchase
     const eco::Result r = game_.lastBuyResult();
     if (r == eco::Result::Ok) { buyMenu_.close(); buyMenu_.setToast("PURCHASED", true); }   // like CS: the menu closes after a buy
@@ -401,6 +404,23 @@ void Engine::saveSettings() const {
     SDL_SaveFile(path.c_str(), t.data(), t.size());
 }
 
+void Engine::loadLoadout() {
+    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) return;
+    const std::string path = std::string(dir) + "loadout.cfg"; SDL_free(dir);
+    size_t n = 0; void* d = SDL_LoadFile(path.c_str(), &n);
+    if (!d) return;
+    game_.setLoadoutText(std::string(static_cast<const char*>(d), n)); SDL_free(d);
+}
+
+void Engine::saveLoadout() const {
+    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) return;
+    const std::string path = std::string(dir) + "loadout.cfg"; SDL_free(dir);
+    const std::string t = game_.loadoutText();
+    SDL_SaveFile(path.c_str(), t.data(), t.size());
+}
+
 void Engine::drawModelPreview(float dt) {
     const int model = mainMenu_.previewModel();
     if (model < 0) { mainMenu_.setPreview(nullptr); return; }
@@ -513,15 +533,22 @@ void Engine::event(const SDL_Event& e) {
     if (inGame_ && !showMenu_ && game_.dead()) {   // spectating: pick whom to watch
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
             const SDL_Scancode k = e.key.scancode;
+            if ((k == SDL_SCANCODE_N || k == SDL_SCANCODE_RETURN) && game_.newRoundNow()) return;      // New Round
             if (k == SDL_SCANCODE_LEFT || k == SDL_SCANCODE_A || k == SDL_SCANCODE_Q) { specCycle(-1); return; }
             if (k == SDL_SCANCODE_RIGHT || k == SDL_SCANCODE_D || k == SDL_SCANCODE_E || k == SDL_SCANCODE_SPACE) { specCycle(+1); return; }
         }
         if (!touch_.enabled && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (e.button.button == SDL_BUTTON_LEFT && game_.canNewRound()) {
+                SDL_Event c = e; SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+                const SDL_FRect& nb = newRoundBtn_;
+                if (c.button.x >= nb.x && c.button.x <= nb.x + nb.w && c.button.y >= nb.y && c.button.y <= nb.y + nb.h) { game_.newRoundNow(); return; }
+            }
             if (e.button.button == SDL_BUTTON_LEFT) specCycle(+1); else if (e.button.button == SDL_BUTTON_RIGHT) specCycle(-1);
             return; }
         if (e.type == SDL_EVENT_FINGER_DOWN) {
             int rw, rh; SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
             const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh);
+            { const SDL_FRect& nb = newRoundBtn_; if (game_.canNewRound() && fx >= nb.x && fx <= nb.x + nb.w && fy >= nb.y && fy <= nb.y + nb.h) { game_.newRoundNow(); return; } }
             for (int i = 0; i < 2; ++i) { const SDL_FRect& b = specBtn_[i]; if (fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h) { specCycle(i ? +1 : -1); return; } }
         }
     }
@@ -561,9 +588,19 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_SetRenderDrawColor(renderer_, r, g, b, 255); SDL_RenderDebugText(renderer_, (cx - len * .5f) / sc, cy / sc, s.c_str());
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     };
+    if (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_) {   // kill cam card: who got you, with what, and how healthy he is now
+        const Game::KilledBy& k = game_.killedBy();
+        const bot::Bot* kb = game_.killerBot();
+        char b[96];
+        std::snprintf(b, sizeof b, "KILLED BY %s", k.name.c_str());
+        text(b, w * .5f, 6.f * u, u * 1.5f, 255, 90, 70);
+        std::snprintf(b, sizeof b, "%s%s  %dm  %s", cs::name(k.weapon), k.headshot ? "  HEADSHOT" : "", k.distance,
+                      kb && kb->alive ? (std::to_string(kb->health) + " HP left").c_str() : "(dead)");
+        text(b, w * .5f, 6.f * u + 14.f * u, u, 235, 235, 235);
+    }
     if (!specName_.empty()) {
-        text("SPECTATING", w * .5f, 6.f * u, u, 190, 196, 170);
-        text(specName_, w * .5f, 6.f * u + 12.f * u, u * 1.5f, 255, 235, 140);
+        text("SPECTATING", w * .5f, game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u : 6.f * u, u, 190, 196, 170);
+        text(specName_, w * .5f, (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u : 6.f * u) + 12.f * u, u * 1.5f, 255, 235, 140);
     }
     const float bw = 34.f * u, bh = 24.f * u, y = h - bh - 10.f * u, gap = 70.f * u;
     specBtn_[0] = {w * .5f - gap - bw, y, bw, bh}; specBtn_[1] = {w * .5f + gap, y, bw, bh};
@@ -572,6 +609,13 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 200); SDL_RenderRect(renderer_, &specBtn_[i]);
         text(i ? ">" : "<", specBtn_[i].x + bw * .5f, specBtn_[i].y + bh * .5f - 4.f * u * 1.5f, u * 1.5f, 255, 255, 255);
     }
+    if (game_.canNewRound()) {                                             // dead in a Classic round: skip the wait
+        const float nw = 96.f * u, nh = 22.f * u;
+        newRoundBtn_ = {w * .5f - nw * .5f, y - nh - 8.f * u, nw, nh};
+        SDL_SetRenderDrawColor(renderer_, 150, 30, 20, 190); SDL_RenderFillRect(renderer_, &newRoundBtn_);
+        SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 220); SDL_RenderRect(renderer_, &newRoundBtn_);
+        text("NEW ROUND", w * .5f, newRoundBtn_.y + nh * .5f - 4.f * u * 1.25f, u * 1.25f, 255, 255, 255);
+    } else newRoundBtn_ = {};
     text(touch_.enabled ? "tap < > to change player" : "Left / Right or click: change player", w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
 }
 
@@ -663,15 +707,35 @@ void Engine::frame() {
         const PlayerState& ps = game_.player();
         const cs::Events ev = game_.takeEvents();            // weapon logic -> viewmodel animation
         const cs::Arsenal& ar = game_.arsenal();
-        if (ar.current() != viewModel_.weapon()) viewModel_.setWeapon(ar.current());   // weapon switch -> new v_ model + draw anim
-        viewModel_.feed(ev, ar);
+        const bot::Bot* fpb = game_.dead() && specFpId_ >= 0 ? game_.botManager().byId(specFpId_) : nullptr;   // dead: you watch him through his eyes, with his gun
+        if (fpb && !fpb->alive) fpb = nullptr;
+        if (fpb) {
+            cs::Id wid = fpb->remote ? cs::idFromName(fpb->weapon.c_str()) : fpb->arsenal.current();
+            if (wid == cs::Id::None) wid = cs::Id::Knife;
+            const bool fpRl = fpb->reloadingNow();
+            if (specFpPrev_ != specFpId_) { specFpPrev_ = specFpId_; specShots_ = fpb->shotsFired; specReload_ = fpRl; specMute_ = 0.5f; }   // new target: no stale triggers, and his equip sounds are not yours
+            if (wid != viewModel_.weapon()) viewModel_.setWeapon(wid);                 // he switched weapons: draw animation
+            cs::Events sev;
+            if (fpb->shotsFired != specShots_) { specShots_ = fpb->shotsFired; sev.animFire = true; }
+            if (fpRl && !specReload_) sev.animReload = true;
+            specReload_ = fpRl;
+            viewModel_.feed(sev, fpb->arsenal);
+        } else {
+            specFpPrev_ = -1;
+            if (ar.current() != viewModel_.weapon()) viewModel_.setWeapon(ar.current());   // weapon switch -> new v_ model + draw anim
+            viewModel_.feed(ev, ar);
+        }
         viewModel_.update(float(dt > 0.25 ? 0.25 : dt));
         audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume);
-        for (const ViewModel::Snd& s : viewModel_.takeSounds()) audio_.play(s.name, s.volume);   // clip in/out, bolts, pump, deploy, silencer, pin
+        specMute_ = std::max(0.f, specMute_ - float(dt > 0.25 ? 0.25 : dt));
+        for (const ViewModel::Snd& s : viewModel_.takeSounds()) {                                // clip in/out, bolts, pump, deploy, silencer, pin
+            if (!fpb) audio_.play(s.name, s.volume);
+            else if (specMute_ <= 0.f) { const float at[3] = {fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()}; audio_.play3d(s.name, at, s.volume, wsnd::kAttnNorm, 1.f); }   // his gun, from his position
+        }
         wsnd::playPlayerEvents(audio_, ev, ar, sndRng_);                                          // shots, dry fire, zoom, knife swing
         {   // everybody else's gunfire: 3D from the muzzle, heard from your eye
-            const float ear[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + game_.viewHeight()};
-            audio_.setListener(ear, ps.yaw);
+            const float ear[3] = {fpb ? fpb->origin[0] : ps.origin[0], fpb ? fpb->origin[1] : ps.origin[1], fpb ? fpb->origin[2] + fpb->eyeHeight() : ps.origin[2] + game_.viewHeight()};
+            audio_.setListener(ear, fpb ? fpb->yaw : ps.yaw);                                  // watching: you hear from his head
             for (const Game::WorldSound& s : game_.takeWorldSounds()) {
                 if (s.local) audio_.play(s.name, s.volume, s.pitch);
                 else audio_.play3d(s.name, s.pos, s.volume, s.attenuation, s.pitch);
@@ -684,7 +748,14 @@ void Engine::frame() {
         {   // Studio events queued ejection ports: spawn each casing at the port with the view's basis (EV_GetDefaultShellInfo).
             const float eye[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + game_.viewHeight()};
             float port[3], fw[3], rt[3], up[3];
-            while (viewModel_.takeEject(eye, ps.pitch, ps.yaw, game_.viewPunch(), port)) {
+            if (fpb) {                                                                       // watching: casings leave his gun's port
+                const cs::Vec3 none{}; const float feye[3] = {fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()};
+                while (viewModel_.takeEject(feye, fpb->pitch, fpb->yaw, none, port)) {
+                    vm::angleVectors(fpb->pitch, fpb->yaw, 0.f, fw, rt, up);
+                    if (settings_.leftHand) for (float& c : rt) c = -c;
+                    game_.ejectBrassFrom(brass::shellFor(viewModel_.weapon()), port, fpb->velocity, fw, rt, up, fpb->yaw);
+                }
+            } else while (viewModel_.takeEject(eye, ps.pitch, ps.yaw, game_.viewPunch(), port)) {
                 vm::angleVectors(ps.pitch, ps.yaw, 0.f, fw, rt, up);
                 if (settings_.leftHand) for (float& c : rt) c = -c;      // left-handed: the ejection port is on the left, casings fly left
                 game_.ejectBrass(brass::shellFor(viewModel_.weapon()), port, fw, rt, up);
@@ -816,14 +887,17 @@ void Engine::frame() {
     const int vw = int(float(w) / sx + .5f);
     viewModel_.stretchX = sx;
     viewModel_.leftHand = settings_.leftHand;
-    if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    const bot::Bot* fpb = spectating && specFpId_ >= 0 ? game_.botManager().byId(specFpId_) : nullptr;
+    const int fpFov = fpb && fpb->alive ? (fpb->remote ? fpb->net.fov : fpb->arsenal.fov()) : 90;   // his zoom
+    if (fpb && fpb->alive) { const cs::Vec3 none{}; viewModel_.draw(renderer_, w, h, fpb->pitch, fpb->yaw, none, fpFov, vmLight_); }   // first person: the watched player's gun
+    else if (!spectating) viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
     if (inGame_ && !showMenu_ && flashT_ > 0.f && settings_.killFlash) {   // Flash on kill (drawn after the gun so it tints the viewmodel too): dark blue ScreenFade, held 0.25 s then faded out over 0.2 s
         const float a = flashT_ >= kKillFlashFade ? 1.f : flashT_ / kKillFlashFade;
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 14, 12, 90, Uint8(a * kKillFlashAlpha));
         const SDL_FRect all{0.f, 0.f, float(w), float(h)}; SDL_RenderFillRect(renderer_, &all);
     }
-    if (game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
+    if (fpb && fpb->alive ? fpFov <= 40 : game_.arsenal().fov() <= 40 && !spectating) {   // sniper scope: black outside the circle + thin cross (drawn under the touch buttons)
         const float cx = w * .5f, cy = h * .5f, rad = h * .5f;
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
         const SDL_FRect left{0.f, 0.f, cx - rad * sx, float(h)}, right{cx + rad * sx, 0.f, w - cx - rad * sx, float(h)};
@@ -868,7 +942,14 @@ void Engine::frame() {
             hud_.roundTime = ph == gm::Phase::Live ? game_.phaseTimeLeft() : ph == gm::Phase::Freeze ? game_.phaseTimeLeft() + game_.modeConfig().roundTime : 0.f;
         }
         hud_.stretch = sx;
-        hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(), eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
+        const bot::Bot* wb = fpb && fpb->alive ? fpb : nullptr;                     // watching: his health / armor / ammo, not yours
+        if (hudWatch_ != (wb ? wb->id : -1)) { hudWatch_ = wb ? wb->id : -1; for (int& l : hud_.last) l = -1; }   // new subject: no change-flash
+        hud_.showMoney = !wb;
+        if (wb) {
+            const bool r = wb->remote; const cs::Id cu = wb->arsenal.current();
+            const bool wm = r ? wb->net.noAmmo : (cu == cs::Id::Knife || cu == cs::Id::HEGrenade || cu == cs::Id::Flashbang || cu == cs::Id::Smoke || (wb->arsenal.clip() <= 0 && wb->arsenal.reserve() <= 0));
+            hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), r ? wb->net.health : wb->health, r ? wb->net.armor : wb->eco.armor(), r ? wb->net.helmet : wb->eco.helmet(), 0, wm ? -1 : (r ? wb->net.clip : wb->arsenal.clip()), r ? wb->net.reserve : wb->arsenal.reserve());
+        } else hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(), eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
     buyMenu_.draw(renderer_, w, h, game_, float(dt > 0.25 ? 0.25 : dt));
@@ -1070,7 +1151,7 @@ void Engine::animateBots(float dt) {
     }
 }
 
-// Death camera. 0 - 2.5 s: the camera eases back and up from where you fell and looks at your body. After 2.5 s it follows the one who
+// Death camera. 0 - 2.5 s: the camera eases back and up from where you fell and looks at your body. After 2.5 s it is the first-person view of the one who
 // killed you (a chase view behind them, turning with them); no live killer (suicide, fall, killer dead / kicked) keeps the body view.
 void Engine::deathCam(wr::Camera& cam) {
     constexpr float kHold = 2.5f, kBack = 90.f, kUp = 28.f, kDeg = 57.2957795f, kRad = 0.01745329252f;
@@ -1083,6 +1164,12 @@ void Engine::deathCam(wr::Camera& cam) {
     } else if (t >= kHold) kb = game_.killerBot();
     if (kb && !kb->alive) kb = nullptr;
     specName_ = kb ? kb->name : std::string();
+    specFpId_ = kb ? kb->id : -1;
+    if (kb) {                                                                // first person: his eyes, his view angles, his gun (drawn in render)
+        cam.eye[0] = kb->origin[0]; cam.eye[1] = kb->origin[1]; cam.eye[2] = kb->origin[2] + kb->eyeHeight();
+        cam.yaw = kb->yaw; cam.pitch = kb->pitch; cam.roll = 0.f; cam.fov = float(kb->remote ? kb->net.fov : kb->arsenal.fov());   // scoped sniper: his zoom
+        return;
+    }
     float focus[3], yaw;
     if (kb) { for (int i = 0; i < 3; ++i) focus[i] = kb->origin[i]; focus[2] += 24.f; yaw = kb->yaw; }   // behind and a little above
     else    { for (int i = 0; i < 3; ++i) focus[i] = selfBody_.pos[i]; yaw = selfBody_.yaw; }
@@ -1111,8 +1198,8 @@ void Engine::collectActors() {
                              playerView_.play(selfBody_, p.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
         selfBody_.model = playerModel_; selfBody_.weapon = "knife";
         actors_.push_back(selfBody_);
-    } else { selfWasDead_ = false; specManual_ = false; specId_ = -1; specName_.clear(); }
-    for (const auto& kv : botAnim_) actors_.push_back(kv.second.a);
+    } else { selfWasDead_ = false; specManual_ = false; specId_ = -1; specFpId_ = -1; specName_.clear(); }
+    for (const auto& kv : botAnim_) { if (game_.dead() && kv.first == specFpId_) continue; actors_.push_back(kv.second.a); }   // not the one whose eyes you look through
 }
 
 void Engine::drawTopDown(int w, int h) {
@@ -1189,6 +1276,13 @@ void Engine::netSync(float dt) {
     s.yaw = p.yaw; s.pitch = p.pitch;
     s.flags = (unsigned char)((p.ducking ? Net::State::kDuck : 0) | (p.onGround ? Net::State::kGround : 0) | (game_.dead() ? 0 : Net::State::kAlive));
     std::snprintf(s.weapon, sizeof s.weapon, "%s", cs::name(game_.arsenal().current()));
+    {   // what a spectator's HUD and scope need
+        const cs::Arsenal& ar = game_.arsenal(); const cs::Id cur = ar.current();
+        const bool melee = cur == cs::Id::Knife || cur == cs::Id::HEGrenade || cur == cs::Id::Flashbang || cur == cs::Id::Smoke;
+        s.health = (unsigned char)std::clamp(game_.health(), 0, 255); s.armor = (unsigned char)std::clamp(game_.economy().armor(), 0, 255);
+        s.clip = (unsigned char)std::clamp(ar.clip(), 0, 255); s.reserve = (unsigned char)std::clamp(ar.reserve(), 0, 255); s.fov = (unsigned char)std::clamp(ar.fov(), 1, 255);
+        s.flags |= (unsigned char)((ar.reloading() ? Net::State::kReloading : 0) | ((melee || (ar.clip() <= 0 && ar.reserve() <= 0)) ? Net::State::kNoAmmo : 0) | (game_.economy().helmet() ? Net::State::kHelmet : 0));
+    }
     net_.setLocalState(s);
     // the others: one actor each (created once their first state arrives), moved with a little smoothing toward the latest report
     std::map<int, bool> present;
@@ -1215,11 +1309,13 @@ void Engine::netSync(float dt) {
             netinterp::Sample sm; sm.t = q.stMs / 1000.0;   // (arrival time; pushStamped swaps in the sender's clock)
             for (int i = 0; i < 3; ++i) { sm.o[i] = q.st.o[i]; sm.v[i] = q.st.v[i]; }
             sm.yaw = q.st.yaw; sm.pitch = q.st.pitch; sm.flags = q.st.flags; std::memcpy(sm.weapon, q.st.weapon, sizeof sm.weapon); sm.weapon[sizeof sm.weapon - 1] = 0;
+            sm.health = q.st.health; sm.armor = q.st.armor; sm.clip = q.st.clip; sm.reserve = q.st.reserve; sm.fov = q.st.fov;
             if (q.st.sendMs) na.buf.pushStamped(q.st.sendMs / 1000.0, q.stMs / 1000.0, sm); else na.buf.push(sm);
         }
         netinterp::Sample cur;
         if (!na.buf.sample(double(SDL_GetTicks()) / 1000.0 - na.buf.delay(), cur)) continue;
         game_.setRemoteState(na.actor, cur.o, cur.v, cur.yaw, cur.pitch, (cur.flags & Net::State::kDuck) != 0, (cur.flags & Net::State::kGround) != 0, cur.weapon, (cur.flags & Net::State::kAlive) != 0);
+        game_.setRemoteVitals(na.actor, cur.health, cur.armor, (cur.flags & Net::State::kHelmet) != 0, cur.clip, cur.reserve, (cur.flags & Net::State::kNoAmmo) != 0, cur.fov, (cur.flags & Net::State::kReloading) != 0);
     }
     for (auto it = netActor_.begin(); it != netActor_.end();) {                    // players who left
         if (!present.count(it->first)) { game_.removeRemote(it->second.actor); it = netActor_.erase(it); } else ++it;

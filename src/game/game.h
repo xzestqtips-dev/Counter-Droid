@@ -74,6 +74,23 @@ public:
     void killedWith(cs::Id weapon) { eco_.onKill(weapon); }   // hook for the damage code once victims exist
     int endRound(bool won, bool bombWin = false) { return eco_.onRoundEnd(won, bombWin); }
 
+    // ---- loadouts: rebuy / autobuy / favorite ----
+    // "rebuy"       buys what you carried when you last died / when the last round ended (whatever you do not own now and can pay for).
+    // "autobuy"     buys your saved favorite loadout; "savebuy" saves what you carry now as that favorite; "autobuy_toggle" turns the automatic
+    //               autobuy at the start of every Classic round on / off. Both loadouts persist (Engine writes loadout.cfg when takeLoadoutDirty()).
+    struct Loadout {
+        cs::Id primary = cs::Id::None, pistol = cs::Id::None;
+        int he = 0, flash = 0, smoke = 0;
+        bool vest = false, helm = false, defuser = false, nvgs = false, valid = false;
+    };
+    const Loadout& lastLoadout() const { return lastLoadout_; }
+    const Loadout& favoriteLoadout() const { return favorite_; }
+    bool autoBuyEnabled() const { return autoBuy_; }
+    std::string loadoutText() const;                       // the loadout.cfg contents
+    void setLoadoutText(const std::string& text);          // restore from loadout.cfg (unknown lines are ignored)
+    bool takeLoadoutDirty() { const bool d = loadoutDirty_; loadoutDirty_ = false; return d; }
+    static std::string describeLoadout(const Loadout& l);  // "AK-47 + USP, vest + helmet, 2 grenades" for the menu
+
     // ---- game modes (see game/gamemode.h) ----
     // startMatch() replaces newGame(): it builds the teams (Classic: you + perTeam-1 mates vs perTeam enemies; Deathmatch: dmPlayers-1 rivals)
     // and starts round 1 / the free for all. newGame() leaves modes off (the old practice setup: no rounds, death = respawn after 3 s).
@@ -86,6 +103,9 @@ public:
     int roundNumber() const { return round_; }
     int teamWins(bool ct) const { return wins_[ct ? 1 : 0]; }
     int aliveCount(bool ct) const;                                              // Classic: living players of a side, you included
+    int aliveHealth(bool ct) const;                                             // Classic: total health of the living players of a side
+    bool canNewRound() const { return active_ && cfg_.mode == gm::Mode::Classic && dead_ && phase_ == gm::Phase::Live && netRole_ == 0 && !noBots_; }
+    bool newRoundNow();                                                         // dead and tired of waiting: replay this round right away (no win, no bonus)
     const std::string& banner() const { return banner_; }                       // "Terrorists win the round" ..., empty when there is nothing to announce
     struct Standing { std::string name; int kills, deaths; bool you, ct; bool alive = true, bot = true; };   // bot: a computer player (false = you and humans on other devices)
     std::vector<Standing> standings() const;                                    // everybody, best score first
@@ -168,6 +188,9 @@ public:
     bool dead() const { return dead_; }
     // Loads maps/<name>.glb (or the box level if missing), drops the bots / nav / effects of the old map. Call startMatch() afterwards.
     bool changeMap(const std::string& assets, const std::string& mapName);
+    // Kill cam info: who killed you and how (valid until you respawn). The engine shows it while the death camera runs.
+    struct KilledBy { bool valid = false; std::string name; cs::Id weapon = cs::Id::None; bool headshot = false; int distance = 0; };   // distance in metres (units / 52.5)
+    const KilledBy& killedBy() const { return killedBy_; }
     int killerId() const { return killerId_; }                    // actor id that killed the player (0 = yourself / unknown)
     float deadFor() const { return dead_ ? float(time_ - diedAt_) : 0.f; }
     const bot::Bot* killerBot() const { return killerId_ > 0 ? bots_.byId(killerId_) : nullptr; }
@@ -234,6 +257,8 @@ public:
     // ---- shell casings ----
     // Throws a casing from the ejection port (world position) using the view basis; adds the player's velocity like EV_EjectBrass.
     void ejectBrass(brass::Shell s, const float port[3], const float fwd[3], const float right[3], const float up[3]);
+    void ejectBrassFrom(brass::Shell s, const float port[3], const float vel[3], const float fwd[3], const float right[3], const float up[3], float yaw);   // another player's gun (kill cam)
+    void setRemoteVitals(int id, int health, int armor, bool helmet, int clip, int reserve, bool noAmmo, int fov, bool reloading);   // his HUD numbers, zoom and reload flag from the wire
     void updateEffects(float dt);              // once per rendered frame: moves the casings (they bounce off the map)
     const std::vector<brass::Casing>& casings() const { return brass_.casings(); }
     std::vector<brass::Bounce> takeBrassBounces() { return brass_.takeBounces(); }   // for the bounce sounds once audio exists
@@ -249,7 +274,7 @@ public:
 private:
     bool traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) const;
     mutable int shooter_ = -1;                                   // actor id of whoever is firing right now (their own hull is not hit)
-    int killerId_ = 0;
+    int killerId_ = 0; KilledBy killedBy_;
     unsigned painSerial_ = 0; float painFrom_[2] = {0, 0};
     std::string playerName_ = "You";
     camshake::CamShake shake_;
@@ -343,6 +368,9 @@ private:
     bool ct_ = false; int playerModel_ = -1;
     float buyTimeLeft_ = eco::kBuyTime;
     eco::Result lastBuy_ = eco::Result::Ok; unsigned buySerial_ = 0;
+    Loadout lastLoadout_, favorite_; bool autoBuy_ = false, loadoutDirty_ = false;
+    Loadout snapshotLoadout() const;                       // what you carry right now
+    eco::Result buyLoadout(const Loadout& l);              // Ok if anything was bought; one purchase per missing item, skips what you cannot afford
     bool doBuy(const std::string& cmd);
     void doBotCommand(const std::string& cmd);
     // game modes

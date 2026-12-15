@@ -29,7 +29,7 @@ public:
 private:
     struct Item {
         std::string name, sub, desc, cmd, icon, cls;
-        int price = 0; bool owned = false, afford = true, hasStats = false;
+        int price = 0; bool owned = false, afford = true, hasStats = false, quick = false;   // quick: a Quick Buy row (no price)
         float st[5] = {0, 0, 0, 0, 0}; std::string sv[5], line[3];
     };
     struct Icon { SDL_Texture* tex = nullptr; SDL_FRect src{}; };

@@ -310,7 +310,15 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
             const float side = l > 1.f ? (dx * std::sin(yr) - dy * std::cos(yr)) / l : 0.f;   // + = shooter on the right
             shake_.hit(float(dmg), -side);
         }
-        if (died) { killerId_ = attacker == kActorPlayer ? 0 : attacker; killPlayer(); }
+        if (died) {
+            killerId_ = attacker == kActorPlayer ? 0 : attacker;
+            killedBy_ = KilledBy();
+            if (ab && attacker != kActorPlayer) {
+                killedBy_.valid = true; killedBy_.name = ab->name; killedBy_.weapon = weapon; killedBy_.headshot = hitgroup == 1;
+                killedBy_.distance = int(std::hypot(ab->origin[0] - player_.origin[0], ab->origin[1] - player_.origin[1]) / 52.5f + 0.5f);
+            }
+            killPlayer();
+        }
     }
     else {
         if (attacker != victim && dmg > 0.f && !vb->remote) {   // the bot turns toward whoever shot it
@@ -610,6 +618,10 @@ void Game::ejectBrass(brass::Shell s, const float port[3], const float fwd[3], c
     brass_.eject(s, port, player_.velocity, fwd, right, up, player_.yaw);
 }
 
+void Game::ejectBrassFrom(brass::Shell s, const float port[3], const float vel[3], const float fwd[3], const float right[3], const float up[3], float yaw) {
+    brass_.eject(s, port, vel, fwd, right, up, yaw);
+}
+
 void Game::updateEffects(float dt) {
     updateDrops(dt);
     for (puff::Instance& p : puffs_) { p.age += dt; for (int i = 0; i < 3; ++i) p.pos[i] += p.vel[i] * dt; }
@@ -721,6 +733,7 @@ std::string Game::deathSound() {
 
 void Game::killPlayer() {
     queueWorldSound(deathSound(), player_.origin, 1.f, 0.8f, 1.f, true);
+    lastLoadout_ = snapshotLoadout(); loadoutDirty_ = true;                   // rebuy remembers what you died with
     health_ = 0; dead_ = true; diedAt_ = time_; ++deaths_; eco_.onDeath();
     const float vel[3] = {player_.velocity[0], player_.velocity[1], player_.velocity[2]};
     dropOnDeath(arsenal_, player_.origin, player_.yaw, vel, true, &arsenal_);                  // your primary (else pistol) stays where you fell
@@ -731,7 +744,7 @@ void Game::hurt(int dmg, bool useArmor) {
     if (dmg <= 0 || dead_) return;
     if (!useArmor) queueWorldSound(sndNext() & 1u ? "player/pl_fallpain3.wav" : "player/pl_fallpain2.wav", player_.origin, 1.f, 0.8f, 1.f, true);   // fall damage
     health_ -= useArmor ? eco_.absorb(dmg) : dmg;
-    if (health_ <= 0) { killerId_ = 0; killPlayer(); }
+    if (health_ <= 0) { killerId_ = 0; killedBy_ = KilledBy(); killPlayer(); }
 }
 
 void Game::damageTarget(int i, int dmg, bool reward) {
@@ -750,6 +763,7 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     for (Target& t : targets_) t.health = 100;
     bots_.kickAll(true); drops_.clear();          // computer bots leave, humans on other devices stay
     health_ = 100; dead_ = false; kills_ = deaths_ = 0; feed_.clear(); killEvents_.clear();
+    lastLoadout_ = Loadout();                     // a new match starts without a rebuy (the favorite stays)
     if (bots > 0) ensureNav();
     bots_.setSkill(botSkill);
     spawnIdx_[0] = spawnIdx_[1] = 0; swapSpawns_ = false;
@@ -961,6 +975,11 @@ void Game::netKill(int killerActor, int victimActor, cs::Id weapon, bool headsho
                            killerYou ? ct_ : kb ? kb->ct : false, vb->ct, killerYou, false});
     if (killEvents_.size() > 32) killEvents_.erase(killEvents_.begin());
     if (feed_.size() > 5) feed_.erase(feed_.begin());
+}
+void Game::setRemoteVitals(int id, int health, int armor, bool helmet, int clip, int reserve, bool noAmmo, int fov, bool reloading) {
+    bot::Bot* b = bots_.byId(id);
+    if (!b || !b->remote) return;
+    b->net = {health, armor, clip, reserve, fov, helmet, noAmmo, reloading};
 }
 void Game::remoteShot(int actor, cs::Id weapon, const float origin[3], const float fwd[3]) {
     bot::Bot* b = bots_.byId(actor);
@@ -1186,6 +1205,21 @@ void Game::onCommand(const std::string& cmd) {
 bool Game::doBuy(const std::string& cmd) {
     auto arg = [&](size_t n) { return cmd.size() > n ? cmd.substr(n) : std::string(); };
     eco::Result r = eco::Result::Unknown;
+    if (cmd == "savebuy") {                                                    // remember what you carry as the favorite
+        favorite_ = snapshotLoadout(); loadoutDirty_ = true;
+        SDL_Log("favorite loadout saved: %s", describeLoadout(favorite_).c_str());
+        return true;
+    }
+    if (cmd == "autobuy_toggle") { autoBuy_ = !autoBuy_; loadoutDirty_ = true; return true; }
+    if (cmd == "rebuy" || cmd == "autobuy") {
+        const Loadout& l = cmd == "rebuy" ? lastLoadout_ : favorite_;
+        if (!inBuyZone()) lastBuy_ = eco::Result::NotInBase;
+        else if (buyTimeLeft_ <= 0.f) lastBuy_ = eco::Result::BuyTimeOver;
+        else if (!l.valid) lastBuy_ = eco::Result::Unknown;
+        else lastBuy_ = buyLoadout(l);
+        ++buySerial_;
+        return true;
+    }
     const bool purchase = cmd.rfind("buy", 0) == 0 || cmd == "primammo" || cmd == "secammo" ||
                           cmd == "vest" || cmd == "vesthelm" || cmd == "defuser" || cmd == "nvgs";
     if (purchase && !inBuyZone()) { lastBuy_ = eco::Result::NotInBase; ++buySerial_; return true; }
@@ -1208,6 +1242,83 @@ bool Game::doBuy(const std::string& cmd) {
     lastBuy_ = r; ++buySerial_;
     if (r != eco::Result::Ok) SDL_Log("buy '%s': %s", cmd.c_str(), eco::message(r));
     return true;
+}
+
+// ---- loadouts ----
+Game::Loadout Game::snapshotLoadout() const {
+    Loadout l; l.valid = true;
+    l.primary = arsenal_.inSlot(cs::Slot::Primary);
+    l.pistol = arsenal_.inSlot(cs::Slot::Pistol);
+    auto nades = [&](cs::Id id) { return arsenal_.owns(id) ? arsenal_.count(id) : 0; };
+    l.he = nades(cs::Id::HEGrenade); l.flash = nades(cs::Id::Flashbang); l.smoke = nades(cs::Id::Smoke);
+    l.vest = eco_.armor() > 0; l.helm = eco_.helmet(); l.defuser = eco_.defuser(); l.nvgs = eco_.nvgs();
+    return l;
+}
+
+// Buys what is missing, in CS order: primary, pistol, armor, grenades, defuser, night vision. Never replaces a weapon you picked up in the
+// same slot, never "downgrades" the pistol, and an item you cannot afford is skipped so the cheaper ones after it still get bought.
+eco::Result Game::buyLoadout(const Loadout& l) {
+    int bought = 0; bool broke = false;
+    auto note = [&](eco::Result r) { if (r == eco::Result::Ok) ++bought; else if (r == eco::Result::NoMoney) broke = true; };
+    if (l.primary != cs::Id::None && arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None) note(eco_.buyWeapon(arsenal_, team(), l.primary));
+    if (l.pistol != cs::Id::None && !arsenal_.owns(l.pistol)) note(eco_.buyWeapon(arsenal_, team(), l.pistol));
+    if (l.helm) note(eco_.buyItem(eco::Item::VestHelm, team())); else if (l.vest) note(eco_.buyItem(eco::Item::Vest, team()));
+    const struct { cs::Id id; int want; } nades[3] = {{cs::Id::HEGrenade, l.he}, {cs::Id::Flashbang, l.flash}, {cs::Id::Smoke, l.smoke}};
+    for (const auto& n : nades)
+        while (arsenal_.owns(n.id) ? arsenal_.count(n.id) < n.want : n.want > 0) {
+            const eco::Result r = eco_.buyWeapon(arsenal_, team(), n.id);
+            note(r); if (r != eco::Result::Ok) break;
+        }
+    if (l.defuser) note(eco_.buyItem(eco::Item::Defuser, team()));
+    if (l.nvgs) note(eco_.buyItem(eco::Item::NVGs, team()));
+    return bought > 0 ? eco::Result::Ok : broke ? eco::Result::NoMoney : eco::Result::AlreadyOwned;
+}
+
+std::string Game::describeLoadout(const Loadout& l) {
+    if (!l.valid) return "nothing saved yet";
+    std::string s = l.primary != cs::Id::None ? cs::name(l.primary) : "no primary";
+    if (l.pistol != cs::Id::None) s += std::string(" + ") + cs::name(l.pistol);
+    if (l.helm) s += ", vest + helmet"; else if (l.vest) s += ", vest";
+    const int n = l.he + l.flash + l.smoke; if (n > 0) s += ", " + std::to_string(n) + (n == 1 ? " grenade" : " grenades");
+    if (l.defuser) s += ", defuser"; if (l.nvgs) s += ", nvgs";
+    return s;
+}
+
+std::string Game::loadoutText() const {
+    std::string t = std::string("autobuy=") + (autoBuy_ ? "1" : "0") + "\n";
+    auto put = [&](const char* p, const Loadout& l) {
+        if (!l.valid) return;
+        const std::string k = p;
+        t += k + "primary=" + (l.primary == cs::Id::None ? "none" : cs::name(l.primary)) + "\n" + k + "pistol=" + (l.pistol == cs::Id::None ? "none" : cs::name(l.pistol)) + "\n";
+        t += k + "he=" + std::to_string(l.he) + "\n" + k + "flash=" + std::to_string(l.flash) + "\n" + k + "smoke=" + std::to_string(l.smoke) + "\n";
+        t += k + "vest=" + (l.vest ? "1" : "0") + "\n" + k + "helm=" + (l.helm ? "1" : "0") + "\n" + k + "defuser=" + (l.defuser ? "1" : "0") + "\n" + k + "nvgs=" + (l.nvgs ? "1" : "0") + "\n";
+    };
+    put("fav.", favorite_); put("last.", lastLoadout_);
+    return t;
+}
+
+void Game::setLoadoutText(const std::string& text) {
+    Loadout fav, last;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t e = text.find('\n', pos); if (e == std::string::npos) e = text.size();
+        std::string line = text.substr(pos, e - pos); pos = e + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const size_t eq = line.find('='); if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq); const std::string v = line.substr(eq + 1); const int iv = std::atoi(v.c_str());
+        if (k == "autobuy") { autoBuy_ = iv != 0; continue; }
+        Loadout* l = k.rfind("fav.", 0) == 0 ? &fav : k.rfind("last.", 0) == 0 ? &last : nullptr;
+        if (!l) continue;
+        k = k.substr(k.find('.') + 1); l->valid = true;
+        auto id = [&](const std::string& n) { return n == "none" ? cs::Id::None : cs::idFromName(n.c_str()); };
+        auto cnt = [&](int x) { return std::clamp(x, 0, 2); };
+        if (k == "primary") l->primary = id(v); else if (k == "pistol") l->pistol = id(v);
+        else if (k == "he") l->he = cnt(iv); else if (k == "flash") l->flash = cnt(iv); else if (k == "smoke") l->smoke = cnt(iv);
+        else if (k == "vest") l->vest = iv != 0; else if (k == "helm") l->helm = iv != 0;
+        else if (k == "defuser") l->defuser = iv != 0; else if (k == "nvgs") l->nvgs = iv != 0;
+    }
+    favorite_ = fav; lastLoadout_ = last;
+    loadoutDirty_ = false;
 }
 
 // bot_add [t|ct] [skill] / bot_kick [name] / bot_kickall / bot_skill <skill> [name]
@@ -1241,6 +1352,21 @@ int Game::aliveCount(bool ct) const {
     int n = (ct_ == ct && !dead_) ? 1 : 0;
     for (const auto& b : bots_.bots()) n += b->ct == ct && b->alive;
     return n;
+}
+
+int Game::aliveHealth(bool ct) const {
+    int n = (ct_ == ct && !dead_) ? std::max(health_, 0) : 0;
+    for (const auto& b : bots_.bots()) if (b->ct == ct && b->alive) n += std::max(b->health, 0);
+    return n;
+}
+
+// The "New Round" button on the death screen: skip the rest of this round. Same round number again, nobody is awarded a win or a bonus.
+bool Game::newRoundNow() {
+    if (!canNewRound()) return false;
+    --round_;                                                      // beginRound() counts it up again
+    brass_.clear(); puffs_.clear(); clearNades();
+    beginRound();
+    return true;
 }
 
 std::vector<Game::Standing> Game::standings() const {
@@ -1306,12 +1432,14 @@ void Game::beginRound() {
     if (dead_) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); }
     health_ = 100;
     respawn(ct_);                                                  // team spawn, buy timer back to full
+    if (autoBuy_ && favorite_.valid) buyLoadout(favorite_);        // Options: autobuy every round
     if (arsenal_.current() == cs::Id::Knife) arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
 }
 
 void Game::applyRoundEnd(int winner) {
     static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
     banner_ = winner >= 0 ? std::string(teamName[winner]) + " win the round" : std::string("Round draw");
+    if (!dead_) { lastLoadout_ = snapshotLoadout(); loadoutDirty_ = true; }   // survived: rebuy remembers the gear you ended the round with
     eco_.onRoundEnd(winner == (ct_ ? 1 : 0));                      // win bonus / growing loss bonus, like CS
     for (const auto& b : bots_.bots()) b->eco.onRoundEnd(winner == (b->ct ? 1 : 0));
 }
@@ -1378,7 +1506,10 @@ void Game::modeTick(float dt) {
         if (t == 0 && c == 0) finishRound(-1);
         else if (t == 0) finishRound(1);
         else if (c == 0) finishRound(0);
-        else if (phaseT_ <= 0.f) finishRound(1);                   // time is up: Counter-Terrorists win (no bomb in this mode)
+        else if (phaseT_ <= 0.f) {                                 // time is up (no bomb in this mode): the bigger team still alive wins
+            const int ht = aliveHealth(false), hc = aliveHealth(true);   // same head count: the team with more health left, else a draw
+            finishRound(c > t ? 1 : t > c ? 0 : hc > ht ? 1 : ht > hc ? 0 : -1);
+        }
         break; }
     case gm::Phase::RoundEnd:
         if (phaseT_ <= 0.f) beginRound();

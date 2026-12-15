@@ -56,6 +56,8 @@ private:
     void applyVideo();                 // window size / fullscreen mode from settings_.res / settings_.fullscreen
     void loadSettings();               // <pref path>/config.cfg: name, crosshair, volumes, video
     void saveSettings() const;
+    void loadLoadout();                // <pref path>/loadout.cfg: favorite + last loadout, autobuy on / off
+    void saveLoadout() const;
     void drawModelPreview(float dt);     // Player Models page: the selected model, turning, into previewTex_
     pv::Actor previewActor_{};
     uint64_t chatTapNs_ = 0;             // time of the last tap on the chat area (double tap opens the chat)
@@ -64,7 +66,8 @@ private:
     float previewT_ = 0;
     void deathCam(wr::Camera& cam);
     // Spectating (while dead): the camera follows a living player you pick (Left / Right, click, or the < > buttons); until you pick one it follows your killer.
-    int specId_ = -1; bool specManual_ = false; std::string specName_; SDL_FRect specBtn_[2] = {};
+    int specFpId_ = -1, specFpPrev_ = -1, specShots_ = 0; bool specReload_ = false; float specMute_ = 0.f; int hudWatch_ = -1;   // first-person view of the player you watch: his actor id, previous frame's id, his shot counter / reload state
+    int specId_ = -1; bool specManual_ = false; std::string specName_; SDL_FRect specBtn_[2] = {}, newRoundBtn_ = {};
     std::vector<const bot::Bot*> specList() const;
     void specCycle(int dir);
     void drawSpectatorUi(int w, int h);

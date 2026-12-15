@@ -426,10 +426,12 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         if (now >= aimOffAt_) {
             aimOffAt_ = now + 0.30 + 0.60 * double(rand01(rnd()));
             const float enemySpd = std::hypot(en->vel[0], en->vel[1]);
-            const float maxOff = dist * std::tan(as.errDeg * 0.01745329f) * (1.f + enemySpd / 200.f + speed2D() / 300.f);   // moving targets / moving shooters are harder to hit
+            // accuracy depends on range: point blank the cone shrinks to ~15% of its size, from ~1000 units out it is the full cone
+            const float rangeScale = 0.15f + 0.85f * std::clamp(dist / 1000.f, 0.f, 1.f);
+            const float maxOff = dist * std::tan(as.errDeg * rangeScale * 0.01745329f) * (1.f + enemySpd / 200.f + speed2D() / 300.f);   // moving targets / moving shooters are harder to hit
             for (int k = 0; k < 3; ++k) aimOffGoal_[k] = (rand01(rnd()) * 2.f - 1.f) * maxOff * (k == 2 ? 0.6f : 1.f);
         }
-        const float ease = std::min(1.f, dt * 3.f);
+        const float ease = std::min(1.f, dt * (3.f + 4.f * (1.f - std::clamp(dist / 600.f, 0.f, 1.f))));   // close range: the aim settles on the target faster
         for (int k = 0; k < 3; ++k) { aimOff_[k] += (aimOffGoal_[k] - aimOff_[k]) * ease; tgt[k] += aimOff_[k]; }
         const float hd = std::hypot(tgt[0] - eye[0], tgt[1] - eye[1]);
         const float wantYaw = std::atan2(tgt[1] - eye[1], tgt[0] - eye[0]) * 57.29578f, wantPitch = -std::atan2(tgt[2] - eye[2], std::max(hd, 1.f)) * 57.29578f;   // pitch + = down

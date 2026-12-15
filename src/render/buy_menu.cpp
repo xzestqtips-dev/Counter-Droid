@@ -33,8 +33,8 @@ const char* ammoName(cs::Bullet b) {
         default: return "";
     }
 }
-const char* kTabs[] = {"Handguns", "Sub-Machine Guns", "Rifles", "Sniper Rifles", "Heavy Weapons", "Equipment", "Ammo"};
-constexpr int kNumTabs = 7;
+const char* kTabs[] = {"Handguns", "Sub-Machine Guns", "Rifles", "Sniper Rifles", "Heavy Weapons", "Equipment", "Ammo", "Quick Buy"};
+constexpr int kNumTabs = 8;
 constexpr int kSlots = 8;                       // list slots: up to 7 entries + the "0" row at the bottom
 
 // Palette: olive-drab VGUI window, orange text.
@@ -199,7 +199,15 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
         weapon(Id::Flashbang, "Grenade"); weapon(Id::HEGrenade, "Grenade"); weapon(Id::Smoke, "Grenade");
         if (g.team() == eco::Team::CT) gear(eco::Item::Defuser, "Defuses bombs faster.", e.defuser());
         gear(eco::Item::NVGs, "See in the dark.", e.nvgs()); break;
-    default: ammo(cs::Slot::Primary, "buyammo1", "Primary Ammo"); ammo(cs::Slot::Pistol, "buyammo2", "Secondary Ammo"); break;
+    case 6: ammo(cs::Slot::Primary, "buyammo1", "Primary Ammo"); ammo(cs::Slot::Pistol, "buyammo2", "Secondary Ammo"); break;
+    default: {   // Quick Buy: rebuy last round's gear, autobuy the saved favorite, save the current gear as the favorite, autobuy every round
+        auto quick = [&](const char* name, const char* cmd, const std::string& sub, const char* desc, bool usable) {
+            Item it; it.name = name; it.cmd = cmd; it.cls = "Quick Buy"; it.sub = sub; it.desc = desc; it.quick = true; it.afford = usable; out.push_back(it); };
+        quick("Rebuy", "rebuy", Game::describeLoadout(g.lastLoadout()), "Buys what you carried when you last died or the last round ended.", g.lastLoadout().valid);
+        quick("Autobuy", "autobuy", Game::describeLoadout(g.favoriteLoadout()), "Buys your saved favorite loadout.", g.favoriteLoadout().valid);
+        quick("Save Favorite", "savebuy", Game::describeLoadout(g.favoriteLoadout()), "Saves what you carry now as the favorite (kept between games).", true);
+        quick(g.autoBuyEnabled() ? "Auto: ON" : "Auto: OFF", "autobuy_toggle", g.autoBuyEnabled() ? "Autobuy runs every round" : "Autobuy is manual", "Buys the favorite loadout at the start of every Classic round.", true);
+        break; }
     }
     return out;
 }
@@ -311,7 +319,7 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
                 text(r, buf, rc.x + 3 * U, ty, u, nc);
                 text(r, fit(it.name, 14), rc.x + 3 * U + 16 * U, ty, u, nc);
                 if (it.owned) text(r, "owned", rc.x + rc.w - 3 * U, ty, u, kDim, 2);
-                else { std::snprintf(buf, sizeof buf, "$%d", it.price); text(r, buf, rc.x + rc.w - 3 * U, ty, u, dead ? kRed : nc, 2); }
+                else if (!it.quick) { std::snprintf(buf, sizeof buf, "$%d", it.price); text(r, buf, rc.x + rc.w - 3 * U, ty, u, dead ? kRed : nc, 2); }
             }
         }
         {   // the "0" row, bottom of the list
@@ -371,7 +379,7 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             if (it.owned) text(r, "OWNED", ix + iw - 2 * U, yy + 2 * U, u, kGreen, 2);
             yy += bh + 3 * U;
             text(r, fit(it.name, mc), ix, yy, u, kBright);
-            if (!it.owned) { std::snprintf(buf, sizeof buf, "$%d", it.price); text(r, buf, ix + iw, yy, u, dead ? kRed : kOrange, 2); }
+            if (!it.owned && !it.quick) { std::snprintf(buf, sizeof buf, "$%d", it.price); text(r, buf, ix + iw, yy, u, dead ? kRed : kOrange, 2); }
             yy += 10 * U;
             text(r, fit(it.cls, mc), ix, yy, u, kDim); yy += 10 * U;
             for (const std::string& ln : wrap(it.desc, mc)) { text(r, ln, ix, yy, u, kOrange); yy += 9 * U; }   // flavour text
@@ -395,7 +403,7 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
                 if (!it.line[0].empty()) { text(r, fit(it.line[0], mc), ix, yy, u, kDim); yy += 9 * U; }
             }
             // wallet after buying
-            if (!it.owned) { std::snprintf(buf, sizeof buf, "After buying: $%d", money - it.price);
+            if (!it.owned && !it.quick) { std::snprintf(buf, sizeof buf, "After buying: $%d", money - it.price);
                 text(r, fit(buf, mc), ix, ly + lh - pad - 8 * U, u, money - it.price >= 0 ? kBright : kRed); }
         }
 

@@ -71,6 +71,7 @@ public:
     bool ffa = false;                             // free for all (deathmatch): everybody else is an enemy, whatever their side
     bool hostile(const Contact& c) const { return c.id != id && c.alive && (ffa || c.ct != ct); }
     int shotsFired = 0;
+    struct NetVitals { int health = 100, armor = 0, clip = 0, reserve = 0, fov = 90; bool helmet = false, noAmmo = false, reloading = false; } net;   // remote players only: what his own device reports (HUD / scope / reload when you watch him)
     // ---- grenades: carried counts; think() asks for a throw, the Game works out the arc (and whether it is safe) ----
     int heNades = 0, flashNades = 0, smokeNades = 0;
     cs::Id wantNade = cs::Id::None; float nadeTarget[3] = {0, 0, 0};
@@ -122,7 +123,7 @@ public:
     std::vector<PmGlue::Sound> takeSounds() { return pm_ ? pm_->takeSounds() : std::vector<PmGlue::Sound>(); }   // footsteps / jumps / landings from its own PM_Move
     std::vector<cs::ShotEvent>& shots() { return ev_.shots; }   // trigger pulls this tick; the Game resolves them (traces + damage) and clears
     bool firedRecently(double now) const { return now - lastFire_ < 0.25; }
-    bool reloadingNow() const { return arsenal.reloading(); }
+    bool reloadingNow() const { return remote ? net.reloading : arsenal.reloading(); }
     std::vector<std::string> takeRadio() { std::vector<std::string> r; r.swap(radio_); return r; }   // radio calls said since the last call ("Fire in the hole!" ...)
     void setCombat(bool on) { combat_ = on; }
     void setPhysinfo(const char* k, const char* v) { if (pm_) pm_->setPhysinfo(k, v); }   // same movement rules as the player (slj ...)

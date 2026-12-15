@@ -9,6 +9,7 @@ struct GameHud {
     SDL_Texture* tex = nullptr;
     float roundTime = 0.f, k = 1.f, stretch = 1.f;       // stretch: 4:3 stretched widens the HUD by this
     // seconds shown on the clock; set by the engine every frame from the match state
+    bool showMoney = true;                // false while you watch somebody else: his money is not yours to see
     bool showClock = false;               // false (practice, no match running): the clock is hidden instead of faking a countdown
 
     // Alpha as in cs16-client: dim (100) at rest, brighter after a change, then fading back.
@@ -69,9 +70,11 @@ struct GameHud {
             for (float dy : {7.f, 16.f}) { const SDL_FRect dot{(cx + 2) * k * stretch, (y + dy) * k, 3 * k * stretch, 3 * k}; SDL_RenderFillRect(r, &dot); }
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
         }
-        tint(100 + int(fade[2] / 5.f * 155.f));
-        blit(r, 192, 25, 18, 25, W - 128, y - 34);           // dollar
-        number(r, money, W - 10, y - 34);
+        if (showMoney) {
+            tint(100 + int(fade[2] / 5.f * 155.f));
+            blit(r, 192, 25, 18, 25, W - 128, y - 34);           // dollar
+            number(r, money, W - 10, y - 34);
+        }
         if (clip >= 0) {
             tint(std::max(100, int(fade[3] * 20.f)));
             number(r, clip, W - 84, y);
