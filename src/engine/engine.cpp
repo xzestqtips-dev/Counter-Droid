@@ -79,7 +79,7 @@ bool Engine::init(int w, int h, const char* title) {
 #endif
     gfs::init(assets);                                  // game folder (skins): files there override the packed assets
     if (touch_.enabled) {
-        touch_.loadLayoutFile(assets + "touch/touch_presets/cs16_default.cfg");
+        touch_.loadLayoutFile(assets + "touch/touch_presets/my_touch.cfg");
         touch_.loadTextures(renderer_, assets + "touch/touch_custom/");
         touch_.loadWeaponIcons(renderer_, assets + "touch/weapon_icons/");
     } else {
