@@ -1027,7 +1027,11 @@ void Engine::drawWorld(int w, int h) {
         gpu_.setMap(game_.map());
         {   // EF_MUZZLEFLASH dlight: a short warm light just in front of the muzzle, radius 100-131 units like the engine's, fading over ~0.1 s
             const float lvl = (inGame_ && !showMenu_ && !game_.dead()) ? viewModel_.flashLevel() : 0.f;
-            if (lvl > 0.f) {
+            float bp[3], bl = 0.f;
+            if (inGame_ && game_.blastLight(bp, bl)) {          // HE explosion: big orange light that fades out (wins over the muzzle flash)
+                const float col[3] = { 1.0f * bl, 0.55f * bl, 0.2f * bl };
+                gpu_.setDlight(bp, 380.f, col);
+            } else if (lvl > 0.f) {
                 float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
                 const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
                 const float col[3] = { 1.0f * lvl, 0.82f * lvl, 0.55f * lvl };
@@ -1043,7 +1047,11 @@ void Engine::drawWorld(int w, int h) {
     playerView_.render(game_.map(), actors_, cam, worldFb_);
     {   // EF_MUZZLEFLASH dlight on the CPU fallback too (same position / radius / colour as the GPU path)
         const float lvl = (inGame_ && !showMenu_ && !game_.dead()) ? viewModel_.flashLevel() : 0.f;
-        if (lvl > 0.f) {
+        float bp[3], bl = 0.f;
+        if (inGame_ && game_.blastLight(bp, bl)) {
+            const float col[3] = { 1.0f * bl, 0.55f * bl, 0.2f * bl };
+            wr::addDlight(worldFb_, cam, bp, 380.f, col);
+        } else if (lvl > 0.f) {
             float f[3], r[3], u[3]; vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
             const float pos[3] = { cam.eye[0] + f[0] * 28.f + u[0] * -4.f, cam.eye[1] + f[1] * 28.f + u[1] * -4.f, cam.eye[2] + f[2] * 28.f + u[2] * -4.f };
             const float col[3] = { 1.0f * lvl, 0.82f * lvl, 0.55f * lvl };

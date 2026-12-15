@@ -254,6 +254,12 @@ public:
     // Every world impact of a fired bullet / pellet leaves a decal (oldest dropped past decal::kMaxInstances).
     const std::vector<decal::Instance>& decals() const { return decals_; }
     void clearDecals() { decals_.clear(); }
+    // HE blast light: orange flash at the explosion that fades in ~0.45 s. Returns false when there is none; level 1 = just went off.
+    bool blastLight(float pos[3], float& level) const {
+        const double a = time_ - blastAt_; if (a < 0 || a > 0.45) return false;
+        for (int i = 0; i < 3; ++i) pos[i] = blastPos_[i];
+        level = float(1.0 - a / 0.45); return true;
+    }
     const std::vector<puff::Instance>& puffs() const { return puffs_; }   // smoke at the same impacts, aged by updateEffects
 
     // ---- grenades (flight / blast / flash / smoke: game/grenades.h, ported from CS-Droid) ----
@@ -348,10 +354,11 @@ private:
     nade::World nades_; nade::Smoke smoke_; std::vector<WeaponDrop> nadeBodies_;
     double flashHold_ = 0, flashEnd_ = 0;                       // game time: full white until flashHold_, clear at flashEnd_
     uint32_t nadeRng_ = 0x9E3779B9u;
+    float blastPos_[3] = {0, 0, 0}; double blastAt_ = -100;   // last HE blast (for the light)
     void throwNades(const cs::Events& ev);                      // ThrowEvents of the player's arsenal -> grenades in flight
     void explodeNade(const nade::Blast& b);                     // HE: radius damage, flash: blinds whoever sees it, smoke: a cloud
     bool nadeLos(const float a[3], const float b[3]) const;     // clear line through the world
-    void nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark = false);
+    void nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark = false, int fire = 0, float delay = 0.f);
     void clearNades();
     uint32_t decalRng_ = 0xDECA15u;
     bool findSpawn(bool ct, float origin[3], float& yaw, int skipActor);   // free spot at / around the next spawn of that side

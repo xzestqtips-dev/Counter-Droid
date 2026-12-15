@@ -93,7 +93,7 @@ in vec2 vUv; uniform sampler2D uTex; uniform float uGain; uniform float uDark; u
 void main() {
     vec3 c = texture(uTex, vUv).rgb;
     if (uDark > 0.5) oColor = vec4(uTint, clamp(max(c.r, max(c.g, c.b)) * uGain, 0.0, 1.0));   // smoke grenade: dark, opaque where the sprite is bright
-    else oColor = vec4(c * uGain, 1.0);
+    else oColor = vec4(c * uGain * uTint, 1.0);
 }
 )";
 const char* kMeshVS = R"(
@@ -662,7 +662,7 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
     // 5. smoke puffs: additive camera-facing quads, depth-tested, no depth write. Additive blending does not care about order, so the
     //    quads are sorted by texture and every run of one texture is a single draw call.
     if (puffs && !puffs->empty() && puffSpr_) {
-        struct Q { GLuint tex; float v[30]; float dist; }; std::vector<Q> qs, dk; qs.reserve(puffs->size());
+        struct Q { GLuint tex; float v[30]; float dist; }; std::vector<Q> qs[3], dk; qs[0].reserve(puffs->size());
         for (const puff::Instance& p : *puffs) {
             const int var = int(unsigned(p.variant) % puff::kVariants);
             const spr::Sprite& s = puffSpr_->s[var];
@@ -682,20 +682,23 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
                 for (int i = 0; i < 3; ++i) q.v[o++] = p.pos[i] + r[i] * a + u[i] * b;
                 q.v[o++] = x / fr.w; q.v[o++] = y / fr.h;
             }
-            (p.dark ? dk : qs).push_back(q);
+            (p.dark ? dk : qs[unsigned(p.fire) % 3u]).push_back(q);
         }
-        if (!qs.empty()) {
-            std::stable_sort(qs.begin(), qs.end(), [](const Q& a, const Q& b) { return a.tex < b.tex; });
-            std::vector<float>& v = scratch_; v.clear(); v.reserve(qs.size() * 30);
-            for (const Q& q : qs) v.insert(v.end(), q.v, q.v + 30);
+        for (int kind = 0; kind < 3; ++kind) {       // additive: plain smoke, then fireball (orange), then hot core
+            std::vector<Q>& add = qs[kind];
+            if (add.empty()) continue;
+            std::stable_sort(add.begin(), add.end(), [](const Q& a, const Q& b) { return a.tex < b.tex; });
+            std::vector<float>& v = scratch_; v.clear(); v.reserve(add.size() * 30);
+            for (const Q& q : add) v.insert(v.end(), q.v, q.v + 30);
             BindVertexArray(vaoStream_); BindBuffer(ARRAY_BUFFER, vboStream_);
             BufferData(ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), STREAM_DRAW);
             UseProgram(puff_.id); UniformMatrix4fv(puff_.u("uVP"), 1, 0, VP); Uniform1i(puff_.u("uTex"), 0);
-            Uniform1f(puff_.u("uGain"), puff::kBrightness / 256.f); Uniform1f(puff_.u("uDark"), 0.f);
+            Uniform1f(puff_.u("uGain"), puff::kFireGain[kind]); Uniform1f(puff_.u("uDark"), 0.f);
+            Uniform3f(puff_.u("uTint"), puff::kFireTint[kind][0], puff::kFireTint[kind][1], puff::kFireTint[kind][2]);
             Enable(BLEND); BlendFuncSeparate(ONE, ONE, ZERO, ONE); DepthFunc(LEQUAL); DepthMask(0);
-            for (size_t i = 0; i < qs.size();) {
-                size_t j = i; while (j < qs.size() && qs[j].tex == qs[i].tex) ++j;
-                BindTexture(TEXTURE_2D, qs[i].tex); DrawArrays(TRIANGLES, int(i * 6), int((j - i) * 6)); ++fs.drawCalls;
+            for (size_t i = 0; i < add.size();) {
+                size_t j = i; while (j < add.size() && add[j].tex == add[i].tex) ++j;
+                BindTexture(TEXTURE_2D, add[i].tex); DrawArrays(TRIANGLES, int(i * 6), int((j - i) * 6)); ++fs.drawCalls;
                 i = j;
             }
             Disable(BLEND);

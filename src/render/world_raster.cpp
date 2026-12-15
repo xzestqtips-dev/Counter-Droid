@@ -199,8 +199,10 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                     fb.px[i] = pack((int(c & 255) * (255 - a) + tr * a) / 255, (int((c >> 8) & 255) * (255 - a) + tg * a) / 255, (int((c >> 16) & 255) * (255 - a) + tb * a) / 255);
                     continue;
                 }
-                fb.px[i] = pack(std::min(255, int(c & 255) + ((t[0] * puff::kBrightness) >> 8)), std::min(255, int((c >> 8) & 255) + ((t[1] * puff::kBrightness) >> 8)),
-                                std::min(255, int((c >> 16) & 255) + ((t[2] * puff::kBrightness) >> 8)));
+                const int fk = unsigned(p.fire) % 3u; const float gn = puff::kFireGain[fk] * 256.f;   // plain puffs: kBrightness; fire: boosted + tinted
+                const float gr = gn * puff::kFireTint[fk][0], gg = gn * puff::kFireTint[fk][1], gb = gn * puff::kFireTint[fk][2];
+                fb.px[i] = pack(std::min(255, int(c & 255) + int(t[0] * gr) / 256), std::min(255, int((c >> 8) & 255) + int(t[1] * gg) / 256),
+                                std::min(255, int((c >> 16) & 255) + int(t[2] * gb) / 256));
             }
         }
     }

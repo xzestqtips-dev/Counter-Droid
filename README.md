@@ -307,7 +307,7 @@ delete a line to get its default back. Re-read at start and each time a menu ope
 
 ## Grenades
 HE / flashbang / smoke work like CS-Droid's (`src/game/grenades.{h,cpp}`, state machine in `Arsenal::nadeHeld / nadeTick`): press = pull the pin (fuse starts, HE 2.0 s, others 1.5 s), release = throw, hold too long = it drops and goes off at your feet.
-Thrown grenades are tumbling `w_*.mdl` bodies (`WeaponDrop::thrown`), HE does 100 damage falling off to 0 at 350 units (blocked by walls), flashbangs white out whoever sees them (and blind bots), smoke is a cloud of big slow puffs that bots cannot see through.
+Thrown grenades are tumbling `w_*.mdl` bodies (`WeaponDrop::thrown`), HE does 100 damage falling off to 0 at 350 units (blocked by walls) and looks like an explosion: a hot core + orange fireball (additive, tinted wall_puff sprites, `puff::Instance::fire`), embers, an orange blast light (`Game::blastLight`) and dark smoke that starts as the fire dies (`delay` = negative puff age), flashbangs white out whoever sees them (and blind bots), smoke is a cloud of big slow puffs that bots cannot see through.
 The HD grenade models in `assets/models` were shrunk with `tools/shrink_mdl.py` (texture downscale + UV fix-up + mesh decimation + strips); run it again on the originals with `python3 tools/shrink_mdl.py in.mdl out.mdl`.
 Synced over the network and pushing on HE blasts: see *Multiplayer* above. Bots throw HE / flashbangs (`Game::botGrenades`). Not done: sounds for `Sfx::PinPull` / `Sfx::Throw` on the player's own grenades (check `onCommand` / audio before relying on this line).
 

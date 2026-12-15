@@ -629,7 +629,7 @@ void Game::ejectBrassFrom(brass::Shell s, const float port[3], const float vel[3
 
 void Game::updateEffects(float dt) {
     updateDrops(dt);
-    for (puff::Instance& p : puffs_) { p.age += dt; for (int i = 0; i < 3; ++i) p.pos[i] += p.vel[i] * dt; }
+    for (puff::Instance& p : puffs_) { p.age += dt; if (p.age <= 0.f) continue; for (int i = 0; i < 3; ++i) p.pos[i] += p.vel[i] * dt; }   // age < 0: still waiting to start
     puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(), [](const puff::Instance& p) { return puff::frameOf(p) >= 30; }), puffs_.end());
     {   // grenades: tumbling bodies for the renderer, and the smoke clouds keep puffing while they live
         nadeBodies_.clear();
@@ -1084,11 +1084,11 @@ bool Game::nadeLos(const float a[3], const float b[3]) const {
     return !r.startsolid && !r.hit;
 }
 
-void Game::nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark) {
+void Game::nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark, int fire, float delay) {
     nadeRng_ ^= nadeRng_ << 13; nadeRng_ ^= nadeRng_ >> 17; nadeRng_ ^= nadeRng_ << 5;
     puff::Instance p;
     for (int i = 0; i < 3; ++i) { p.pos[i] = pos[i]; p.vel[i] = vel[i]; }
-    p.age = 0; p.variant = int(nadeRng_ % puff::kVariants); p.scale = scale; p.life = life; p.dark = dark;
+    p.age = -delay; p.variant = int(nadeRng_ % puff::kVariants); p.scale = scale; p.life = life; p.dark = dark; p.fire = fire;
     if (puffs_.size() >= size_t(puff::kMaxInstances)) puffs_.erase(puffs_.begin());
     puffs_.push_back(p);
 }
@@ -1173,9 +1173,28 @@ void Game::explodeNade(const nade::Blast& b) {
         return;
     }
     // HE: burst of smoke, then damage everybody the blast reaches (a wall in between stops it)
-    for (int i = 0; i < 16; ++i) {
-        const float v[3] = {(unit() - .5f) * 320.f, (unit() - .5f) * 320.f, unit() * 220.f};
-        nadePuff(b.pos, v, 2.4f + unit() * 1.6f, 1.2f);
+    // HE look (CS 1.6): a quick orange fireball with a hot core, a flash of light, then dark smoke that rises and thins out.
+    blastPos_[0] = b.pos[0]; blastPos_[1] = b.pos[1]; blastPos_[2] = b.pos[2]; blastAt_ = time_;
+    {
+        const float up[3] = {b.pos[0], b.pos[1], b.pos[2] + 14.f};
+        const float z[3] = {0, 0, 0};
+        nadePuff(up, z, 6.5f, 0.5f, false, 2);                                         // hot core
+        for (int i = 0; i < 12; ++i) {                                                 // fireball
+            const float th = unit() * 6.2831853f, sp = 40.f + unit() * 150.f;
+            const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 20.f + unit() * 140.f};
+            nadePuff(up, v, 3.4f + unit() * 2.2f, 0.55f + unit() * 0.35f, false, 1);
+        }
+        for (int i = 0; i < 5; ++i) {                                                  // fast embers
+            const float th = unit() * 6.2831853f, sp = 200.f + unit() * 220.f;
+            const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 60.f + unit() * 200.f};
+            nadePuff(up, v, 0.9f + unit() * 0.7f, 0.4f + unit() * 0.3f, false, 2);
+        }
+        for (int i = 0; i < 8; ++i) {                                                  // smoke starts as the fire dies down
+            const float th = unit() * 6.2831853f, sp = 15.f + unit() * 60.f;
+            const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 25.f + unit() * 45.f};
+            const float p[3] = {up[0] + (unit() - .5f) * 50.f, up[1] + (unit() - .5f) * 50.f, up[2] + unit() * 25.f};
+            nadePuff(p, v, 3.2f + unit() * 1.6f, 2.4f + unit() * 1.2f, true, 0, 0.18f + unit() * 0.2f);
+        }
     }
     auto reaches = [&](const float body[3]) {
         const float head[3] = {body[0], body[1], body[2] + 20.f};
