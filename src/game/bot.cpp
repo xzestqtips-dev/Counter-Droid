@@ -23,6 +23,19 @@ void row(Skill& s, float xs0, float xs1, float ys0, float ys1, float xo0, float 
 }
 void order(float& a, float& b) { if (a > b) std::swap(a, b); }   // the stock table has a few min > max rows: keep every range usable
 
+// ---- bot nerf: global handicap applied on top of every difficulty row (1.0 = stock). Tune these to taste. ----------------
+namespace nerf {
+constexpr float kReaction  = 1.6f;   // x attack delay (slower to open fire)
+constexpr float kSearch    = 1.5f;   // x search delay (slower to notice enemies)
+constexpr float kDetect    = 0.6f;   // x always-detect distance
+constexpr float kFov       = 0.85f;  // x field of view
+constexpr float kHear      = 0.7f;   // x hearing volume
+constexpr float kAimSpeed  = 0.7f;   // x aim speed
+constexpr float kAimError  = 1.7f;   // x aim error cone
+constexpr float kHeadshot  = 0.4f;   // x headshot chance
+constexpr float kRecoil    = 0.5f;   // x recoil control
+}  // namespace nerf
+
 void initSkills() {
     //        xspd min/max  yspd min/max   xoff       yoff       attack       search         detect predict hear fov circle items
     row(g_skills[0], 330, 355, 400, 450, 15, 20, 10, 15, 0.10f, 0.4f, 0.09f, 0.12f, 12.0f, true, 75, 200, true, true);
@@ -35,6 +48,13 @@ void initSkills() {
         order(s.minXAimSpeed, s.maxXAimSpeed); order(s.minYAimSpeed, s.maxYAimSpeed);
         order(s.minXAimOffset, s.maxXAimOffset); order(s.minYAimOffset, s.maxYAimOffset);
         order(s.minAttackDelay, s.maxAttackDelay); order(s.minSearchDelay, s.maxSearchDelay);
+        s.minAttackDelay *= nerf::kReaction; s.maxAttackDelay *= nerf::kReaction;
+        s.minSearchDelay *= nerf::kSearch;   s.maxSearchDelay *= nerf::kSearch;
+        s.alwaysDetectDistance *= nerf::kDetect;
+        s.fov *= nerf::kFov;
+        s.maxHearVolume = int(s.maxHearVolume * nerf::kHear);
+        s.minXAimSpeed *= nerf::kAimSpeed; s.maxXAimSpeed *= nerf::kAimSpeed;
+        s.minYAimSpeed *= nerf::kAimSpeed; s.maxYAimSpeed *= nerf::kAimSpeed;
     }
     g_ready = true;
 }
@@ -380,7 +400,8 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     manageWeapon(now, en != nullptr, c);
     if (en) {
         float eye[3]; eyePos(eye);
-        const AimStyle& as = kAim[std::clamp(skill, 0, kNumSkills - 1)];
+        AimStyle as = kAim[std::clamp(skill, 0, kNumSkills - 1)];
+        as.errDeg *= nerf::kAimError; as.headChance *= nerf::kHeadshot; as.recoilComp *= nerf::kRecoil;
         const cs::Id curW = arsenal.current();
         // head or body: re-rolled every 1 - 2.5 s and whenever a new target is picked; shotguns always go for the body
         if (now >= aimRollAt_) { aimRollAt_ = now + 1.0 + 1.5 * double(rand01(rnd())); aimHead_ = rand01(rnd()) < as.headChance && curW != cs::Id::M3 && curW != cs::Id::XM1014; }
