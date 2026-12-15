@@ -8,6 +8,7 @@ struct UserCmd {
     float forwardmove = 0, sidemove = 0, upmove = 0;
     float yaw = 0, pitch = 0;      // degrees
     bool jump = false, duck = false, fire = false, use = false, attack2 = false, reload = false;
+    bool autoJump = false;         // touch jump held: keep re-jumping on landing (hold-to-bhop, the speed cap still applies)
     bool walk = false;             // +speed (shift-walk): move at 0.52 x weapon max speed, quiet and accurate
 };
 

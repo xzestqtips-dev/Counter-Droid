@@ -661,7 +661,7 @@ void Engine::frame() {
     if (accum_ > 0.25) accum_ = 0.25;           // avoid spiral of death
     { int sw, sh; SDL_GetCurrentRenderOutputSize(renderer_, &sw, &sh); touch_.setScreen(sw, sh); }
     while (accum_ >= kTick) {
-        float dyaw, dpitch; touch_.takeLook(dyaw, dpitch); input_.addLook(dyaw, dpitch);
+        float dyaw, dpitch; touch_.takeLook(dyaw, dpitch, float(kTick)); input_.addLook(dyaw, dpitch);
         UserCmd cmd = input_.sample(float(kTick));
         touch_.merge(cmd);
         game_.tick(cmd, float(kTick));

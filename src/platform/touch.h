@@ -41,7 +41,7 @@ public:
     void loadWeaponIcons(SDL_Renderer* r, const std::string& dir);   // dir/<weapon>.png
     void setSlotIcon(const std::string& buttonName, const std::string& weapon);  // e.g. ("slot_primary","m4a1")
     bool scoresHeld() const { return isHeld("+showscores"); }   // the hold-only scoreboard button; still works while dead / spectating
-    void takeLook(float& dyaw, float& dpitch);                  // accumulated look since last call
+    void takeLook(float& dyaw, float& dpitch, float dt = 0.f);  // accumulated look since last call; dt > 0 adds the held < / > turn buttons (+lookleft / +lookright); while jump is held they strafe instead
     void merge(UserCmd& c) const;                               // touch -> UserCmd
     std::vector<std::string> takeCommands();                    // one-shot commands (slot2, buy, ...)
     void draw(SDL_Renderer* r) const;
@@ -65,6 +65,7 @@ private:
     std::unordered_map<std::string, SDL_Texture*> weaponIcons_;      // weapon name -> texture
     std::unordered_map<std::string, std::string> slotIcon_;          // button name -> weapon name
     static constexpr float kLookDegPerPx = 0.12f;
+    static constexpr float kHoldTurnDegPerSec = 140.f;          // turn speed of the held < / > buttons
     static constexpr float kButtonScale = 0.8f;                 // size of buttons and joystick; 1 = as in the layout file
     void press(Button& b);
     void release(Button& b);

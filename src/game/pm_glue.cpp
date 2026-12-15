@@ -282,7 +282,7 @@ void PmGlue::step(const UserCmd& c, float dt) {
     if (c.sidemove > 0) u.buttons |= IN_MOVERIGHT;
     if (c.sidemove < 0) u.buttons |= IN_MOVELEFT;
 
-    if (p_->autoBhop && c.jump && pm.onground != -1) pm.oldbuttons &= ~IN_JUMP;   // autohop: a held jump key jumps again the moment you land (the speed cap still applies)
+    if ((p_->autoBhop || c.autoJump) && c.jump && pm.onground != -1) pm.oldbuttons &= ~IN_JUMP;   // autohop: a held jump key jumps again the moment you land (the speed cap still applies)
     pm.time = p_->time_ms;
     pm.frametime = dt;
     for (int i = 0; i < 3; ++i) pm.angles[i] = u.viewangles[i];

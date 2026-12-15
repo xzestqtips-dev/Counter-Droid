@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
     const char* path = argc > 1 ? argv[1] : "assets/touch/touch_presets/my_touch.cfg";
     TouchControls t; t.enabled = true;
     CHECK(t.loadLayoutFile(path), "layout loads (%s)", path);
-    CHECK(t.buttons().size() == 19, "parsed %zu buttons (expect 19)", t.buttons().size());
+    CHECK(t.buttons().size() == 21, "parsed %zu buttons (expect 21)", t.buttons().size());
 
     t.setScreen(1920, 1080);
     auto* atk = find(t, "attack");

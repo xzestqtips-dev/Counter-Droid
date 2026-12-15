@@ -189,7 +189,11 @@ void TouchControls::event(const SDL_Event& e) {
     }
 }
 
-void TouchControls::takeLook(float& dyaw, float& dpitch) {
+void TouchControls::takeLook(float& dyaw, float& dpitch, float dt) {
+    if (enabled && !suppressed_ && dt > 0.f && !isHeld("+jump")) {   // < / > buttons: a steady turn while held (+ yaw = left in GoldSrc); with jump held they strafe instead (merge)
+        if (isHeld("+lookleft"))  lookYaw_ += kHoldTurnDegPerSec * dt;
+        if (isHeld("+lookright")) lookYaw_ -= kHoldTurnDegPerSec * dt;
+    }
     dyaw = lookYaw_; dpitch = lookPitch_; lookYaw_ = lookPitch_ = 0;
 }
 
@@ -215,9 +219,14 @@ void TouchControls::merge(UserCmd& c) const {
     if (!enabled || suppressed_) return;
     float fwd, side; analog(fwd, side);
     if (fwd != 0 || side != 0) { c.forwardmove = fwd; c.sidemove = side; }
+    if (isHeld("+jump")) {                                          // jump held: < / > work like left / right on the joystick (air-strafing)
+        const bool l = isHeld("+lookleft"), r = isHeld("+lookright");
+        if (l != r) c.sidemove = r ? 1.f : -1.f;
+    }
     c.fire    |= isHeld("+attack");
     c.attack2 |= isHeld("+attack2");
     c.jump    |= isHeld("+jump");
+    c.autoJump |= isHeld("+jump");                                  // holding the jump button keeps hopping
     c.duck    |= isHeld("+duck") || duckToggled_;
     c.reload  |= isHeld("+reload");
     c.walk    |= isHeld("+speed");
@@ -247,8 +256,8 @@ void TouchControls::draw(SDL_Renderer* r) const {
                     SDL_RenderTexture(r, wi->second, nullptr, &ir);
                 }
             }
-        } else if (b.name == "pickup") {                         // text button at the bottom centre: "Pick Weapon"
-            static const char* label = "Pick Weapon";
+        } else if (b.name == "pickup" || b.cmd == "+lookleft" || b.cmd == "+lookright") {   // text buttons: "Pick Weapon", "<", ">"
+            const char* label = b.name == "pickup" ? "Pick Weapon" : (b.cmd == "+lookleft" ? "<" : ">");
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0, 0, 0, on ? 170 : 110);
             SDL_RenderFillRect(r, &d);
