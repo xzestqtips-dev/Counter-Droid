@@ -729,8 +729,8 @@ void Engine::frame() {
         audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume);
         specMute_ = std::max(0.f, specMute_ - float(dt > 0.25 ? 0.25 : dt));
         for (const ViewModel::Snd& s : viewModel_.takeSounds()) {                                // clip in/out, bolts, pump, deploy, silencer, pin
-            if (!fpb) audio_.play(s.name, s.volume);
-            else if (specMute_ <= 0.f) { const float at[3] = {fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()}; audio_.play3d(s.name, at, s.volume, wsnd::kAttnNorm, 1.f); }   // his gun, from his position
+            if (!fpb) audio_.play(s.name, s.volume * wsnd::kWeaponVol);
+            else if (specMute_ <= 0.f) { const float at[3] = {fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()}; audio_.play3d(s.name, at, s.volume * wsnd::kWeaponVol, wsnd::kAttnNorm, 1.f); }   // his gun, from his position
         }
         wsnd::playPlayerEvents(audio_, ev, ar, sndRng_);                                          // shots, dry fire, zoom, knife swing
         {   // everybody else's gunfire: 3D from the muzzle, heard from your eye
@@ -742,7 +742,7 @@ void Engine::frame() {
             }
             for (const Game::ShotSound& s : game_.takeShotSounds()) {
                 const std::string n = wsnd::fireSound(s.id, s.silenced, sndRng_);
-                if (!n.empty()) audio_.play3d(n, s.pos, 1.f, wsnd::kAttnNorm, wsnd::firePitch(sndRng_));
+                if (!n.empty()) audio_.play3d(n, s.pos, wsnd::kWeaponVol, wsnd::kAttnNorm, wsnd::firePitch(sndRng_));
             }
         }
         {   // Studio events queued ejection ports: spawn each casing at the port with the view's basis (EV_GetDefaultShellInfo).

@@ -36,6 +36,7 @@ inline uint32_t next(uint32_t& s) { s ^= s << 13; s ^= s >> 17; s ^= s << 5; ret
 
 // CS 1.6 plays weapon sounds at VOL_NORM (1.0), ATTN_NORM (0.8) and pitch 94 + RANDOM_LONG(0, 0xf) percent (events.cpp). Dry fire is 0.8, the scope click 0.2.
 constexpr float kAttnNorm = 0.8f, kDryFireVol = 0.8f, kZoomVol = 0.2f;
+constexpr float kWeaponVol = 0.45f;   // extra gain on every weapon sound (shots, dry fire, reloads, other players' guns); 1 = stock CS loudness
 inline float firePitch(uint32_t& rng) { return float(94 + next(rng) % 16u) / 100.f; }
 
 // Name of the wav for one trigger pull ("weapons/ak47-2.wav"), or "" if the weapon has none.
@@ -66,10 +67,10 @@ inline void playPlayerEvents(audio::Audio& a, const cs::Events& ev, const cs::Ar
             case cs::Sfx::Fire: case cs::Sfx::FireSilenced: {
                 const bool alt = s == cs::Sfx::FireSilenced || ar.burst() || ar.silenced();
                 const std::string n = fireSound(ar.current(), alt, rng);
-                if (!n.empty()) a.play(n, 1.f, firePitch(rng));
+                if (!n.empty()) a.play(n, kWeaponVol, firePitch(rng));
             } break;
             case cs::Sfx::Empty:
-                a.play(cs::def(ar.current()).slot == cs::Slot::Pistol ? "weapons/dryfire_pistol.wav" : "weapons/dryfire_rifle.wav", kDryFireVol); break;
+                a.play(cs::def(ar.current()).slot == cs::Slot::Pistol ? "weapons/dryfire_pistol.wav" : "weapons/dryfire_rifle.wav", kDryFireVol * kWeaponVol); break;
             case cs::Sfx::Zoom: a.play("weapons/zoom.wav", kZoomVol); break;
             default: break;
         }

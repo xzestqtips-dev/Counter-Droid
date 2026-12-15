@@ -291,7 +291,8 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
         const std::string n = hitgroup == 1 ? (armored ? std::string("player/bhit_helmet-1.wav") : "player/headshot" + std::to_string(r + 1) + ".wav")
                                             : (armored ? std::string("player/bhit_kevlar-1.wav") : "player/bhit_flesh-" + std::to_string(r + 1) + ".wav");
         const float* vp = victim == kActorPlayer ? player_.origin : vb->origin;
-        queueWorldSound(n, vp, 1.f, 0.8f, 1.f, victim == kActorPlayer);
+        if (hitgroup != 1) queueWorldSound(n, vp, 1.f, 0.8f, 1.f, victim == kActorPlayer);
+        else if (victim == kActorPlayer || attacker == kActorPlayer) queueWorldSound(n, player_.origin, 1.f, 0.8f, 1.f, true);   // head hits are a 2D cue for you only: bot-vs-bot headshots are silent, nobody else hears yours
     }
     if (armored) {                                                            // CS: ratio of the damage goes to health, a half of the rest wears the armor
         const float ratio = armorRatio(weapon) * 0.5f, toHealth = dmg * ratio;
@@ -328,7 +329,7 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
         died = vb->takeDamage(dmg, hitgroup, time_);
     }
     if (!died) return false;
-    if (hitgroup == 1) queueWorldSound("player/headshot.wav", victim == kActorPlayer ? player_.origin : vb->origin, 1.f, 0.4f, 1.f, victim == kActorPlayer);   // headshot kill: whoever dies (you or a bot)
+    if (hitgroup == 1 && (victim == kActorPlayer || attacker == kActorPlayer)) queueWorldSound("player/headshot.wav", player_.origin, 1.f, 0.4f, 1.f, true);   // headshot kill cue: only when you did it or it happened to you, 2D
     if (vb) queueWorldSound(deathSound(), vb->origin, 1.f, 0.8f, 1.f, false);                // DeathSound: die1-3 / death6 (the player's own comes from killPlayer)
     if (vb && !vb->knivesOnly) dropOnDeath(vb->arsenal, vb->origin, vb->yaw, vb->velocity, false, nullptr, attacker == kActorPlayer);   // a dying bot leaves its primary (else its pistol) behind
     // credit + feed
@@ -1007,7 +1008,7 @@ void Game::netKill(int killerActor, int victimActor, cs::Id weapon, bool headsho
     bot::Bot* vb = bots_.byId(victimActor);
     if (!vb || !vb->remote) return;
     layDownRemote(*vb);                                                      // no-op when his "dead" report came first (deaths already counted)
-    if (headshot) queueWorldSound("player/headshot.wav", vb->origin, 1.f, 0.4f, 1.f, false);   // a remote player died to a headshot
+    if (headshot && killerActor == kActorPlayer) queueWorldSound("player/headshot.wav", player_.origin, 1.f, 0.4f, 1.f, true);   // you headshot a remote player: your own 2D cue only
     bot::Bot* kb = killerActor > 0 ? bots_.byId(killerActor) : nullptr;
     const bool killerYou = killerActor == kActorPlayer;
     if (killerYou) { ++kills_; eco_.onKill(weapon); }
