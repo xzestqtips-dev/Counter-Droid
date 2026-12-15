@@ -232,11 +232,29 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     vm::View v; v.pitch = pitch; v.yaw = yaw; v.punch = punch; v.fov = (float)fov; v.w = int(float(w) / stretchX + .5f); v.h = h;
     vm::Placement pl = vm::placement(id_, pitch, yaw, punch);
     if (inspectT_ >= 0.f) {   // knife inspect: R' = R * Q, Q = turn about the model's up axis, then roll about its length (eased in and out, small wobble while held)
+        // Pivot = centre of the part of the model that is on screen now. Turning about the model origin (which sits near the camera, far from
+        // the blade) swung the whole knife sideways and out of view; turning about this point keeps it where it is and just spins it in place.
+        float P[3] = {0.f, 0.f, 0.f};
+        {   const float fp = vm::focal(v); double sum[3] = {0, 0, 0}; int n = 0;
+            for (const mdl::DrawVertex& d : mesh_.verts) {
+                const float pp[3] = {d.x, d.y, d.z}; float c[3];
+                for (int r = 0; r < 3; ++r) c[r] = pl.R[r][0] * pp[0] + pl.R[r][1] * pp[1] + pl.R[r][2] * pp[2] + pl.t[r];
+                if (c[0] < 1.f) continue;
+                const float sx = v.w * 0.5f - c[1] * fp / c[0], sy = v.h * 0.5f - c[2] * fp / c[0];
+                if (sx < 0.f || sx > float(v.w) || sy < 0.f || sy > float(v.h)) continue;
+                sum[0] += pp[0]; sum[1] += pp[1]; sum[2] += pp[2]; ++n;
+            }
+            if (n) for (int k = 0; k < 3; ++k) P[k] = float(sum[k] / n);
+        }
         const float t = std::min(1.f, inspectT_ / kKnifeInspectLen), ramp = std::min(1.f, std::min(t, 1.f - t) / 0.3f), w = ramp * ramp * (3.f - 2.f * ramp);
         const float a = (24.f + 3.f * std::sin(t * 9.4f)) * w * 0.01745329252f, b = (-30.f + 5.f * std::sin(t * 6.3f)) * w * 0.01745329252f;
         const float ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
         const float Q[3][3] = {{ca, -sa * cb, sa * sb}, {sa, ca * cb, -ca * sb}, {0.f, sb, cb}};   // Rz(a) * Rx(b)
         float N[3][3]; for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) N[i][j] = pl.R[i][0] * Q[0][j] + pl.R[i][1] * Q[1][j] + pl.R[i][2] * Q[2][j];
+        for (int i = 0; i < 3; ++i) {   // keep the pivot fixed: t' = t + R*P - R'*P
+            float rp = 0.f, np = 0.f; for (int j = 0; j < 3; ++j) { rp += pl.R[i][j] * P[j]; np += N[i][j] * P[j]; }
+            pl.t[i] += rp - np;
+        }
         for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) pl.R[i][j] = N[i][j];
     }
     vm::project(mesh_, pl, v, 0, tris_);
