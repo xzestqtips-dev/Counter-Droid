@@ -114,6 +114,7 @@ public:
     bool silenced() const { return altState_ && (cur_ == Id::M4A1 || cur_ == Id::USP); }
     bool burst() const { return altState_ && (cur_ == Id::Glock18 || cur_ == Id::Famas); }
     float accuracy() const { return acc_; }
+    float currentSpread() const;                       // spread the next shot would use right now (0 for knife / grenades)
     int shotsFired() const { return shotsFired_; }
     Vec3 punch() const { return punch_; }              // view punch to add to the view angles (degrees, pitch - = up)
     void setSeed(uint32_t s) { rng_ = s ? s : 1; }

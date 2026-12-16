@@ -933,8 +933,14 @@ void Engine::frame() {
         SDL_RenderLine(renderer_, 0.f, cy, float(w), cy);
         SDL_RenderLine(renderer_, cx, 0.f, cx, float(h));
     }
-    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && game_.arsenal().fov() > 40)      // Options > Crosshair
-        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f), settings_.crossColor, settings_.crossSize);
+    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && game_.arsenal().fov() > 40) {      // Options > Crosshair (gap follows the weapon's spread)
+        static ui::CrosshairDyn crossDyn; static Uint64 crossLast = 0;
+        const Uint64 crossNow = SDL_GetPerformanceCounter();
+        const float crossDt = crossLast ? std::min(.1f, float(double(crossNow - crossLast) / double(SDL_GetPerformanceFrequency()))) : 0.f;
+        crossLast = crossNow;
+        crossDyn.update(game_.arsenal().currentSpread(), crossDt, false);
+        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f), settings_.crossColor, settings_.crossSize, crossDyn.extra);
+    }
     if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && dmgT_ > 0.f && dmgSum_ > 0) {   // damage dealt: one running total centred just below the crosshair
         const float sc = std::max(1.f, std::floor(float(h) / 360.f));
         SDL_SetRenderScale(renderer_, sc * sx, sc); SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);

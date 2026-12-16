@@ -539,6 +539,28 @@ void Arsenal::nadeTick(Events& ev) {
     remove(id);                                                    // not held any more, so this does not pick a weapon by itself
 }
 
+float Arsenal::currentSpread() const {
+    if (cur_ == Id::None) return 0.f;
+    const WeaponDef& d = def(cur_);
+    if (d.slot == Slot::Knife || d.slot == Slot::Grenade) return 0.f;
+    if (cur_ == Id::M3 || cur_ == Id::XM1014) return d.cone;
+    const bool useAlt = altState_ && d.nTiersAlt;
+    const Tier* tt = useAlt ? d.tiersAlt : d.tiers;
+    const int nt = useAlt ? d.nTiersAlt : d.nTiers;
+    float spread = 0;
+    for (int i = 0; i < nt; ++i) if (condHolds(tt[i].cond, tt[i].arg)) {
+        const Tier& t = tt[i];
+        if (d.acc == AccModel::PistolTime || cur_ == Id::SG550) spread = t.base + t.mul * (1.f - acc_);
+        else if (cur_ == Id::G3SG1) spread = t.base;
+        else spread = t.base + t.mul * acc_;
+        if (t.cond == Cond::SpeedGt) spread *= kMovingSpreadScale;
+        break;
+    }
+    if (cur_ == Id::Famas && !altState_) spread += .01f;
+    if (cur_ == Id::G3SG1) spread = (1.f - acc_) * (spread + (fov_ == 90 ? .025f : 0.f));
+    return spread;
+}
+
 void Arsenal::toggleAlt(double now, Events& ev) {
     now_ = now; if (cur_ == Id::None) return;
     switch (cur_) {
@@ -588,7 +610,7 @@ void Arsenal::update(double now, const PlayerInput& in, Events& ev) {
             if (++burstShots_ != 3) burstAt_ = now_ + .1; else { burstAt_ = 0; burstShots_ = 0; }
         }
     }
-    if (nextPrimary_ <= now_ && resumeZoom_) { fov_ = lastZoom_; resumeZoom_ = false; }
+    if (resumeZoom_ && !inReload_ && nextPrimary_ <= now_ && nextAttackAll_ <= now_) { fov_ = lastZoom_; resumeZoom_ = false; }   // sniper: scope back in only once the reload (or shot cycle) is done
     if (!in.attack) { /* original resets m_flLastFireTime, only used for the unused creep fix */ }
 
     // reload completes when the player's attack timer expires
