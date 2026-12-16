@@ -226,7 +226,6 @@ void TouchControls::merge(UserCmd& c) const {
     c.fire    |= isHeld("+attack");
     c.attack2 |= isHeld("+attack2");
     c.jump    |= isHeld("+jump");
-    c.autoJump |= isHeld("+jump");                                  // holding the jump button keeps hopping
     c.duck    |= isHeld("+duck") || duckToggled_;
     c.reload  |= isHeld("+reload");
     c.walk    |= isHeld("+speed");
