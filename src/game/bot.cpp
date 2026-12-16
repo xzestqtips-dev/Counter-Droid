@@ -40,15 +40,15 @@ void order(float& a, float& b) {
 }
 
 namespace nerf {
-constexpr float kReaction = 1.6f;
+constexpr float kReaction = 2.5f;
 constexpr float kSearch = 1.5f;
 constexpr float kDetect = 0.6f;
 constexpr float kFov = 0.85f;
 constexpr float kHear = 0.7f;
 constexpr float kAimSpeed = 0.7f;
-constexpr float kAimError = 0.88f;
-constexpr float kHeadshot = 0.4f;
-constexpr float kRecoil = 2.2f;
+constexpr float kAimError = 1.6f;
+constexpr float kHeadshot = 0.2f;
+constexpr float kRecoil = 0.9f;
 }
 
 void initSkills() {
@@ -97,7 +97,7 @@ struct AimStyle {
 const AimStyle kAim[kNumSkills] = {{4.5f, 0.12f, 0.30f},  {6.0f, 0.09f, 0.22f},
                                    {8.0f, 0.06f, 0.15f},  {10.0f, 0.03f, 0.08f},
                                    {13.0f, 0.01f, 0.03f}, {3.0f, 0.18f, 0.40f}};
-constexpr float kAimTime = 0.13f, kAimMaxSpeed = 540.f;
+constexpr float kAimTime = 0.22f, kAimMaxSpeed = 360.f;
 constexpr float kMoveTurnRate = 600.f, kStrafeRate = 7.f;
 // Critically damped follow: speeds up and slows down gradually and does not overshoot.
 inline float smoothDamp(float offset, float& vel, float time, float dt) {
