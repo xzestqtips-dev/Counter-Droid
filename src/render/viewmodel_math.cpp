@@ -64,6 +64,18 @@ Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bo
     // toward the screen centre. Stock CS 1.6 draws the model at the eye with no shift, so it is not applied here.
     (void)gunOffsetRight;
     Placement p;
+    if (kGunIsCameraChild) {
+        // Camera is the parent, the gun is its child: the gun's frame IS the camera frame (view angles + punch), so
+        // the rotation is identity and the only thing left is a fixed local offset. The punch now moves the gun with the camera.
+        for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) p.R[i][j] = (i == j) ? 1.f : 0.f;
+        p.t[0] = 0.f; p.t[1] = 0.f; p.t[2] = o[2];                       // local offset (0, 0, -1), same as view->origin[2] -= 1
+        if (rightHand != (id == cs::Id::Knife))                          // root-bone Y flip (see header)
+            for (int i = 0; i < 3; ++i) p.R[i][1] = -p.R[i][1];
+        p.t[0] += kLookDownFar * down;
+        p.t[2] -= kLookUpLower * up;
+        p.t[2] += gunOffsetUp(id);
+        return p;
+    }
     float ax[3][3] = { {fg[0], fg[1], fg[2]}, {-rg[0], -rg[1], -rg[2]}, {ug[0], ug[1], ug[2]} };   // model x, y(left), z in world
     for (int j = 0; j < 3; ++j) { p.R[0][j] = dot(ax[j], fc); p.R[1][j] = -dot(ax[j], rc); p.R[2][j] = dot(ax[j], uc); }
     if (rightHand != (id == cs::Id::Knife))                                // root-bone Y flip (see header)

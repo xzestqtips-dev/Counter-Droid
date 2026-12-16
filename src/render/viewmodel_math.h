@@ -31,6 +31,10 @@ Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bo
 // drops it kLookUpLower units (camera down); both scale with sin(pitch), so they are 0 at pitch 0 and full at +-89 degrees. Set both to 0 for stock.
 constexpr float kLookDownFar = 1.5f, kLookUpLower = 1.5f;
 
+// true: the camera is the parent and the viewmodel its child (rigid, inherits view angles + recoil punch).
+// false: the old behaviour, the gun follows cl_viewangles only so the punch kicks it against the camera.
+constexpr bool kGunIsCameraChild = true;
+
 struct SVert { float x, y, depth, u, v, shade; };
 struct STri { SVert v[3]; int tex; float depth; };
 
