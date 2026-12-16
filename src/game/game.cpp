@@ -1280,7 +1280,7 @@ void Game::newGame(bool ct, int bots, int botSkill) {
 void Game::separateActors(float dt) {
     if (dt <= 0.f)
         return;
-    constexpr float kMinDist = 30.f;
+    constexpr float kMinDist = 32.f;
     constexpr float kMaxPush = 420.f;
     struct A {
         float* o;
@@ -1388,6 +1388,17 @@ bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
     const int nr = int(sizeof ring / sizeof ring[0]);
     const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
     const size_t start = size_t(spawnIdx_[ct]);
+    syncActors();
+    auto taken = [&](const float* p) {
+        for (const ActorBox& ab : world_.actors) {
+            if (ab.id == skipActor || (ab.id == kActorPlayer && dead_))
+                continue;
+            if (p[0] + 16 > ab.box.mn[0] && p[0] - 16 < ab.box.mx[0] && p[1] + 16 > ab.box.mn[1] &&
+                p[1] - 16 < ab.box.mx[1] && p[2] + 36 > ab.box.mn[2] && p[2] - 36 < ab.box.mx[2])
+                return true;
+        }
+        return false;
+    };
     for (int k = 0; k < nr * int(list.size()); ++k) {
         const Base& b = list[(start + size_t(k)) % list.size()];
         const float* off = ring[k / int(list.size())];
@@ -1397,7 +1408,7 @@ bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
         if (dn.startsolid || !dn.hit)
             continue;
         const float p[3] = {dn.endpos[0], dn.endpos[1], dn.endpos[2] + 1};
-        if (sweepMove(world_, p, p, mn, mx, skipActor).startsolid)
+        if (taken(p) || sweepMove(world_, p, p, mn, mx, skipActor).startsolid)
             continue;
         spawnIdx_[ct] = int(start) + k + 1;
         o[0] = p[0];
