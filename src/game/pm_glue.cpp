@@ -384,7 +384,18 @@ void PmGlue::step(const UserCmd& c, float dt) {
     u.viewangles[YAW] = c.yaw;
     u.viewangles[ROLL] = 0;
     const float kSpeed = 400.f;
-    if (c.walk) {
+    if (c.duck || (pm.flags & FL_DUCKING)) {
+        // CS 1.6 crouch is one speed: 0.333 x weapon speed. A half-tilted stick or +speed would
+        // drop the wish speed below what ground friction (sv_stopspeed 75) allows to move.
+        float f = c.forwardmove, s = c.sidemove;
+        const float m = std::sqrt(f * f + s * s);
+        if (m > 0.1f) {
+            f /= m;
+            s /= m;
+        }
+        u.forwardmove = f * kSpeed;
+        u.sidemove = s * kSpeed;
+    } else if (c.walk) {
 
         const float k = 0.52f * pm.maxspeed;
         float f = c.forwardmove, s = c.sidemove, m = std::sqrt(f * f + s * s);

@@ -225,8 +225,8 @@ int main() {
         s.run(2.0f);
         float spd = std::hypot(s.p().velocity[0], s.p().velocity[1]);
         CHECK(
-            s.p().ducking && spd < 0.52f * 221.f * 0.4f,
-            "walk + crouch nearly stalls (friction 3/tick beats accel 1.9/tick, straight from pm_shared): %.1f",
+            s.p().ducking && std::fabs(spd - 0.333f * 221.f) < 1.5f,
+            "walk + crouch moves at normal crouch speed: %.1f",
             spd);
     }
 
