@@ -130,6 +130,7 @@ public:
         hasBase_ = true;
     }
     void setIntel(Intel* i) { intel_ = i; }
+    void setSquad(const std::vector<std::unique_ptr<Bot>>* s) { squad_ = s; }
     void holdPosition(double until) {
         holdUntil_ = until;
         holdYaw_ = yaw;
@@ -221,6 +222,10 @@ private:
     double holdUntil_ = 0, nadeAt_ = 0, lootAt_ = 0;
     float holdYaw_ = 0;
     bool newGoalTo(int node);
+    const std::vector<std::unique_ptr<Bot>>* squad_ = nullptr;
+    bool ambush_ = false;
+    int crowd(const float p[3], float radius) const;
+    void faceThreat();
 
     bool combat_ = true;
     cs::Events ev_;
