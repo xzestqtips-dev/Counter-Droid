@@ -1,0 +1,45 @@
+diff --git a/src/render/gpu_world.cpp b/src/render/gpu_world.cpp
+index f7fb7d0..8e1fb20 100644
+--- a/src/render/gpu_world.cpp
++++ b/src/render/gpu_world.cpp
+@@ -79,9 +79,9 @@ void main() {
+     vec3 d = uF + uR * (vNdc.x * uInvF.x) + uU * (vNdc.y * uInvF.y);
+     vec3 a = abs(d); float face; vec2 uv; float m;
+     // Same face selection and orientation as wr::Skybox::sample (GoldSrc ft bk lf rt up dn)
+-    if (a.z >= a.x && a.z >= a.y) { m = a.z; if (d.z > 0.0) { face = 4.0; uv = vec2(-d.x, -d.y); } else { face = 5.0; uv = vec2(d.x, -d.y); } }
++    if (a.z >= a.x && a.z >= a.y) { m = a.z; if (d.z > 0.0) { face = 4.0; uv = vec2(d.x, d.y); } else { face = 5.0; uv = vec2(d.x, -d.y); } }
+     else if (a.x >= a.y)          { m = a.x; if (d.x > 0.0) { face = 0.0; uv = vec2(-d.y, -d.z); } else { face = 1.0; uv = vec2(d.y, -d.z); } }
+-    else                          { m = a.y; if (d.y > 0.0) { face = 2.0; uv = vec2(d.x, -d.z); }  else { face = 3.0; uv = vec2(-d.x, -d.z); } }
++    else                          { m = a.y; if (d.y > 0.0) { face = 3.0; uv = vec2(d.x, -d.z); }  else { face = 2.0; uv = vec2(-d.x, -d.z); } }
+     oColor = vec4(texture(uSky, vec3(uv / m * 0.5 + 0.5, face)).rgb, 1.0);
+ }
+ )";
+diff --git a/src/render/skybox.cpp b/src/render/skybox.cpp
+index e7b068d..2c7157a 100644
+--- a/src/render/skybox.cpp
++++ b/src/render/skybox.cpp
+@@ -32,8 +32,8 @@ uint32_t Skybox::sample(float dx, float dy, float dz) const {
+         m = az;
+         if (dz > 0) {
+             f = UP;
+-            u = -dx / m;
+-            v = -dy / m;
++            u = dx / m;
++            v = dy / m;
+         } else {
+             f = DN;
+             u = dx / m;
+@@ -53,11 +53,11 @@ uint32_t Skybox::sample(float dx, float dy, float dz) const {
+     } else {
+         m = ay;
+         if (dy > 0) {
+-            f = LF;
++            f = RT;
+             u = dx / m;
+             v = -dz / m;
+         } else {
+-            f = RT;
++            f = LF;
+             u = -dx / m;
+             v = -dz / m;
+         }

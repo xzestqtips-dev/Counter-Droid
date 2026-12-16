@@ -4,7 +4,7 @@
 #include <thread>
 #include <chrono>
 static int fails=0;
-#define CHECK(c,...) do{bool ok=(c);printf("%s ",ok?"PASS":"FAIL");printf(__VA_ARGS__);printf("\n");if(!ok)++fails;}while(0)
+#define CHECK(c,...) do{bool ok_=(c);printf("%s ",ok_?"PASS":"FAIL");printf(__VA_ARGS__);printf("\n");if(!ok_)++fails;}while(0)
 static void pump(Net& a, Net& b, int ms){ for(int i=0;i<ms/5;++i){a.update();b.update();std::this_thread::sleep_for(std::chrono::milliseconds(5));} }
 int main(){
   Net h, c; std::string err;
@@ -23,6 +23,7 @@ int main(){
   { bool ok=false; float x=0; for(auto&p:h.players()) if(p.id==c.selfId()&&p.hasState){x=p.st.o[0];ok=x>120&&p.st.yaw==90&&!strcmp(p.st.weapon,"ak47");} CHECK(ok,"host receives client movement x=%.0f",x); }
   Net::State hs; hs.o[0]=-50; hs.flags=Net::State::kAlive; h.setLocalState(hs); pump(h,c,400);
   { bool ok=false; for(auto&p:c.players()) if(p.id==0&&p.hasState) ok=p.st.o[0]==-50; CHECK(ok,"client receives host movement"); }
+  { std::string d; while(h.popChat(d)){} while(c.popChat(d)){} }
   // chat
   c.sendChat("hello"); pump(h,c,300); std::string l; bool got=h.popChat(l); CHECK(got&&l.find("hello")!=std::string::npos,"host got chat '%s'",l.c_str());
   got=c.popChat(l); CHECK(got&&l.find("hello")!=std::string::npos,"client got relayed chat '%s'",l.c_str());

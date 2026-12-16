@@ -1,0 +1,63 @@
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+index b2a6027..bd9dd1f 100644
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -1072,7 +1072,7 @@ void Game::updateEffects(float dt) {
+         for (nade::SmokeCloud& c : smoke_.clouds) {
+             const double age = time_ - c.born;
+             while (c.nextPuff <= time_ && c.nextPuff < c.born + nade::kSmokeLife) {
+-                c.nextPuff += 0.05;
++                c.nextPuff += 0.12;
+                 const double a = c.nextPuff - c.born;
+                 if (nade::Smoke::density(a) < 0.15f || nade::Smoke::radiusAt(a) < 8.f)
+                     continue;
+@@ -1083,7 +1083,7 @@ void Game::updateEffects(float dt) {
+                                       c.pos[2] + r * std::cos(ph) * 0.6f};
+                 const float vel[3] = {(unit() - .5f) * 8.f, (unit() - .5f) * 8.f,
+                                       4.f + unit() * 6.f};
+-                nadePuff(pos, vel, 3.8f + unit() * 1.6f, 4.5f, true);
++                nadePuff(pos, vel, 4.4f + unit() * 1.8f, 4.5f, true);
+             }
+             (void)age;
+         }
+diff --git a/src/render/gpu_world.cpp b/src/render/gpu_world.cpp
+index 8e1fb20..07b1ca2 100644
+--- a/src/render/gpu_world.cpp
++++ b/src/render/gpu_world.cpp
+@@ -1268,7 +1268,7 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
+             const spr::Frame& fr = s.frames[size_t(n)];
+             const float d[3] = {p.pos[0] - cam.eye[0], p.pos[1] - cam.eye[1],
+                                 p.pos[2] - cam.eye[2]};
+-            if (dot(f, d) < 4.f)
++            if (dot(f, d) < (p.dark ? puff::kDarkNearSkip : 4.f))
+                 continue;
+             const float k = puff::kScale * p.scale;
+             const float ext = std::max({std::fabs(float(fr.ox)), std::fabs(float(fr.ox + fr.w)),
+diff --git a/src/render/puff.h b/src/render/puff.h
+index efb08a6..f8d7ad1 100644
+--- a/src/render/puff.h
++++ b/src/render/puff.h
+@@ -25,7 +25,9 @@ struct Instance {
+ constexpr float kFireTint[3][3] = {{1.f, 1.f, 1.f}, {1.0f, 0.50f, 0.16f}, {1.0f, 0.88f, 0.55f}};
+ constexpr float kFireGain[3] = {kBrightness / 256.f, 1.9f, 2.4f};
+ constexpr float kDarkTint[3] = {0.13f, 0.135f, 0.15f};
+-constexpr float kDarkGain = 3.2f;
++constexpr float kDarkGain = 4.8f;
++// Dark puffs closer than this fill the whole screen; the in-smoke overlay already hides the view.
++constexpr float kDarkNearSkip = 40.f;
+ inline int frameOf(const Instance& p) {
+     return int(p.age * kFps / (p.life > 0.01f ? p.life : 1.f));
+ }
+diff --git a/src/render/world_raster.cpp b/src/render/world_raster.cpp
+index 1c4b135..7748782 100644
+--- a/src/render/world_raster.cpp
++++ b/src/render/world_raster.cpp
+@@ -286,7 +286,7 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
+         for (int i = 0; i < 3; ++i)
+             d[i] = p.pos[i] - cam.eye[i];
+         const float z = f[0] * d[0] + f[1] * d[1] + f[2] * d[2];
+-        if (z < 4.f)
++        if (z < (p.dark ? puff::kDarkNearSkip : 4.f))
+             continue;
+         const float k = F / z * puff::kScale * p.scale, iz = 1.f / z;
+         const float left =

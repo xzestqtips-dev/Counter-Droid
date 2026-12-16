@@ -56,11 +56,12 @@ enum Msg : unsigned char {
     kDropUp = 17,
     kDropDown = 18,
     kNadeUp = 19,
-    kNadeDown = 20
+    kNadeDown = 20,
+    kDup = 21
 };
 constexpr const char* kMagicAsk = "CS16?1";
 constexpr const char* kMagicAns = "CS16!1";
-constexpr const char* kProto = "CS16NET6";
+constexpr const char* kProto = "CS16NET7";
 bool sane(const std::string& s) {
     for (char c : s)
         if (c == '|' || c == '\n' || (unsigned char)c < 32)
@@ -127,6 +128,44 @@ bool finite3(const void* p) {
             return false;
     return true;
 }
+
+// Combat events (shots, hits, kills) go out twice: once reliable and once as an immediate
+// unsequenced copy. On a lossy long-distance link a lost reliable packet waits for ENet's retransmit
+// timer (several times the ping); the twin usually arrives on time. The receiver keeps the first
+// copy and drops the second using a per-sender sequence window.
+struct Dedup {
+    bool init = false;
+    unsigned short hi = 0;
+    unsigned long long bits = 0;
+    bool seen(unsigned short s) {
+        if (!init) {
+            init = true;
+            hi = s;
+            bits = 1;
+            return false;
+        }
+        const int d = (short)(unsigned short)(s - hi);
+        if (d > 0) {
+            bits = d >= 64 ? 0 : bits << d;
+            bits |= 1;
+            hi = s;
+            return false;
+        }
+        const int k = -d;
+        if (k >= 64)
+            return true;
+        const unsigned long long m = 1ull << k;
+        if (bits & m)
+            return true;
+        bits |= m;
+        return false;
+    }
+};
+unsigned short g_dupSeq = 0;
+bool critical(unsigned char t) {
+    return t == kShotUp || t == kShotDown || t == kHitUp || t == kHitDown || t == kKillUp ||
+           t == kKillDown;
+}
 }
 
 struct Net::Impl {
@@ -135,6 +174,7 @@ struct Net::Impl {
     SOCKET dsock = kBadSock;
     SOCKET ssock = kBadSock;
     bool enetUp = false;
+    std::map<int, Dedup> dedup;
 };
 
 Net::Net() : p_(new Impl) {
@@ -336,6 +376,7 @@ void Net::stop() {
     inDrops_.clear();
     inNades_.clear();
     cfgBlob_.clear();
+    p_->dedup.clear();
 }
 
 void Net::scan() {
@@ -417,6 +458,18 @@ void Net::discoveryPoll() {
 static void sendTo(ENetPeer* peer, Msg t, const std::string& body, bool reliable = true) {
     std::string d(1, char(t));
     d += body;
+    if (reliable && critical(t)) {
+        const unsigned short seq = ++g_dupSeq;
+        std::string w(1, char(kDup));
+        w += char(seq & 0xFF);
+        w += char(seq >> 8);
+        w += d;
+        enet_peer_send(peer, 0, enet_packet_create(w.data(), w.size(), ENET_PACKET_FLAG_RELIABLE));
+        enet_host_flush(peer->host); // ENet bundles queued commands: send the twin in its own datagram
+        enet_peer_send(peer, 1,
+                       enet_packet_create(w.data(), w.size(), ENET_PACKET_FLAG_UNSEQUENCED));
+        return;
+    }
     ENetPacket* pk =
         enet_packet_create(d.data(), d.size(), reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
     enet_peer_send(peer, reliable ? 0 : 1, pk);
@@ -516,6 +569,7 @@ void Net::update() {
     while (enet_host_service(p_->host, &ev, 0) > 0) {
         switch (ev.type) {
         case ENET_EVENT_TYPE_CONNECT:
+            p_->dedup.erase(mode_ == Mode::Host ? int(ev.peer->incomingPeerID) : -1);
             enet_peer_timeout(ev.peer, 16, 5000, 18000);
             enet_peer_throttle_configure(ev.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,
                                          ENET_PEER_PACKET_THROTTLE_ACCELERATION, 0);
@@ -528,8 +582,18 @@ void Net::update() {
             break;
         case ENET_EVENT_TYPE_RECEIVE: {
             const unsigned char* d = ev.packet->data;
-            const size_t n = ev.packet->dataLength;
-            if (n >= 1) {
+            size_t n = ev.packet->dataLength;
+            bool twin = false;
+            if (n >= 4 && d[0] == kDup) {
+                const int key = mode_ == Mode::Host ? int(ev.peer->incomingPeerID) : -1;
+                if (p_->dedup[key].seen((unsigned short)(d[1] | (d[2] << 8))))
+                    twin = true;
+                else {
+                    d += 3;
+                    n -= 3;
+                }
+            }
+            if (!twin && n >= 1) {
                 const std::string body((const char*)d + 1, n - 1);
                 if (mode_ == Mode::Host) {
                     const int id = int(ev.peer->incomingPeerID) + 1;
@@ -772,6 +836,7 @@ void Net::update() {
             break;
         }
         case ENET_EVENT_TYPE_DISCONNECT:
+            p_->dedup.erase(mode_ == Mode::Host ? int(ev.peer->incomingPeerID) : -1);
             if (mode_ == Mode::Host) {
                 const int id = int(ev.peer->incomingPeerID) + 1;
                 for (size_t i = 0; i < players_.size(); ++i)

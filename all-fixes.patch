@@ -1,0 +1,388 @@
+diff --git a/src/engine/engine.cpp b/src/engine/engine.cpp
+index a85029c..3b49364 100644
+--- a/src/engine/engine.cpp
++++ b/src/engine/engine.cpp
+@@ -2042,10 +2042,10 @@ void Engine::animateBots(float dt) {
+             while (dy < -180.f)
+                 dy += 360.f;
+             a.yaw = blend ? b.prevYaw + dy * al : b.yaw;
++            a.pitch = blend ? b.prevPitch + (b.pitch - b.prevPitch) * al : b.pitch;
+         }
+         a.model = b.model;
+         a.weapon = b.weapon;
+-        a.pitch = b.pitch;
+         if (!b.alive) {
+             if (ba.alive) {
+                 ba.alive = false;
+diff --git a/src/game/bot.cpp b/src/game/bot.cpp
+index ed1ca8c..a9cc674 100644
+--- a/src/game/bot.cpp
++++ b/src/game/bot.cpp
+@@ -46,7 +46,7 @@ constexpr float kDetect = 0.6f;
+ constexpr float kFov = 0.85f;
+ constexpr float kHear = 0.7f;
+ constexpr float kAimSpeed = 0.7f;
+-constexpr float kAimError = 0.8f;
++constexpr float kAimError = 0.88f;
+ constexpr float kHeadshot = 0.4f;
+ constexpr float kRecoil = 2.2f;
+ }
+@@ -97,7 +97,16 @@ struct AimStyle {
+ const AimStyle kAim[kNumSkills] = {{4.5f, 0.12f, 0.30f},  {6.0f, 0.09f, 0.22f},
+                                    {8.0f, 0.06f, 0.15f},  {10.0f, 0.03f, 0.08f},
+                                    {13.0f, 0.01f, 0.03f}, {3.0f, 0.18f, 0.40f}};
+-constexpr float kAimStiffness = 160.f, kAimDamping = 22.f, kAimMaxAccel = 1600.f;
++constexpr float kAimTime = 0.13f, kAimMaxSpeed = 540.f;
++constexpr float kMoveTurnRate = 600.f, kStrafeRate = 7.f;
++// Critically damped follow: speeds up and slows down gradually and does not overshoot.
++inline float smoothDamp(float offset, float& vel, float time, float dt) {
++    const float w = 2.f / time, x = w * dt;
++    const float e = 1.f / (1.f + x + 0.48f * x * x + 0.235f * x * x * x);
++    const float t = (vel + w * offset) * dt;
++    vel = (vel - w * t) * e;
++    return (offset + t) * e;
++}
+ inline float wrap180(float a) {
+     while (a > 180.f)
+         a -= 360.f;
+@@ -172,6 +181,10 @@ void Bot::spawn(const float o[3], float y) {
+     yaw = y;
+     prevYaw = y;
+     pitch = 0;
++    prevPitch = 0;
++    moveYaw_ = y;
++    moving_ = false;
++    strafe_ = 0;
+     alive = true;
+     onGround = false;
+     ducking = false;
+@@ -183,7 +196,7 @@ void Bot::spawn(const float o[3], float y) {
+     lookYawVel_ = lookPitchVel_ = 0.f;
+     aimRollAt_ = aimOffAt_ = 0;
+     for (int k = 0; k < 3; ++k)
+-        aimOff_[k] = aimOffGoal_[k] = 0.f;
++        aimOff_[k] = aimOffGoal_[k] = aimOffVel_[k] = 0.f;
+     holdUntil_ = 0;
+     ambush_ = false;
+     spawnT_ = -1;
+@@ -505,6 +518,15 @@ int Bot::crowd(const float p[3], float radius) const {
+     return n;
+ }
+ 
++void Bot::lookAt(float goalYaw, float goalPitch, float time, float maxSpeed, float dt) {
++    const float limit = maxSpeed * time;
++    const float dy = std::clamp(wrap180(yaw - goalYaw), -limit, limit);
++    const float from = wrap180(yaw - dy);
++    yaw = std::fmod(from + smoothDamp(dy, lookYawVel_, time, dt) + 720.f, 360.f);
++    const float dp = std::clamp(pitch - goalPitch, -limit, limit);
++    pitch = std::clamp(pitch - dp + smoothDamp(dp, lookPitchVel_, time, dt), -89.f, 89.f);
++}
++
+ void Bot::faceThreat() {
+     float eye[3];
+     eyePos(eye);
+@@ -764,12 +786,19 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         const float lag =
+             std::clamp(sk.minAttackDelay * 0.15f + 0.04f, 0.05f, 0.20f);
+         float dp[3] = {en->pos[0], en->pos[1], en->pos[2]};
++        const double at = now - lag;
++        double newerT = now;
+         for (int i = 0; i < histN_; ++i) {
+             const Hist& h = hist_[(histHead_ - 1 - i + 2 * kHist) % kHist];
++            if (h.t <= at) {
++                const float f = newerT > h.t ? float((at - h.t) / (newerT - h.t)) : 0.f;
++                for (int k = 0; k < 3; ++k)
++                    dp[k] = h.p[k] + (dp[k] - h.p[k]) * f;
++                break;
++            }
++            newerT = h.t;
+             for (int k = 0; k < 3; ++k)
+                 dp[k] = h.p[k];
+-            if (now - h.t >= lag)
+-                break;
+         }
+         if (sk.canPredict) {
+             dp[0] += en->vel[0] * lag;
+@@ -796,10 +825,10 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+             for (int k = 0; k < 3; ++k)
+                 aimOffGoal_[k] = (rand01(rnd()) * 2.f - 1.f) * maxOff * (k == 2 ? 0.6f : 1.f);
+         }
+-        const float ease =
+-            std::min(1.f, dt * (3.f + 4.f * (1.f - std::clamp(dist / 600.f, 0.f, 1.f))));
++        const float drift = 0.22f + 0.12f * std::clamp(dist / 600.f, 0.f, 1.f);
+         for (int k = 0; k < 3; ++k) {
+-            aimOff_[k] += (aimOffGoal_[k] - aimOff_[k]) * ease;
++            aimOff_[k] = aimOffGoal_[k] +
++                         smoothDamp(aimOff_[k] - aimOffGoal_[k], aimOffVel_[k], drift, dt);
+             tgt[k] += aimOff_[k];
+         }
+         const float hd = std::hypot(tgt[0] - eye[0], tgt[1] - eye[1]);
+@@ -813,26 +842,8 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         ambush_ = false;
+         const float dyaw = wrap180(goalYaw - yaw), dpitch = goalPitch - pitch;
+ 
+-        if (std::fabs(dyaw) < 0.10f) {
+-            lookYawVel_ = 0.f;
+-            yaw = std::fmod(goalYaw + 360.f, 360.f);
+-        } else {
+-            lookYawVel_ += std::clamp(kAimStiffness * dyaw - kAimDamping * lookYawVel_,
+-                                      -kAimMaxAccel, kAimMaxAccel) *
+-                           dt;
+-            yaw = std::fmod(std::fmod(yaw + lookYawVel_ * dt, 360.f) + 360.f, 360.f);
+-        }
+-        lookPitchVel_ += std::clamp(2.f * kAimStiffness * dpitch - 1.45f * kAimDamping * lookPitchVel_,
+-                                    -kAimMaxAccel, kAimMaxAccel) *
+-                         dt;
+-        pitch += lookPitchVel_ * dt;
+-        if (pitch > 89.f) {
+-            pitch = 89.f;
+-            lookPitchVel_ = 0.f;
+-        } else if (pitch < -89.f) {
+-            pitch = -89.f;
+-            lookPitchVel_ = 0.f;
+-        }
++        lookAt(goalYaw, goalPitch, kAimTime, kAimMaxSpeed, dt);
++        moving_ = false;
+         c.yaw = yaw;
+         c.pitch = pitch;
+         if (now - lastSeenT_ > 4.0)
+@@ -930,12 +941,13 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+                     strafeDir_ = 0.f;
+             }
+         }
+-        if (sk.canCircleStrafe && now > shootAt_ + 0.3 && !still)
+-            c.sidemove = strafeDir_;
++        const float side = sk.canCircleStrafe && now > shootAt_ + 0.3 && !still ? strafeDir_ : 0.f;
++        strafe_ += std::clamp(side - strafe_, -kStrafeRate * dt, kStrafeRate * dt);
++        c.sidemove = strafe_;
+         return c;
+     }
+ 
+-    lookYawVel_ = lookPitchVel_ = 0.f;
++    strafe_ = 0.f;
+ 
+     if (combat_ && now >= nadeAt_ && lastSeenT_ > 0 && now - lastSeenT_ > 0.4 &&
+         now - lastSeenT_ < 3.0 && (heNades > 0 || flashNades > 0 || smokeNades > 0)) {
+@@ -961,9 +973,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         ambush_ = false;
+         const float dx = hurtFrom_[0] - origin[0], dy = hurtFrom_[1] - origin[1];
+         if (std::hypot(dx, dy) > 1.f) {
+-            const float want = std::atan2(dy, dx) * 57.29578f, diff = wrap180(want - yaw),
+-                        maxTurn = 720.f * dt;
+-            yaw = std::fmod(yaw + std::clamp(diff, -maxTurn, maxTurn) + 360.f, 360.f);
++            lookAt(std::atan2(dy, dx) * 57.29578f, 0.f, 0.11f, 720.f, dt);
+         }
+         if (lastSeenT_ < hurtAt_) {
+             lastSeenT_ = hurtAt_;
+@@ -974,6 +984,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         c.yaw = yaw;
+         c.pitch = pitch;
+         path_.clear();
++        moving_ = false;
+         return c;
+     }
+     if (combat_ && wander_ && now - lastSeenT_ > 2.0)
+@@ -984,6 +995,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         holdUntil_ = now + 0.3;
+         path_.clear();
+         chasing_ = false;
++        moving_ = false;
+         c.yaw = yaw;
+         c.pitch = pitch;
+         return c;
+@@ -1046,13 +1058,11 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         }
+     }
+     if (now < holdUntil_) {
+-        yaw = std::fmod(holdYaw_ +
+-                            (ambush_ || camper_ || sniperRifle() ? 20.f : 70.f) *
+-                                std::sin(float(now) * 1.3f + float(id)) +
+-                            360.f,
+-                        360.f);
++        const float sweep = ambush_ || camper_ || sniperRifle() ? 20.f : 70.f;
++        lookAt(holdYaw_ + sweep * std::sin(float(now) * 1.3f + float(id)), 0.f, 0.25f, 300.f, dt);
++        moving_ = false;
+         c.yaw = yaw;
+-        c.pitch = pitch = 0;
++        c.pitch = pitch;
+         stuckT_ = 0;
+         if (ambush_ && !sniperRifle())
+             c.duck = true;
+@@ -1122,21 +1132,20 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+         return c;
+     }
+     const float want = std::atan2(dy, dx) * 57.29578f;
+-    float diff = want - yaw;
+-    while (diff > 180.f)
+-        diff -= 360.f;
+-    while (diff < -180.f)
+-        diff += 360.f;
+-    const float maxTurn = 540.f * dt;
+-    yaw += std::clamp(diff, -maxTurn, maxTurn);
+-    yaw = std::fmod(yaw + 360.f, 360.f);
+-    pitch += std::clamp(0.f - pitch, -120.f * dt, 120.f * dt);
++    // Start turning the view toward the next leg before reaching the corner.
++    float look = want;
++    if (pathIdx_ + 1 < path_.size()) {
++        const float* n = nav_->node(path_[pathIdx_ + 1]).p;
++        const float next = std::atan2(n[1] - origin[1], n[0] - origin[0]) * 57.29578f;
++        look += wrap180(next - want) * std::clamp((120.f - dist) / 96.f, 0.f, 0.6f);
++    }
++    lookAt(look, 0.f, 0.18f, 420.f, dt);
+     c.yaw = yaw;
+     c.pitch = pitch;
+-    c.forwardmove = std::fabs(diff) > 100.f ? 0.f : 1.f;
+ 
+-    if (world_ && c.forwardmove > 0.f) {
+-        const float hx = std::cos(yaw * 0.01745329f), hy = std::sin(yaw * 0.01745329f);
++    float heading = want;
++    if (world_) {
++        const float hx = std::cos(want * 0.01745329f), hy = std::sin(want * 0.01745329f);
+         for (const ActorBox& ab : world_->actors) {
+             if (ab.id == id)
+                 continue;
+@@ -1147,13 +1156,20 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
+                 continue;
+             const float ahead = ox * hx + oy * hy, side = ox * -hy + oy * hx;
+             if (ahead > 0.f && ahead < 64.f && std::fabs(side) < 36.f) {
+-                c.sidemove = side > 0.f ? 1.f : -1.f;
+-                if (ahead < 40.f)
+-                    c.forwardmove = 0.5f;
++                heading += side > 0.f ? -50.f : 50.f;
+                 break;
+             }
+         }
+     }
++    const bool precise = (pathFlags_[pathIdx_] & nav::kJump) || stuck_ > 0 || dist < 40.f;
++    if (!moving_ || precise)
++        moveYaw_ = heading;
++    else
++        moveYaw_ += std::clamp(wrap180(heading - moveYaw_), -kMoveTurnRate * dt, kMoveTurnRate * dt);
++    moving_ = true;
++    const float rel = wrap180(moveYaw_ - yaw) * 0.01745329f;
++    c.forwardmove = std::cos(rel);
++    c.sidemove = -std::sin(rel);
+     if (pathFlags_[pathIdx_] & nav::kJump) {
+         if (onGround && dist < 56.f && jumpCool_ <= 0.f) {
+             c.jump = true;
+@@ -1173,6 +1189,7 @@ void Bot::step(float dt, double now, const std::vector<Contact>& others) {
+         return;
+     std::memcpy(prevOrigin, origin, sizeof origin);
+     prevYaw = yaw;
++    prevPitch = pitch;
+     ++tick_;
+     if (sleeping_ && !combat_)
+         return;
+@@ -1219,6 +1236,7 @@ void Bot::setRemoteState(const float o[3], const float v[3], float yaw_, float p
+     onGround = ground;
+     std::memcpy(prevOrigin, o, sizeof origin);
+     prevYaw = yaw_;
++    prevPitch = pitch_;
+     if (!weaponName.empty())
+         weapon = weaponName;
+ }
+diff --git a/src/game/bot.h b/src/game/bot.h
+index 4a17de8..92a1a9c 100644
+--- a/src/game/bot.h
++++ b/src/game/bot.h
+@@ -92,7 +92,7 @@ public:
+     const nade::Smoke* smoke = nullptr;
+ 
+     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};
+-    float prevOrigin[3] = {0, 0, 0}, prevYaw = 0;
++    float prevOrigin[3] = {0, 0, 0}, prevYaw = 0, prevPitch = 0;
+     float yaw = 0, pitch = 0;
+     bool onGround = false, ducking = false;
+ 
+@@ -226,6 +226,7 @@ private:
+     bool ambush_ = false;
+     int crowd(const float p[3], float radius) const;
+     void faceThreat();
++    void lookAt(float goalYaw, float goalPitch, float time, float maxSpeed, float dt);
+ 
+     bool combat_ = true;
+     cs::Events ev_;
+@@ -243,6 +244,8 @@ private:
+     Hist hist_[kHist];
+     int histHead_ = 0, histN_ = 0, histEnemy_ = -1;
+     float lookYawVel_ = 0, lookPitchVel_ = 0, aimOff_[3] = {0, 0, 0}, aimOffGoal_[3] = {0, 0, 0};
++    float aimOffVel_[3] = {0, 0, 0}, moveYaw_ = 0, strafe_ = 0;
++    bool moving_ = false;
+     double aimOffAt_ = 0, aimRollAt_ = 0;
+     bool aimHead_ = false;
+ 
+diff --git a/src/render/crosshair.h b/src/render/crosshair.h
+index c37a993..be69bf7 100644
+--- a/src/render/crosshair.h
++++ b/src/render/crosshair.h
+@@ -14,16 +14,16 @@ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int
+     const float len = std::max(2.f, std::floor(lenUnits * float(kCrossLen[size]) /
+                                                    float(kCrossLen[2]) * scale + .5f));
+     const float gap = std::max(2.f, std::floor(gapUnits * scale + .5f)),
+-                th = std::max(1.f, std::floor(scale + .5f));
++                th = std::max(1.f, std::floor(scale * .5f + .5f));
+     cx = std::floor(cx);
+     cy = std::floor(cy);
+-    const float hx = std::floor(th * .5f);
+-    const SDL_FRect arms[4] = {{cx - hx, cy - gap - len, th, len},
+-                               {cx - hx, cy + gap, th, len},
+-                               {cx - gap - len, cy - hx, len, th},
+-                               {cx + gap, cy - hx, len, th}};
++    const float x = cx - std::floor(th * .5f), y = cy - std::floor(th * .5f);
++    const SDL_FRect arms[4] = {{x, y - gap - len, th, len},
++                               {x, y + th + gap, th, len},
++                               {x - gap - len, y, len, th},
++                               {x + th + gap, y, len, th}};
+     const CrossColor& c = kCrossColors[color];
+-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
++    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
+     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 200);
+     for (const SDL_FRect& a : arms)
+         SDL_RenderFillRect(r, &a);
+diff --git a/src/render/viewmodel.cpp b/src/render/viewmodel.cpp
+index 1fae39e..8d90da5 100644
+--- a/src/render/viewmodel.cpp
++++ b/src/render/viewmodel.cpp
+@@ -377,7 +377,10 @@ bool ViewModel::takeEject(const float eye[3], float pitch, float yaw, const cs::
+ 
+ void ViewModel::update(float dt) {
+     sinceDraw_ += dt;
+-    if (id_ == cs::Id::Knife && cur_ && idle_ && kKnifeInspectAfter > 0.f) {
++    if (ownInspect()) {
++        if (seqName_ != "inspect")
++            inspectT_ = -1.f;
++    } else if (id_ == cs::Id::Knife && cur_ && idle_ && kKnifeInspectAfter > 0.f) {
+         if (inspectT_ >= 0.f) {
+             inspectT_ += dt;
+             if (inspectT_ >= kKnifeInspectLen) {
+@@ -439,7 +442,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
+     v.w = int(float(w) / stretchX + .5f);
+     v.h = h;
+     vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
+-    if (inspectT_ >= 0.f) {
++    if (inspectT_ >= 0.f && !ownInspect()) {
+ 
+         float P[3] = {0.f, 0.f, 0.f};
+         {
+diff --git a/src/render/viewmodel.h b/src/render/viewmodel.h
+index 3ba0337..d173952 100644
+--- a/src/render/viewmodel.h
++++ b/src/render/viewmodel.h
+@@ -47,6 +47,8 @@ public:
+     bool inspecting() const { return inspectT_ >= 0.f; }
+     void startInspect() {
+         if (id_ == cs::Id::Knife && cur_) {
++            if (ownInspect())
++                play({"inspect"});
+             inspectT_ = 0.f;
+             idleT_ = 0.f;
+         }
+@@ -100,6 +102,8 @@ private:
+     };
+     Entry* entryFor(cs::Id id);
+     bool play(std::initializer_list<std::string> names);
++    // Models with their own inspect animation are never tilted by the game.
++    bool ownInspect() const { return cur_ && cur_->find("inspect") >= 0; }
+     void playIdle();
+     void playDraw();
+     void playFire(int clip);
