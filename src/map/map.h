@@ -8,6 +8,10 @@
 //       spawn_t  <x> <y> <z> <yaw>    spawns in game units (z = feet); several lines allowed
 //       spawn_ct <x> <y> <z> <yaw>
 //       sky <r> <g> <b>               clear colour behind the map
+//       sun <dx> <dy> <dz>            direction TOWARDS the sun (z up); turns on the real-time sun + shadow map (maps without a baked .lm)
+//       sun_angles <pitch> <yaw>      same, GoldSrc light_environment style (pitch -60 = sun 60 degrees up; the light travels along the angles)
+//       sun_color <r> <g> <b>         0-255, light added where the sun hits head-on (default 170 165 140)
+//       ambient <r> <g> <b>           0-255, light everywhere, also inside shadow (default 100 105 120)
 //       nav <scale> <dx> <dy> <dz>    use maps/<name>.nav (CS 1.6 mesh) for bot routes and hiding spots
 //       water  <x0> <y0> <z0> <x1> <y1> <z1>   swimmable water volume (game units, any two opposite corners; several lines allowed)
 //       ladder <x0> <y0> <z0> <x1> <y1> <z1>   climbable ladder volume (put it in front of the ladder, about 8-16 units thick, as tall as the ladder)
@@ -34,6 +38,9 @@ struct Spawn { float origin[3]; float yaw; bool ct; };
 
 uint32_t buildLightFrames(const std::vector<Tri>& tris, std::vector<TriLM>& out);   // returns total luxel count
 
+// Real-time directional light (see GpuWorld: shadow map). Used on maps that have no baked lightmap, or with CS16_SUN=1.
+struct Sun { bool declared = false; float dir[3] = {0.407f, 0.291f, 0.866f}; float color[3] = {170.f / 255.f, 165.f / 255.f, 140.f / 255.f}; float ambient[3] = {100.f / 255.f, 105.f / 255.f, 120.f / 255.f}; };
+
 class Map {
 public:
     // name: e.g. "de_dust2"; dir: folder holding <name>.glb (e.g. assets + "maps/")
@@ -50,6 +57,7 @@ public:
     const float* maxs() const { return maxs_; }
     const uint8_t* sky() const { return sky_; }
     float scale() const { return scale_; }
+    const Sun& sun() const { return sun_; }
     // .nav mesh named in the cfg: its raw bytes (empty = none) and how to fit it onto this map (p * scale + offset).
     const std::vector<uint8_t>& navData() const { return navData_; }
     float navScale() const { return navScale_; }
@@ -69,6 +77,7 @@ private:
     float mins_[3] = {}, maxs_[3] = {}, scale_ = 36.f;
     uint8_t sky_[3] = {150, 170, 196};
     int missing_ = 0;
+    Sun sun_;
     std::vector<TriLM> lm_; std::vector<uint8_t> lmRgb_; bool lmStale_ = false;
 };
 

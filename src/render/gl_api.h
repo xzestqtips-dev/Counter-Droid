@@ -27,6 +27,7 @@ enum : GLenum {
     FRAMEBUFFER = 0x8D40, READ_FRAMEBUFFER = 0x8CA8, DRAW_FRAMEBUFFER = 0x8CA9, DRAW_FRAMEBUFFER_BINDING = 0x8CA6,
     READ_FRAMEBUFFER_BINDING = 0x8CAA, RENDERBUFFER = 0x8D41, RENDERBUFFER_BINDING = 0x8CA7, COLOR_ATTACHMENT0 = 0x8CE0,
     DEPTH_STENCIL_ATTACHMENT = 0x821A, DEPTH24_STENCIL8 = 0x88F0, FRAMEBUFFER_COMPLETE = 0x8CD5,
+    POLYGON_OFFSET_FILL = 0x8037, DEPTH_COMPONENT = 0x1902, DEPTH_COMPONENT24 = 0x81A6, DEPTH_ATTACHMENT = 0x8D00, NO_BUFFER = 0,
     COLOR_BUFFER_BIT = 0x4000, DEPTH_BUFFER_BIT = 0x0100, STENCIL_BUFFER_BIT = 0x0400,
 };
 
@@ -59,7 +60,8 @@ enum : GLenum {
     X(void, GenFramebuffers, (GLsizei, GLuint*)) X(void, DeleteFramebuffers, (GLsizei, const GLuint*)) X(void, BindFramebuffer, (GLenum, GLuint)) \
     X(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) X(GLenum, CheckFramebufferStatus, (GLenum)) \
     X(void, GenRenderbuffers, (GLsizei, GLuint*)) X(void, DeleteRenderbuffers, (GLsizei, const GLuint*)) X(void, BindRenderbuffer, (GLenum, GLuint)) \
-    X(void, RenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei)) X(void, FramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint))
+    X(void, RenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei)) X(void, FramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint)) \
+    X(void, DrawBuffers, (GLsizei, const GLenum*)) X(void, ReadBuffer, (GLenum)) X(void, PolygonOffset, (GLfloat, GLfloat))
 
 #define GL_DECL(ret, name, args) extern ret (*name) args;
 GL_FUNCS(GL_DECL)
@@ -72,9 +74,9 @@ bool load(bool* isES, char* why, size_t whyLen);
 // Snapshot of every piece of GL state the GPU world renderer touches. SDL's renderer caches its own GL state, so anything
 // we change between SDL_FlushRenderer and the next SDL draw must be put back exactly.
 struct SavedState {
-    GLint program, vao, arrayBuf, activeTex, tex2D[2], tex2DArray, drawFb, readFb, rb, viewport[4], scissor[4], unpack;
+    GLint program, vao, arrayBuf, activeTex, tex2D[3], tex2DArray, drawFb, readFb, rb, viewport[4], scissor[4], unpack;
     GLint blendSrcRgb, blendDstRgb, blendSrcA, blendDstA, blendEqRgb, blendEqA, depthFunc;
-    GLboolean blend, depthTest, cull, scissorTest, stencilTest, depthMask, colorMask[4];
+    GLboolean blend, depthTest, cull, scissorTest, stencilTest, polyOffset, depthMask, colorMask[4];
     GLfloat clear[4];
     void save();
     void restore() const;

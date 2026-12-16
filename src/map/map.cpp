@@ -45,6 +45,10 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
                     (k == "water" ? water_ : ladders_).push_back(v); } }
             else if (k == "nav") { if (ls >> navScale_ >> navOff_[0] >> navOff_[1] >> navOff_[2]) rd(dir + name + ".nav", navData_); }
             else if (k == "sky") { int r, g, b; if (ls >> r >> g >> b) { sky_[0] = uint8_t(r); sky_[1] = uint8_t(g); sky_[2] = uint8_t(b); } }
+            else if (k == "sun") { float d[3]; if (ls >> d[0] >> d[1] >> d[2]) { const float l = std::sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]); if (l > 1e-4f) { for (int i = 0; i < 3; ++i) sun_.dir[i] = d[i] / l; sun_.declared = true; } } }
+            else if (k == "sun_angles") { float p, y; if (ls >> p >> y) { const float r = 0.01745329252f, cp = std::cos(p * r);
+                sun_.dir[0] = -cp * std::cos(y * r); sun_.dir[1] = -cp * std::sin(y * r); sun_.dir[2] = -std::sin(p * r); sun_.declared = true; } }
+            else if (k == "sun_color" || k == "ambient") { float c[3]; if (ls >> c[0] >> c[1] >> c[2]) { float* o = k == "ambient" ? sun_.ambient : sun_.color; for (int i = 0; i < 3; ++i) o[i] = std::min(2.f, std::max(0.f, c[i] / 255.f)); } }
             else if (k == "nocollide") { std::string m; ls >> m; nocollide.insert(m); }
             else if (k == "hide") { std::string m; ls >> m; hide.insert(m); }
             else if (k == "surface") {

@@ -81,6 +81,14 @@ private:
     gl::GLuint gunVao_ = 0, gunVbo_ = 0, gunFbo_ = 0, gunColor_ = 0, gunDepth_ = 0; int gunW_ = 0, gunH_ = 0;
     int outX_ = 0, outY_ = 0;
     float dlPos_[3] = {0, 0, 0}, dlCol_[3] = {1, 1, 1}, dlRadius_ = 0.f;
+    // Real-time sun: one directional light with a shadow map (map + player models cast, both receive). Active on maps without a
+    // baked lightmap (or with CS16_SUN=1); CS16_SUN=0 turns it off. CS16_SHADOW_SIZE (2048) and CS16_SHADOW_RANGE (1600 units around the view) tune it.
+    Prog shadowWorld_, shadowMesh_;
+    gl::GLuint shFbo_ = 0, shTex_ = 0; int shSize_ = 0; bool shadowOk_ = true;
+    struct ShadowRun { int tex; uint32_t first, count; bool masked; }; std::vector<ShadowRun> shRuns_;   // solid map triangles, per texture, in vertex-buffer order
+    struct Shadow { bool on = false; float lvp[16] = {}; float texel = 0, normalOff = 0, bias = 0, minLight = 0.5f; } sh_;
+    bool ensureShadow();
+    void shadowPass(const wr::Camera& cam, const float f[3], const std::vector<MeshItem>& items);
     bool build(Prog& p, const char* vs, const char* fs, std::initializer_list<const char*> attribs);
     void uploadMap();
     void uploadAtlas();

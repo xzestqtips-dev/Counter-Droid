@@ -21,9 +21,27 @@ void main() { vPos = aPos; vUv = aUv; vLm = aLm; vRect = aRect; vN = aN; gl_Posi
 )";
 // Lightmap: the atlas holds the light-gamma-curved multiplier (RGBA16F, linear filter = the CPU's bilinear after the LUT).
 // Each triangle owns a w x 2h block: front side on top, back side below; the lit side is the one the camera is on.
-const char* kWorldFS = R"(
+// Shadow-map lookup shared by the map and model shaders. The depth texture is read raw (NEAREST) and compared here: 3x3 PCF, the
+// bias is a small depth offset plus a push along the surface normal, and the shadow fades out toward the edge of the map.
+#define CS16_SHADOW_FN R"(
+uniform highp sampler2D uShadow; uniform mat4 uLVP; uniform vec2 uShTexel; uniform float uShBias;   // uShTexel: 1 / map size, normal offset (units)
+float shadowAt(vec3 p, vec3 n) {
+    vec4 s = uLVP * vec4(p + n * uShTexel.y, 1.0);
+    vec3 c = s.xyz * 0.5 + 0.5;
+    if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+    float lit = 0.0;
+    for (int i = -1; i <= 1; ++i) for (int j = -1; j <= 1; ++j) {
+        float d = texture(uShadow, c.xy + vec2(float(i), float(j)) * uShTexel.x).r;
+        lit += (c.z - uShBias <= d) ? 1.0 : 0.0;
+    }
+    lit /= 9.0;
+    return mix(lit, 1.0, smoothstep(0.85, 1.0, max(abs(s.x), abs(s.y))));
+}
+)"
+const char* kWorldFS = CS16_SHADOW_FN R"(
 in vec3 vPos; in vec2 vUv; in vec2 vLm; flat in vec4 vRect; flat in vec3 vN;
 uniform sampler2D uTex; uniform sampler2D uLm; uniform vec2 uAtlasInv; uniform vec3 uEye; uniform int uUseLm; uniform vec3 uSun; uniform vec4 uDl; uniform vec3 uDlCol;
+uniform int uSunOn; uniform vec3 uSunCol; uniform vec3 uAmb;
 out vec4 oColor;
 void main() {
     vec4 t = texture(uTex, vUv);
@@ -35,8 +53,10 @@ void main() {
         if (side < 0.0) l.y += vRect.w;
         m = texture(uLm, (vRect.xy + l + vec2(0.5)) * uAtlasInv).rgb;
     } else {
-        float lit = (side >= 0.0 ? 1.0 : -1.0) * dot(vN, uSun);
-        m = vec3(0.55 + 0.45 * max(0.0, lit));
+        vec3 n = side >= 0.0 ? vN : -vN;
+        float lit = max(0.0, dot(n, uSun));
+        if (uSunOn != 0) m = uAmb + uSunCol * (lit * (lit > 0.0 ? shadowAt(vPos, n) : 1.0));   // real-time sun + shadow map
+        else m = vec3(0.55 + 0.45 * lit);
     }
     if (uDl.w > 0.0) {                                   // muzzle-flash dlight: linear falloff, facing term, no occlusion
         vec3 dv = uDl.xyz - vPos; float dd = length(dv);
@@ -101,13 +121,13 @@ in vec3 aPos; in vec3 aN; in vec2 aUv;
 uniform mat4 uVP; uniform mat3 uAxis; uniform vec3 uOrigin;
 uniform vec3 uLight; uniform int uLambert; uniform vec3 uL;
 uniform int uFlags; uniform vec3 uCamR; uniform vec3 uCamU; uniform vec4 uDl; uniform vec3 uDlCol;
-out vec2 vUv; out vec3 vK;
+out vec2 vUv; out vec3 vK; out vec3 vWp; out vec3 vNw;
 // Vertex lighting only (GoldSrc studio models): the light, the muzzle dlight and the chrome environment-map coordinates are worked out per vertex
 // and interpolated; the fragment shader just multiplies the texture by the colour.
 void main() {
     vec3 n = normalize(uAxis * aN);
     vec3 wp = uOrigin + uAxis * aPos;
-    vUv = aUv;
+    vUv = aUv; vWp = wp; vNw = n;
     if ((uFlags & 2) != 0) vUv = vec2(dot(n, uCamR) + 1.0, dot(n, uCamU) + 1.0) * 0.5;   // NF_CHROME
     vec3 k = uLight;
     if (uLambert != 0) k = min(vec3(1.0), uLight * (0.55 + 0.45 * max(0.0, dot(n, uL))));
@@ -120,15 +140,30 @@ void main() {
     gl_Position = uVP * vec4(wp, 1.0);
 }
 )";
-const char* kMeshFS = R"(
-in vec2 vUv; in vec3 vK;
-uniform sampler2D uTex; uniform float uAlpha;
+const char* kMeshFS = CS16_SHADOW_FN R"(
+in vec2 vUv; in vec3 vK; in vec3 vWp; in vec3 vNw;
+uniform sampler2D uTex; uniform float uAlpha; uniform int uFlags; uniform int uShOn; uniform float uShMin;
 out vec4 oColor;
 void main() {
     vec4 t = texture(uTex, vUv);
     if (t.a < 0.5) discard;
-    oColor = vec4(min(t.rgb * vK, vec3(1.0)), uAlpha);
+    vec3 k = vK;
+    if (uShOn != 0 && (uFlags & 4) == 0) k *= mix(uShMin, 1.0, shadowAt(vWp, normalize(vNw)));   // sun shadow (not on fullbright textures)
+    oColor = vec4(min(t.rgb * k, vec3(1.0)), uAlpha);
 }
+)";
+// Depth-only passes into the shadow map. Masked (alpha-tested) textures keep their holes.
+const char* kShadowWorldVS = R"(
+in vec3 aPos; in vec2 aUv; uniform mat4 uLVP; out vec2 vUv;
+void main() { vUv = aUv; gl_Position = uLVP * vec4(aPos, 1.0); }
+)";
+const char* kShadowMeshVS = R"(
+in vec3 aPos; in vec3 aN; in vec2 aUv; uniform mat4 uLVP; uniform mat3 uAxis; uniform vec3 uOrigin; out vec2 vUv;
+void main() { vUv = aUv; gl_Position = uLVP * vec4(uOrigin + uAxis * aPos, 1.0); }
+)";
+const char* kShadowFS = R"(
+in vec2 vUv; uniform sampler2D uTex; uniform int uMasked; out vec4 oColor;
+void main() { if (uMasked != 0 && texture(uTex, vUv).a < 0.5) discard; oColor = vec4(0.0); }
 )";
 // Upscale (nearest) + the final tone pass: gamma, contrast about mid grey, brightness (identity at 1/1/1).
 const char* kPostVS = R"(
@@ -186,6 +221,10 @@ void viewProj(const wr::Camera& cam, float aspect, float nearZ, float farZ, floa
     for (int j = 0; j < 4; ++j) { M[0][j] = fx * V[0][j]; M[1][j] = fy * V[1][j]; M[2][j] = a * V[2][j] + (j == 3 ? b : 0.f); M[3][j] = -V[2][j]; }
     for (int c = 0; c < 4; ++c) for (int rr = 0; rr < 4; ++rr) out[c * 4 + rr] = M[rr][c];
 }
+
+// CS16_SUN: unset = automatic (real-time sun when the map has no baked lightmap), 0 = never, 1 = always (replaces the lightmap).
+int sunMode() { static const int m = [] { const char* e = std::getenv("CS16_SUN"); return e && *e ? (*e == '0' ? 0 : 1) : -1; }(); return m; }
+float envF(const char* name, float def, float lo, float hi) { const char* e = std::getenv(name); if (!e || !*e) return def; const float v = float(std::atof(e)); return v >= lo && v <= hi ? v : def; }
 
 // GoldSrc's default gl_texturemode is GL_LINEAR_MIPMAP_LINEAR: world and model textures are trilinear, so far walls do not shimmer.
 // CS16_MIPS=0 turns the mipmaps off (plain bilinear) for comparing.
@@ -254,6 +293,8 @@ bool GpuWorld::init(char* why, size_t whyLen) {
         EnableVertexAttribArray(1); VertexAttribPointer(1, 3, FLOAT, 0, 32, (const void*)12);
         EnableVertexAttribArray(2); VertexAttribPointer(2, 2, FLOAT, 0, 32, (const void*)24);
         ml_.origin = mesh_.u("uOrigin"); ml_.light = mesh_.u("uLight"); ml_.alpha = mesh_.u("uAlpha"); ml_.lambert = mesh_.u("uLambert"); ml_.axis = mesh_.u("uAxis"); ml_.flags = mesh_.u("uFlags");
+        shadowOk_ = build(shadowWorld_, kShadowWorldVS, kShadowFS, {"aPos", "aUv"}) && build(shadowMesh_, kShadowMeshVS, kShadowFS, {"aPos", "aN", "aUv"});
+        if (!shadowOk_) SDL_Log("gpu_world: shadow shaders failed, real-time sun shadows off");
     } else std::snprintf(why, whyLen, "shader build failed (see log)");
     st.restore();
     ready_ = ok;
@@ -263,7 +304,7 @@ bool GpuWorld::init(char* why, size_t whyLen) {
 void GpuWorld::shutdown() {
     if (!ready_) return;
     SavedState st; st.save();
-    for (Prog* p : {&world_, &sky_p_, &decal_, &puff_, &mesh_, &post_}) if (p->id) DeleteProgram(p->id);
+    for (Prog* p : {&world_, &sky_p_, &decal_, &puff_, &mesh_, &post_, &shadowWorld_, &shadowMesh_}) if (p->id) DeleteProgram(p->id);
     GLuint vaos[4] = {vaoWorld_, vaoStream_, vaoMesh_, vaoEmpty_}; DeleteVertexArrays(4, vaos);
     GLuint bufs[4] = {vboWorld_, vboStream_, vboMesh_, eboWorld_}; DeleteBuffers(4, bufs);
     if (!mapTex_.empty()) DeleteTextures(GLsizei(mapTex_.size()), mapTex_.data());
@@ -273,6 +314,8 @@ void GpuWorld::shutdown() {
     for (auto& kv : meshTex_) DeleteTextures(1, &kv.second);
     if (depthRb_) DeleteRenderbuffers(1, &depthRb_);
     if (fbo_) DeleteFramebuffers(1, &fbo_);
+    if (shFbo_) DeleteFramebuffers(1, &shFbo_);
+    if (shTex_) DeleteTextures(1, &shTex_);
     st.restore();
     ready_ = false;
 }
@@ -307,6 +350,13 @@ void GpuWorld::uploadMap() {
     // Vertex buffer: triangles in the culler's (texture, BVH leaf) order, so every visible (texture, leaf) group is a contiguous run
     // and the frame's visible set becomes one indexed draw per texture.
     cull_.build(tris, tex, order_);
+    shRuns_.clear();                                         // what casts into the sun shadow map: solid triangles (not the skybox shell), grouped per texture
+    for (size_t i = 0; i < order_.size(); ++i) {
+        const map::Tri& t = tris[order_[i]];
+        if (!t.solid) continue;
+        if (!shRuns_.empty() && shRuns_.back().tex == t.tex && shRuns_.back().first + shRuns_.back().count == i) { ++shRuns_.back().count; continue; }
+        shRuns_.push_back({t.tex, uint32_t(i), 1u, size_t(t.tex) < tex.size() && tex[size_t(t.tex)].masked});
+    }
     idx16_ = tris.size() * 3 <= 65535;
     std::vector<float> v; v.reserve(tris.size() * 3 * 14);
     float mn[3] = {1e30f, 1e30f, 1e30f}, mx[3] = {-1e30f, -1e30f, -1e30f};
@@ -430,6 +480,108 @@ void GpuWorld::ensureTarget(int iw, int ih) {
     fbW_ = iw; fbH_ = ih;
 }
 
+// ---------------------------------------------------------------- real-time sun shadow map
+bool GpuWorld::ensureShadow() {
+    if (!shadowOk_) return false;
+    if (shFbo_) return true;
+    shSize_ = std::min(int(envF("CS16_SHADOW_SIZE", 2048.f, 256.f, 4096.f)), int(maxTex_));
+    GenTextures(1, &shTex_); BindTexture(TEXTURE_2D, shTex_);
+    TexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, NEAREST); TexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, NEAREST);
+    TexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, CLAMP_TO_EDGE); TexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, CLAMP_TO_EDGE);
+    TexImage2D(TEXTURE_2D, 0, DEPTH_COMPONENT24, shSize_, shSize_, 0, DEPTH_COMPONENT, UNSIGNED_INT, nullptr);
+    GenFramebuffers(1, &shFbo_); BindFramebuffer(FRAMEBUFFER, shFbo_);
+    FramebufferTexture2D(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, shTex_, 0);
+    const GLenum none = NO_BUFFER; DrawBuffers(1, &none); ReadBuffer(NO_BUFFER);          // depth only
+    if (CheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE) {
+        SDL_Log("gpu_world: shadow framebuffer incomplete, real-time sun shadows off");
+        DeleteFramebuffers(1, &shFbo_); DeleteTextures(1, &shTex_); shFbo_ = shTex_ = 0; shadowOk_ = false;
+        return false;
+    }
+    SDL_Log("gpu_world: sun shadow map %dx%d", shSize_, shSize_);
+    return true;
+}
+
+// Fits one orthographic shadow map around the view (centre a little ahead of the eye, snapped to whole texels so the shadows do not
+// crawl while you turn), then draws every solid map triangle and every nearby model into it.
+void GpuWorld::shadowPass(const wr::Camera& cam, const float f[3], const std::vector<MeshItem>& items) {
+    const map::Sun& sun = map_->sun();
+    const float R = envF("CS16_SHADOW_RANGE", 1600.f, 200.f, 20000.f), N = float(shSize_), texel = 2.f * R / N;
+    auto dot3 = [](const float* a, const float* b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; };
+    const float ld[3] = {-sun.dir[0], -sun.dir[1], -sun.dir[2]};                     // direction the light travels
+    const float ref[3] = {std::fabs(ld[2]) > 0.95f ? 1.f : 0.f, 0.f, std::fabs(ld[2]) > 0.95f ? 0.f : 1.f};
+    float rt[3] = {ld[1]*ref[2] - ld[2]*ref[1], ld[2]*ref[0] - ld[0]*ref[2], ld[0]*ref[1] - ld[1]*ref[0]};
+    { const float l = std::sqrt(dot3(rt, rt)); for (float& c : rt) c /= l; }
+    const float up[3] = {rt[1]*ld[2] - rt[2]*ld[1], rt[2]*ld[0] - rt[0]*ld[2], rt[0]*ld[1] - rt[1]*ld[0]};
+    float c[3]; for (int i = 0; i < 3; ++i) c[i] = cam.eye[i] + f[i] * R * 0.4f;
+    const float cr = std::floor(dot3(rt, c) / texel + 0.5f) * texel, cu = std::floor(dot3(up, c) / texel + 0.5f) * texel;
+    // depth range along the light: the whole map (casters can be far toward the sun)
+    float dmin = 1e30f, dmax = -1e30f; const float* mn = map_->mins(); const float* mx = map_->maxs();
+    for (int k = 0; k < 8; ++k) { const float p[3] = {(k & 1) ? mx[0] : mn[0], (k & 2) ? mx[1] : mn[1], (k & 4) ? mx[2] : mn[2]}; const float d = dot3(ld, p); dmin = std::min(dmin, d); dmax = std::max(dmax, d); }
+    if (!(dmax - dmin > 1.f)) { const float d = dot3(ld, c); dmin = d - far_; dmax = d + far_; }
+    dmin -= 32.f; dmax += 32.f;
+    const float k = 2.f / (dmax - dmin);
+    // column-major light view-projection: x = (right.p - cr) / R, y = (up.p - cu) / R, z = k (ld.p - dmin) - 1
+    const float rows[4][4] = {{rt[0] / R, rt[1] / R, rt[2] / R, -cr / R}, {up[0] / R, up[1] / R, up[2] / R, -cu / R},
+                              {ld[0] * k, ld[1] * k, ld[2] * k, -dmin * k - 1.f}, {0, 0, 0, 1}};
+    for (int col = 0; col < 4; ++col) for (int row = 0; row < 4; ++row) sh_.lvp[col * 4 + row] = rows[row][col];
+    sh_.texel = 1.f / N; sh_.normalOff = 1.5f * texel; sh_.bias = 1.5f / (dmax - dmin);
+    const float amb = (sun.ambient[0] + sun.ambient[1] + sun.ambient[2]) / 3.f, sl = (sun.color[0] + sun.color[1] + sun.color[2]) / 3.f * 0.85f;
+    sh_.minLight = std::min(1.f, std::max(0.2f, amb / std::max(0.01f, amb + sl)));    // models: how dark a shadowed vertex gets
+
+    BindFramebuffer(FRAMEBUFFER, shFbo_);
+    Viewport(0, 0, shSize_, shSize_);
+    Disable(SCISSOR_TEST); Disable(CULL_FACE); Disable(BLEND); Disable(STENCIL_TEST);
+    ColorMask(0, 0, 0, 0); DepthMask(1); Enable(DEPTH_TEST); DepthFunc(LESS);
+    Clear(DEPTH_BUFFER_BIT);
+    Enable(POLYGON_OFFSET_FILL); PolygonOffset(2.f, 4.f);
+    ActiveTexture(TEXTURE0);
+
+    UseProgram(shadowWorld_.id);
+    UniformMatrix4fv(shadowWorld_.u("uLVP"), 1, 0, sh_.lvp); Uniform1i(shadowWorld_.u("uTex"), 0);
+    BindVertexArray(vaoWorld_);
+    const GLint uMasked = shadowWorld_.u("uMasked");
+    for (const ShadowRun& r : shRuns_) {
+        if (r.masked) BindTexture(TEXTURE_2D, mapTex_[size_t(r.tex) < mapTex_.size() ? size_t(r.tex) : 0]);
+        Uniform1i(uMasked, r.masked ? 1 : 0);
+        DrawArrays(TRIANGLES, GLint(r.first * 3u), GLsizei(r.count * 3u));
+    }
+
+    // models near the view (players, dropped weapons, grenades): same upload scheme as the model pass
+    std::vector<const MeshItem*> cast; const float lim = R * 1.3f;
+    for (const MeshItem& it : items) {
+        if (!it.mesh || it.mesh->verts.empty() || !it.tex || it.alpha < 0.3f) continue;
+        const float d[3] = {it.pos[0] - c[0], it.pos[1] - c[1], it.pos[2] - c[2]};
+        if (dot3(d, d) > lim * lim) continue;
+        cast.push_back(&it);
+    }
+    if (!cast.empty()) {
+        std::vector<const mdl::MeshBuffer*> meshes; std::vector<int> base; size_t total = 0;
+        for (const MeshItem* it : cast)
+            if (std::find(meshes.begin(), meshes.end(), it->mesh) == meshes.end()) { meshes.push_back(it->mesh); base.push_back(int(total)); total += it->mesh->verts.size(); }
+        BindVertexArray(vaoMesh_); BindBuffer(ARRAY_BUFFER, vboMesh_);
+        BufferData(ARRAY_BUFFER, GLsizeiptr(total * sizeof(mdl::DrawVertex)), nullptr, STREAM_DRAW);
+        for (size_t i = 0; i < meshes.size(); ++i)
+            BufferSubData(ARRAY_BUFFER, GLintptr(size_t(base[i]) * sizeof(mdl::DrawVertex)), GLsizeiptr(meshes[i]->verts.size() * sizeof(mdl::DrawVertex)), meshes[i]->verts.data());
+        UseProgram(shadowMesh_.id);
+        UniformMatrix4fv(shadowMesh_.u("uLVP"), 1, 0, sh_.lvp); Uniform1i(shadowMesh_.u("uTex"), 0); Uniform1i(shadowMesh_.u("uMasked"), 1);
+        GLuint lastTex = ~0u;
+        for (const MeshItem* it : cast) {
+            const float ax[9] = {it->axis[0][0], it->axis[0][1], it->axis[0][2], it->axis[1][0], it->axis[1][1], it->axis[1][2], it->axis[2][0], it->axis[2][1], it->axis[2][2]};
+            Uniform3f(shadowMesh_.u("uOrigin"), it->pos[0], it->pos[1], it->pos[2]); UniformMatrix3fv(shadowMesh_.u("uAxis"), 1, 0, ax);
+            const int b0 = base[size_t(std::find(meshes.begin(), meshes.end(), it->mesh) - meshes.begin())];
+            for (const mdl::DrawBatch& b : it->mesh->batches) {
+                if (b.texture < 0 || size_t(b.texture) >= it->tex->size() || !b.count) continue;
+                const mdl::Texture& mt = (*it->tex)[size_t(b.texture)];
+                if (mt.flags & mdl::NF_ADDITIVE) continue;                       // glows do not cast
+                const GLuint g = meshTextureCached(mt);
+                if (g != lastTex) { BindTexture(TEXTURE_2D, g); lastTex = g; }
+                DrawArrays(TRIANGLES, b0 + int(b.first), int(b.count));
+            }
+        }
+    }
+    Disable(POLYGON_OFFSET_FILL); ColorMask(1, 1, 1, 1);
+}
+
 // ---------------------------------------------------------------- per frame
 FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, int ih,
                             const std::vector<decal::Instance>* decals, const std::vector<puff::Instance>* puffs,
@@ -449,6 +601,13 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
     float VP[16], f[3], r[3], u[3], Fx;
     viewProj(cam, float(iw) / float(ih), 2.f, far_, VP, f, r, u, &Fx);
     const float Fy = Fx * float(iw) / float(ih);
+
+    // real-time sun: shadow map first (own framebuffer), then the picture samples it from texture unit 2
+    sh_.on = false;
+    if (map_ && cull_.built() && sunMode() != 0 && (sunMode() == 1 || !(wr::look().lightmaps && hasLm_ && atlas_)) && ensureShadow()) {
+        shadowPass(cam, f, items); sh_.on = true;
+        ActiveTexture(TEXTURE0 + 2); BindTexture(TEXTURE_2D, shTex_); ActiveTexture(TEXTURE0);
+    }
 
     BindFramebuffer(FRAMEBUFFER, fbo_);
     Viewport(0, 0, iw, ih);
@@ -486,10 +645,18 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             UniformMatrix4fv(world_.u("uVP"), 1, 0, VP);
             Uniform1i(world_.u("uTex"), 0); Uniform1i(world_.u("uLm"), 1);
             Uniform3f(world_.u("uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
-            const int useLm = (lk.lightmaps && hasLm_ && atlas_) ? 1 : 0;
+            const int useLm = (lk.lightmaps && hasLm_ && atlas_ && !(sh_.on && sunMode() == 1)) ? 1 : 0;   // CS16_SUN=1 swaps the baked lightmap for the real-time sun
             Uniform1i(world_.u("uUseLm"), useLm);
             const float Ll = std::sqrt(0.42f*0.42f + 0.30f*0.30f + 0.86f*0.86f);
             Uniform3f(world_.u("uSun"), 0.42f / Ll, 0.30f / Ll, 0.86f / Ll);
+            Uniform1i(world_.u("uSunOn"), sh_.on && !useLm ? 1 : 0);
+            if (sh_.on && !useLm) {
+                const map::Sun& sun = map_->sun();
+                Uniform3f(world_.u("uSun"), sun.dir[0], sun.dir[1], sun.dir[2]);
+                Uniform3f(world_.u("uSunCol"), sun.color[0], sun.color[1], sun.color[2]); Uniform3f(world_.u("uAmb"), sun.ambient[0], sun.ambient[1], sun.ambient[2]);
+                UniformMatrix4fv(world_.u("uLVP"), 1, 0, sh_.lvp); Uniform1i(world_.u("uShadow"), 2);
+                Uniform2f(world_.u("uShTexel"), sh_.texel, sh_.normalOff); Uniform1f(world_.u("uShBias"), sh_.bias);
+            }
             Uniform4f(world_.u("uDl"), dlPos_[0], dlPos_[1], dlPos_[2], dlRadius_); Uniform3f(world_.u("uDlCol"), dlCol_[0], dlCol_[1], dlCol_[2]);
             if (useLm) { Uniform2f(world_.u("uAtlasInv"), 1.f / atlasW_, 1.f / atlasH_); ActiveTexture(TEXTURE0 + 1); BindTexture(TEXTURE_2D, atlas_); ActiveTexture(TEXTURE0); }
             BindVertexArray(vaoWorld_); BindBuffer(ELEMENT_ARRAY_BUFFER, eboWorld_);
@@ -593,6 +760,11 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             float L[3]; for (int i = 0; i < 3; ++i) L[i] = 0.35f * f[i] - 0.15f * r[i] + 0.9f * u[i];
             const float Ln = std::sqrt(dot(L, L)); Uniform3f(mesh_.u("uL"), L[0] / Ln, L[1] / Ln, L[2] / Ln);
             Uniform3f(mesh_.u("uCamR"), r[0], r[1], r[2]); Uniform3f(mesh_.u("uCamU"), u[0], u[1], u[2]);
+            Uniform1i(mesh_.u("uShOn"), sh_.on ? 1 : 0);
+            if (sh_.on) {
+                UniformMatrix4fv(mesh_.u("uLVP"), 1, 0, sh_.lvp); Uniform1i(mesh_.u("uShadow"), 2); Uniform1f(mesh_.u("uShMin"), sh_.minLight);
+                Uniform2f(mesh_.u("uShTexel"), sh_.texel, sh_.normalOff); Uniform1f(mesh_.u("uShBias"), sh_.bias);
+            }
             Uniform4f(mesh_.u("uDl"), dlPos_[0], dlPos_[1], dlPos_[2], dlRadius_); Uniform3f(mesh_.u("uDlCol"), dlCol_[0], dlCol_[1], dlCol_[2]);
             std::vector<const MeshItem*>& order = vis;
             auto depthOf = [&](const MeshItem* it) { const float d[3] = {it->pos[0] - cam.eye[0], it->pos[1] - cam.eye[1], it->pos[2] - cam.eye[2]}; return dot(f, d); };
