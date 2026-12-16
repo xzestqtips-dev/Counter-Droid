@@ -3,15 +3,17 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include "game/weapons.h"
 #include "render/ui_settings.h"
 
 namespace ui {
 inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int color, int size,
-                          float extraGap = 0.f) {
+                          float gapUnits = 4.f, float lenUnits = 5.f) {
     color = std::clamp(color, 0, kNumCrossColors - 1);
     size = std::clamp(size, 0, kNumCrossSizes - 1);
-    const float len = std::max(2.f, std::floor(float(kCrossLen[size]) * scale + .5f));
-    const float gap = std::max(2.f, std::floor((3.f + extraGap) * scale + .5f)),
+    const float len = std::max(2.f, std::floor(lenUnits * float(kCrossLen[size]) /
+                                                   float(kCrossLen[2]) * scale + .5f));
+    const float gap = std::max(2.f, std::floor(gapUnits * scale + .5f)),
                 th = std::max(1.f, std::floor(scale + .5f));
     cx = std::floor(cx);
     cy = std::floor(cy);
@@ -20,26 +22,61 @@ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int 
                                {cx - hx, cy + gap, th, len},
                                {cx - gap - len, cy - hx, len, th},
                                {cx + gap, cy - hx, len, th}};
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-    for (const SDL_FRect& a : arms) {
-        const SDL_FRect o{a.x - 1, a.y - 1, a.w + 2, a.h + 2};
-        SDL_RenderFillRect(r, &o);
-    }
     const CrossColor& c = kCrossColors[color];
-    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 200);
     for (const SDL_FRect& a : arms)
         SDL_RenderFillRect(r, &a);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 }
 
 struct CrosshairDyn {
-    static constexpr float kPxPerSpread = 480.f;
-    static constexpr float kMaxExtra = 40.f;
-    float extra = 0.f;
-    void update(float spread, float dt, bool hidden) {
-        const float target = hidden ? 0.f : std::min(kMaxExtra, spread * kPxPerSpread);
-        const float k = target > extra ? 22.f : 7.f;
-        extra += (target - extra) * std::min(1.f, k * dt);
+    float cur = 0.f, base = 4.f;
+    int lastShots = 0;
+    cs::Id lastId = cs::Id::None;
+
+    static void weaponGap(cs::Id id, float& dist, float& delta) {
+        using I = cs::Id;
+        dist = 4.f;
+        delta = 3.f;
+        switch (id) {
+        case I::P228: case I::HEGrenade: case I::Smoke: case I::FiveSeven: case I::USP:
+        case I::Glock18: case I::AWP: case I::Flashbang: case I::Deagle: dist = 8.f; break;
+        case I::XM1014: dist = 9.f; delta = 4.f; break;
+        case I::UMP45: case I::M249: dist = 6.f; break;
+        case I::Scout: case I::SG550: case I::SG552: dist = 5.f; break;
+        case I::MAC10: dist = 9.f; break;
+        case I::AUG: dist = 3.f; break;
+        case I::MP5N: dist = 6.f; delta = 2.f; break;
+        case I::M3: dist = 8.f; delta = 6.f; break;
+        case I::TMP: case I::Knife: case I::P90: dist = 7.f; break;
+        case I::G3SG1: dist = 6.f; delta = 4.f; break;
+        case I::AK47: delta = 4.f; break;
+        default: break;
+        }
     }
-    void flare(float px = 4.f) { extra = std::min(kMaxExtra, extra + px); }
+
+    void update(cs::Id id, int shots, bool onGround, bool ducking, float speed2D, float dt) {
+        float dist, delta;
+        weaponGap(id, dist, delta);
+        if (!onGround)
+            dist *= 2.f;
+        else if (ducking)
+            dist *= 0.5f;
+        else if (speed2D > 140.f)
+            dist *= 1.5f;
+        if (id != lastId) {
+            cur = dist;
+            lastShots = shots;
+        } else if (shots > lastShots)
+            cur = std::min(15.f, cur + delta);
+        else
+            cur -= (0.013f * cur + 0.1f) * dt * 100.f;
+        cur = std::max(cur, dist);
+        base = dist;
+        lastShots = shots;
+        lastId = id;
+    }
+    float length() const { return (cur - base) * 0.5f + 5.f; }
 };
 }

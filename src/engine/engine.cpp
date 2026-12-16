@@ -1705,9 +1705,12 @@ void Engine::frame() {
                                                         double(SDL_GetPerformanceFrequency())))
                                   : 0.f;
         crossLast = crossNow;
-        crossDyn.update(game_.arsenal().currentSpread(), crossDt, false);
-        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 720.f),
-                          settings_.crossColor, settings_.crossSize, crossDyn.extra);
+        const PlayerState& cp = game_.player();
+        crossDyn.update(game_.arsenal().current(), game_.arsenal().shotsFired(), cp.onGround,
+                        cp.ducking, std::hypot(cp.velocity[0], cp.velocity[1]), crossDt);
+        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 480.f),
+                          settings_.crossColor, settings_.crossSize, crossDyn.cur,
+                          crossDyn.length());
     }
     if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && dmgT_ > 0.f &&
         dmgSum_ > 0) {
