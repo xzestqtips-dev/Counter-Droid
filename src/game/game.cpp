@@ -414,9 +414,9 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
     shooter_ = -1;
 }
 
-void Game::respawnPlayer() {
+void Game::respawnPlayer(bool bonus) {
     dead_ = false; health_ = 100;
-    eco_.add(eco::kLossBase);                                                  // deathmatch economy: the round-loss bonus for a new life
+    if (bonus) eco_.add(eco::kLossBase);                                       // deathmatch economy: the round-loss bonus for a new life
     float o[3], yaw = 0;
     if (freeForAll() && pickDmSpawn(kActorPlayer, o, yaw)) { newRound(); brass_.clear(); puffs_.clear(); clearNades(); placePlayerAt(o, yaw); }
     else respawn(ct_);
@@ -493,7 +493,7 @@ void Game::botLoot(bot::Bot& b) {
 }
 
 // after the bots moved: resolve their trigger pulls, then bring the dead back after the respawn delay
-void Game::bots_afterTick() {
+void Game::bots_afterTick(float dt) {
     for (const auto& bp : bots_.bots()) {
         bot::Bot& b = *bp;
         std::vector<cs::ShotEvent> shots; shots.swap(b.shots());
@@ -504,7 +504,10 @@ void Game::bots_afterTick() {
         }
         if (!b.remote && b.alive && !inputLocked()) { botGrenades(b); botLoot(b); }
     }
-    if (!roundBased()) {                                           // round modes: the dead wait for the next round
+    if (joinWait_ > 0.f) {                                         // just joined: spectating, then spawn (any mode)
+        joinWait_ -= dt;
+        if (joinWait_ <= 0.f) { joinWait_ = 0.f; respawnPlayer(false); }
+    } else if (!roundBased()) {                                    // round modes: the dead wait for the next round
         for (const auto& bp : bots_.bots()) if (!bp->remote && !bp->alive && time_ - bp->diedAt >= kRespawnDelay) respawnBot(*bp);
         if (dead_ && time_ - diedAt_ >= kRespawnDelay && !(active_ && phase_ == gm::Phase::MatchEnd)) respawnPlayer();
     }
@@ -541,7 +544,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         const float at[3] = {bp->origin[0], bp->origin[1], bp->origin[2]};
         for (const PmGlue::Sound& s : bp->takeSounds()) queueWorldSound(s.name, at, s.volume, s.attenuation, float(s.pitch) / 100.f, false);
     }
-    bots_afterTick();
+    bots_afterTick(dt);
     modeTick(dt);
     netRoundEmit(dt);
     for (KillMsg& m : feed_) m.age += dt;
@@ -1481,6 +1484,7 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
             newRound(); buyTimeLeft_ = eco::kBuyTime;
         } else beginRound();                                                      // Classic / VIP
     }
+    if (joinWait_ > 0.f) { dead_ = true; health_ = 0; }
     ++matchSerial_; sentPhase_ = int(phase_); sentRound_ = round_; clockT_ = 0.f; netRounds_.clear();
     for (const auto& b : bots_.bots()) { b->kills = b->deaths = 0; }                                   // humans on other devices start the match at 0 too
     SDL_Log("match: %s, %d bots (%d v %d)", gm::name(cfg_.mode), bots_.count(), dm ? 1 : cfg_.perTeam, dm ? cfg_.dmPlayers - 1 : cfg_.perTeam);
@@ -1505,9 +1509,10 @@ void Game::beginRound() {
         if (wasDead) { b.eco.onDeath(); b.buyGear(); }             // new gear from the money it has (round bonus already paid)
     }
     syncActors();
-    if (dead_ || prevVip == kActorPlayer) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); if (prevVip == kActorPlayer) eco_.setArmor(0, false); }
+    if ((dead_ && joinWait_ <= 0.f) || prevVip == kActorPlayer) { dead_ = false; arsenal_.reset(); arsenal_.give(cs::Id::Knife); giveDefaultPistol(); if (prevVip == kActorPlayer) eco_.setArmor(0, false); }
     health_ = 100;
     respawn(ct_);                                                  // team spawn, buy timer back to full
+    if (joinWait_ > 0.f) { dead_ = true; health_ = 0; }            // still in the join countdown
     if (autoBuy_ && favorite_.valid) buyLoadout(favorite_);        // Options: autobuy every round
     if (arsenal_.current() == cs::Id::Knife) arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
     if (cfg_.mode == gm::Mode::Vip && netRole_ != 2) pickVip();      // a client learns the result from the host's messages, it never picks

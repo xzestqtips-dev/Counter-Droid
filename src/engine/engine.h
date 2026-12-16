@@ -113,6 +113,10 @@ private:
     void netSync(float dt);
     void leaveSession();                                           // drop the LAN session's actors / state (after a disconnect, or Main Menu)
     bool wasNet_ = false;
+    bool joinPending_ = false, findJoin_ = false;   // client: enter the game once the host's rules arrive / connect once the search finds a host
+    bool joinHidden_ = false; float joinReadyT_ = 0.f;   // during the join countdown the others do not see you yet
+    void joinUpdate();
+    void joinServer(const std::string& ip, int port);
     bool switchMap(const std::string& name);                       // load maps/<name>.glb if it is in the list (Change Map, or the host's map in a LAN game)
     void applyNetCfg(const Net::CfgMsg& m);                        // client: the host's rules (and map)
     bool hasNetCfg_ = false; Net::CfgMsg netCfg_; unsigned sentMatch_ = 0; bool forceRestart_ = false;              // LAN: report your movement, create / move / remove the actors of the other players

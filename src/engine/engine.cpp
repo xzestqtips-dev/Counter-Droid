@@ -208,6 +208,7 @@ void Engine::runMenu(MainMenu::Action a) {
         if (net_.mode() == Net::Mode::Client && hasNetCfg_ && std::string(netCfg_.map) != curMap_) switchMap(netCfg_.map);   // the host's map
         setStandIns(false);                                   // bots replace the dummies
         botAnim_.clear();
+        game_.spectateFor(0.f); joinHidden_ = false;
         game_.setNoBots(net_.active());                         // LAN session running: no computer players, the other seats are humans
         game_.setNetRole(net_.mode() == Net::Mode::Host ? 1 : net_.mode() == Net::Mode::Client ? 2 : 0);
         {   gm::Config c; c.mode = gm::modeFromIndex(settings_.mode); c.perTeam = settings_.perTeam; c.dmPlayers = settings_.dmPlayers; gm::applyOptions(c, settings_.opt);
@@ -215,7 +216,8 @@ void Engine::runMenu(MainMenu::Action a) {
             game_.startMatch(c, settings_.ct, settings_.botSkill); }
         { float y; if (game_.takeSpawnYaw(y)) input_.setAngles(y, 0); }
         buyMenu_.close(); inGame_ = true; showMenu_ = false; accum_ = 0; last_ = SDL_GetPerformanceCounter();
-        net_.setReady(true);                                  // the others see you play from now on
+        if (net_.mode() == Net::Mode::Client) { game_.spectateFor(5.f); joinHidden_ = true; joinReadyT_ = 0.f; net_.setReady(false); }
+        else net_.setReady(true);                             // the others see you play from now on
         break; }
     case A::OptionsApply: break;                                // OK / Apply: everything is applied as it is changed, saveSettings() below keeps it
     case A::OptionsCancel: {                                    // Cancel: back to how the Options window found things
@@ -238,6 +240,7 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::EditIp: SDL_StartTextInput(window_); break;
     case A::IpDone: case A::IpCancel: SDL_StopTextInput(window_); break;
     case A::MultiCreate:                                                                   // host a LAN game (press again to stop it)
+        findJoin_ = joinPending_ = false;
         if (net_.mode() == Net::Mode::Host) { net_.stop(); mainMenu_.setStatus("Server stopped"); break; }
         net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
         { std::string err;
@@ -246,19 +249,19 @@ void Engine::runMenu(MainMenu::Action a) {
           forceRestart_ = true; runMenu(A::NewGame); }                                                           // load the map and play right away; players join while you are in the match
         break;
     case A::MultiFind: net_.scan(); break;                                                 // LAN Router: broadcast, hosts answer within ~2 s
-    case A::MultiConnect: {                                                                // join (press again to leave)
-        if (net_.mode() == Net::Mode::Client) { net_.stop(); mainMenu_.setStatus("Disconnected"); break; }
+    case A::MultiConnect: {                                                                // join (press again to leave / cancel)
+        if (net_.mode() == Net::Mode::Client) { net_.stop(); joinPending_ = false; mainMenu_.setStatus("Disconnected"); break; }
+        if (findJoin_) { net_.stop(); findJoin_ = false; mainMenu_.setStatus("Cancelled"); break; }
         std::string ip = mainMenu_.lanIp(); int port = Net::kGamePort;
-        if (const size_t colon = ip.rfind(':'); !mainMenu_.lanRouter() && colon != std::string::npos) {   // "host:port" (an internet server behind a forwarded port)
-            const int p = std::atoi(ip.c_str() + colon + 1);
-            if (p > 0 && p < 65536) { port = p; ip.resize(colon); }
-        }
-        if (mainMenu_.lanRouter()) {
-            if (net_.found().empty()) { mainMenu_.setStatus("Find a server first"); break; }
-            ip = net_.found()[0].ip; port = net_.found()[0].port;
-        }
-        net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
-        std::string err; if (!net_.connect(ip, port, settings_.name, err)) mainMenu_.setStatus("Could not connect: " + err);
+        const bool typed = !mainMenu_.lanRouter() && ip != "192.168.43.1";                  // Hotspot: an address you typed wins
+        if (typed) {
+            if (const size_t colon = ip.rfind(':'); colon != std::string::npos) {           // "host:port"
+                const int p = std::atoi(ip.c_str() + colon + 1);
+                if (p > 0 && p < 65536) { port = p; ip.resize(colon); }
+            }
+            joinServer(ip, port);
+        } else if (mainMenu_.lanRouter() && !net_.found().empty()) joinServer(net_.found()[0].ip, net_.found()[0].port);
+        else { net_.stop(); net_.scan(); findJoin_ = true; }                               // nothing typed: find the host ourselves
         break; }
     case A::CycleSetting: {
         const int d = mainMenu_.settingDir();
@@ -589,6 +592,10 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_SetRenderDrawColor(renderer_, r, g, b, 255); SDL_RenderDebugText(renderer_, (cx - len * .5f) / sc, cy / sc, s.c_str());
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     };
+    if (game_.joinWait() > 0.f) {
+        const std::string s = "JOINING IN " + std::to_string(int(std::ceil(game_.joinWait())));
+        text(s, w * .5f, h * .65f, u * 2.f, 255, 235, 140);
+    }
     if (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_) {   // kill cam card: who got you, with what, and how healthy he is now
         const Game::KilledBy& k = game_.killedBy();
         const bot::Bot* kb = game_.killerBot();
@@ -625,6 +632,7 @@ void Engine::frame() {
     if (skyNext_ < 6) skyStep(1);
     net_.update();                                                      // LAN: connections, discovery answers, chat from other players
     { std::string line; while (net_.popChat(line)) chat_.add(line); }
+    joinUpdate();
     const bool freeCursor = buyMenu_.isOpen() || showMenu_ || chat_.isOpen();
     if (freeCursor != menuWasOpen_) {                                   // free the cursor for the menus, recapture on close
         menuWasOpen_ = freeCursor;
@@ -1182,6 +1190,7 @@ void Engine::deathCam(wr::Camera& cam) {
     if (!selfWasDead_) collectActors();                                      // first dead frame: freezes the body where you fell
     const float t = game_.deadFor();
     const bot::Bot* kb = nullptr;
+    if (game_.joinWait() > 0.f && !specManual_) specCycle(+1);   // joining: watch somebody right away
     if (specManual_) {                                                       // you picked someone: follow him at once; when he dies, move on to the next
         kb = game_.botManager().byId(specId_);
         if (!kb || !kb->alive) { specCycle(+1); kb = specManual_ ? game_.botManager().byId(specId_) : nullptr; }
@@ -1221,7 +1230,7 @@ void Engine::collectActors() {
                              for (int i = 0; i < 3; ++i) selfBody_.pos[i] = p.origin[i]; selfBody_.yaw = p.yaw;   // the body stays where you fell
                              playerView_.play(selfBody_, p.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
         selfBody_.model = playerModel_; selfBody_.weapon = "knife";
-        actors_.push_back(selfBody_);
+        if (game_.joinWait() <= 0.f) actors_.push_back(selfBody_);     // joining: no corpse
     } else { selfWasDead_ = false; specManual_ = false; specId_ = -1; specFpId_ = -1; specName_.clear(); }
     for (const auto& kv : botAnim_) { if (game_.dead() && kv.first == specFpId_) continue; actors_.push_back(kv.second.a); }   // not the one whose eyes you look through
 }
@@ -1275,7 +1284,35 @@ void Engine::applyNetCfg(const Net::CfgMsg& m) {
     buyMenu_.close();
 }
 
+void Engine::joinServer(const std::string& ip, int port) {
+    net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
+    std::string err;
+    hasNetCfg_ = false;
+    if (net_.connect(ip, port, settings_.name, err)) joinPending_ = true;
+    else mainMenu_.setStatus("Could not connect: " + err);
+}
+
+// Runs every frame: finishes the search, then drops a newly connected client straight into the host's match.
+void Engine::joinUpdate() {
+    if (findJoin_) {
+        if (!net_.found().empty()) { findJoin_ = false; const Net::Server s = net_.found()[0]; joinServer(s.ip, s.port); }
+        else if (!net_.scanning()) { findJoin_ = false; if (!mainMenu_.lanRouter()) joinServer("192.168.43.1", Net::kGamePort); }   // Hotspot fallback: the old default
+    }
+    if (!joinPending_) return;
+    if (net_.mode() != Net::Mode::Client) { joinPending_ = false; return; }          // failed / cancelled
+    if (!net_.connected()) return;
+    { Net::CfgMsg m; while (net_.popCfg(m)) { netCfg_ = m; hasNetCfg_ = true; } }
+    if (!hasNetCfg_) return;                                                        // the host has not started a match yet
+    joinPending_ = false;
+    int ct = 0, t = 0;                                                              // take the side with fewer players
+    for (const Net::Player& q : net_.players()) if (q.id != net_.selfId()) ++(q.ct ? ct : t);
+    if (ct != t) settings_.ct = ct < t;
+    mainMenu_.show(settings_.ct, settings_.model);
+    forceRestart_ = true; runMenu(MainMenu::Action::NewGame);
+}
+
 void Engine::leaveSession() {
+    joinPending_ = false; joinHidden_ = false; game_.spectateFor(0.f);
     netActor_.clear(); hasNetCfg_ = false; sentMatch_ = 0;
     game_.removeAllRemotes(); game_.setNetOut(false); game_.setNetRole(0); game_.setNoBots(false);
 }
@@ -1308,6 +1345,7 @@ void Engine::netSync(float dt) {
         s.flags |= (unsigned char)((ar.reloading() ? Net::State::kReloading : 0) | ((melee || (ar.clip() <= 0 && ar.reserve() <= 0)) ? Net::State::kNoAmmo : 0) | (game_.economy().helmet() ? Net::State::kHelmet : 0));
     }
     net_.setLocalState(s);
+    if (joinHidden_ && game_.joinWait() <= 0.f && (joinReadyT_ += dt) > 0.5f) { joinHidden_ = false; net_.setReady(true); }   // spawned: now the others see you
     // the others: one actor each (created once their first state arrives), moved with a little smoothing toward the latest report
     std::map<int, bool> present;
     for (const Net::Player& q : net_.players()) {

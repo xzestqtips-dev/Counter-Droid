@@ -73,8 +73,11 @@ static std::vector<std::string> broadcastTargets() {            // the broadcast
             const uint32_t ip = ((sockaddr_in*)i->ifa_addr)->sin_addr.s_addr, mask = ((sockaddr_in*)i->ifa_netmask)->sin_addr.s_addr, b = ip | ~mask;
             char buf[INET_ADDRSTRLEN]; in_addr a; a.s_addr = b;
             if (inet_ntop(AF_INET, &a, buf, sizeof buf)) out.push_back(buf);
-            a.s_addr = (ip & mask) | htonl(1);                                       // hotspots often drop broadcasts: also ask the usual gateway address (.1) directly
-            if (a.s_addr != ip && inet_ntop(AF_INET, &a, buf, sizeof buf)) out.push_back(buf);
+            const uint32_t m = ntohl(mask), net = ntohl(ip) & m;                     // hotspots / routers often drop broadcasts: also ask every address directly
+            if (m >= 0xffffff00u) for (uint32_t h = 1; h < ~m; ++h) {
+                a.s_addr = htonl(net + h);
+                if (a.s_addr != ip && inet_ntop(AF_INET, &a, buf, sizeof buf)) out.push_back(buf);
+            }
         }
         freeifaddrs(ifa);
     }

@@ -193,6 +193,9 @@ public:
     unsigned painSerial() const { return painSerial_; }          // bumps whenever a bullet hurts the player
     const float* painFrom() const { return painFrom_; }          // x, y of the last attacker
     bool dead() const { return dead_; }
+    // Joining a LAN game: watch for `sec` seconds, then spawn (0 = cancel). joinWait() = seconds left.
+    void spectateFor(float sec) { joinWait_ = sec; if (sec > 0.f) { dead_ = true; health_ = 0; diedAt_ = time_; killedBy_.valid = false; killerId_ = 0; } }
+    float joinWait() const { return joinWait_; }
     // Loads maps/<name>.glb (or the box level if missing), drops the bots / nav / effects of the old map. Call startMatch() afterwards.
     bool changeMap(const std::string& assets, const std::string& mapName);
     // Kill cam info: who killed you and how (valid until you respawn). The engine shows it while the death camera runs.
@@ -329,8 +332,9 @@ private:
     void botLoot(bot::Bot& b);
     void resolveShot(int shooter, const cs::ShotEvent& s);
     void respawnBot(bot::Bot& b);
-    void respawnPlayer();
-    void bots_afterTick();
+    void respawnPlayer(bool bonus = true);
+    float joinWait_ = 0.f;
+    void bots_afterTick(float dt);
     static int hitgroupAt(float zFrac);
     void addImpactDecal(const cs::Vec3& from, const cs::Vec3& to, const cs::TraceHit& hit);
     // Blood on walls (CS 1.6 TraceBleed): a bullet that hits a body throws splats onto the world behind the victim, along the shot.
