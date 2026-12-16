@@ -107,7 +107,7 @@ int main() {
         check(found, "dry run: A's grenade announces where it went off");
         std::printf("     went off at (%.0f %.0f %.0f)\n", P[0], P[1], P[2]);
     }
-    const float spot[3] = {P[0], P[1] + 120.f, standZ};
+    const float spot[3] = {P[0], P[1] + 300.f, standZ};
 
     {
         Pair p;

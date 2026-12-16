@@ -160,8 +160,8 @@ FlashResult flashExposure(const float flash[3], const float eye[3], float yaw, f
     const float distK =
         dist <= kFlashClose ? 1.f : 1.f - 0.7f * (dist - kFlashClose) / (kFlashRange - kFlashClose);
     const float k = facing * distK;
-    r.hold = 3.f * k;
-    r.total = 5.f * k;
+    r.hold = 4.5f * k;
+    r.total = 7.5f * k;
     return r;
 }
 

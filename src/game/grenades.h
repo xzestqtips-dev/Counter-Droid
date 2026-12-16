@@ -17,17 +17,17 @@ constexpr float kRestSpeed = 10.f;
 constexpr float kStepMs = 5.f;
 constexpr int kMaxNades = 16;
 
-constexpr float kBlastDamage = 100.f;
-constexpr float kBlastRadius = 350.f;
-constexpr float kKnockScale = 0.6f;
-constexpr float kKnockMax = 1000.f;
+constexpr float kBlastDamage = 150.f;
+constexpr float kBlastRadius = 500.f;
+constexpr float kKnockScale = 1.0f;
+constexpr float kKnockMax = 1500.f;
 constexpr double kMirrorGrace = 2.0;
 
-constexpr float kFlashRange = 45.f * kUnit;
+constexpr float kFlashRange = 70.f * kUnit;
 constexpr float kFlashClose = 10.f * kUnit;
 
-constexpr double kSmokeLife = 18.0, kSmokeGrow = 1.5, kSmokeFade = 4.0;
-constexpr float kSmokeRadius = 140.f;
+constexpr double kSmokeLife = 25.0, kSmokeGrow = 1.5, kSmokeFade = 4.0;
+constexpr float kSmokeRadius = 200.f;
 
 struct Grenade {
     float pos[3] = {0, 0, 0}, vel[3] = {0, 0, 0};
