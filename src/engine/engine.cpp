@@ -1151,7 +1151,7 @@ void Engine::animateBots(float dt) {
             float dy = b.yaw - b.prevYaw; while (dy > 180.f) dy -= 360.f; while (dy < -180.f) dy += 360.f;
             a.yaw = blend ? b.prevYaw + dy * al : b.yaw;
         }
-        a.model = b.model; a.weapon = b.weapon;
+        a.model = b.model; a.weapon = b.weapon; a.pitch = b.pitch;
         if (!b.alive) {
             if (ba.alive) { ba.alive = false; a.variant = (a.variant + 1) % 3; playerView_.play(a, b.ducking ? pv::Action::CrouchDeath : pv::Action::Death); }
             else a.time += dt;

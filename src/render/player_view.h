@@ -14,7 +14,7 @@ enum class Action { Idle, Walk, Run, Crouch, CrouchRun, Shoot, Reload,
                     Jump, Flinch, Death, CrouchDeath, Count };   // Flinch is a one-shot upper-body overlay, the deaths hold their last frame
 // pos = hull centre, like a player origin. action / time / variant are this actor's own animation state (see PlayerView::drive).
 struct Actor { float pos[3]; float yaw; int model; Action action = Action::Idle; float time = 0; int variant = 0;
-               std::string weapon; };   // weapon: "" = the shared one (setWeapon), else this actor holds assets/models/p_<weapon>.mdl (bots)
+               std::string weapon; float pitch = 0; };   // pitch: where he looks, degrees, positive = down   // weapon: "" = the shared one (setWeapon), else this actor holds assets/models/p_<weapon>.mdl (bots)
 
 class PlayerView {
 public:
@@ -54,7 +54,7 @@ private:
     bool hasWeapon_ = false;
     int matched_ = 0;
     // Actors showing the same pose (same model, sequences and frames) share one skinned mesh within a frame.
-    struct Skinned { mdl::MeshBuffer body, gun; int model = -1, up = -1, legs = -1; float fu = 0, fl = 0; const mdl::Model* gunModel = nullptr; };
+    struct Skinned { mdl::MeshBuffer body, gun; int model = -1, up = -1, legs = -1; float fu = 0, fl = 0, blend = 0.5f; const mdl::Model* gunModel = nullptr; };
     // Blob shadow under every actor (GPU path): one flat translucent black disc per actor, laid on the floor below it.
     mdl::MeshBuffer shadowMesh_; std::vector<mdl::Texture> shadowTex_;
     void buildShadow();

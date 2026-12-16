@@ -57,6 +57,8 @@ const char* animExt(const std::string& w) {
     for (const auto& e : table) if (w == e[0]) return e[1];
     return "rifle";
 }
+// CS aim sequences hold 9 poses from looking down (blend 0) to looking up (blend 1), over -90..90 degrees.
+float aimBlend(float pitch) { return std::clamp((90.f - pitch) / 180.f, 0.f, 1.f); }
 // Frame to show at `t` seconds: looping sequences wrap, one-shots hold their last frame.
 float frameAt(const mdl::Sequence& q, float t) {
     if (q.numFrames <= 1) return 0.f;
@@ -206,7 +208,7 @@ bool PlayerView::poseReference(const mdl::Model& ref, const Actor& a, std::vecto
     if (!a.weapon.empty()) ext = animExt(a.weapon);
     int up, legs; bool full; float fu, fl;
     if (!pickSeqs(ref, a, ext, up, legs, full, fu, fl)) return false;
-    if (full) ref.pose(up, fu, out); else ref.poseGait(up, fu, 0.5f, legs, fl, out);
+    if (full) ref.pose(up, fu, out); else ref.poseGait(up, fu, aimBlend(a.pitch), legs, fl, out);
     return true;
 }
 
@@ -217,14 +219,15 @@ bool PlayerView::prepare(const Actor& a, Skinned*& out) {
     else if (hasWeapon_) gun = &weapon_;
     int up, legs; bool full; float fu, fl;
     if (!pickSeqs(md, a, ext, up, legs, full, fu, fl)) return false;
+    const float blend = aimBlend(a.pitch);
     for (size_t i = 0; i < used_; ++i) {        // same pose already skinned this frame?
         const Skinned& c = cache_[i];
-        if (c.model == a.model && c.up == up && c.legs == legs && c.fu == fu && c.fl == fl && c.gunModel == gun) { out = &cache_[i]; return true; }
+        if (c.model == a.model && c.up == up && c.legs == legs && c.fu == fu && c.fl == fl && c.blend == blend && c.gunModel == gun) { out = &cache_[i]; return true; }
     }
     if (used_ == cache_.size()) cache_.emplace_back();
     Skinned& sk = cache_[used_++];
-    sk.model = a.model; sk.up = up; sk.legs = legs; sk.fu = fu; sk.fl = fl; sk.gunModel = gun;
-    if (full) md.pose(up, fu, bones_); else md.poseGait(up, fu, 0.5f, legs, fl, bones_);
+    sk.model = a.model; sk.up = up; sk.legs = legs; sk.fu = fu; sk.fl = fl; sk.blend = blend; sk.gunModel = gun;
+    if (full) md.pose(up, fu, bones_); else md.poseGait(up, fu, blend, legs, fl, bones_);
     md.buildMesh(0, 0, bones_, sk.body);
     sk.gun.clear();
     if (gun) { const int n = gun->poseMerged(md, bones_, held_); if (a.weapon.empty()) matched_ = n; if (n) gun->buildMesh(0, 0, held_, sk.gun); }
