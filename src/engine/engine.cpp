@@ -1188,6 +1188,47 @@ void Engine::drawSpectatorUi(int w, int h) {
          w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
 }
 
+void Engine::voiceUpdate(const float ear[3]) {
+    const bool key = !chat_.isOpen() && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_V];
+    if (key && !voiceKey_)
+        voice_.toggle();
+    voiceKey_ = key;
+    const std::string frame = voice_.capture();
+    if (!frame.empty())
+        net_.sendVoice(frame);
+    const float master = float(settings_.volMaster) / float(ui::kMaxVolume);
+    int from;
+    std::string data;
+    while (net_.popVoice(from, data))
+        for (const Net::Player& p : net_.players()) {
+            if (p.id != from || !p.hasState)
+                continue;
+            // The living cannot hear the dead; spectators hear everyone nearby.
+            if (!(p.st.flags & Net::State::kAlive) && !game_.dead())
+                continue;
+            const float dx = p.st.o[0] - ear[0], dy = p.st.o[1] - ear[1], dz = p.st.o[2] - ear[2];
+            voice_.play(from, data, std::sqrt(dx * dx + dy * dy + dz * dz), master);
+        }
+}
+
+void Engine::drawSpeakers(int w, int h) {
+    const float sc = std::max(1.f, float(h) / 360.f);
+    SDL_SetRenderScale(renderer_, sc, sc);
+    float y = float(h) * 0.32f / sc;
+    auto line = [&](const std::string& s) {
+        const float x = float(w) / sc - float(s.size()) * 8.f - 6.f;
+        SDL_SetRenderDrawColor(renderer_, 80, 255, 80, 255);
+        SDL_RenderDebugText(renderer_, x, y, s.c_str());
+        y += 11.f;
+    };
+    if (voice_.micOn())
+        line(voice_.selfTalking() ? "You (talking)" : "Mic on");
+    for (const Net::Player& p : net_.players())
+        if (voice_.talking(p.id))
+            line(p.name + " )))");
+    SDL_SetRenderScale(renderer_, 1.f, 1.f);
+}
+
 void Engine::frame() {
     audio_.precacheStep(3.0);
     if (skyNext_ < 6)
@@ -1336,7 +1377,9 @@ void Engine::frame() {
             mainMenu_.setInGame(inGame_);
             mainMenu_.show(settings_.ct, settings_.model);
             showMenu_ = true;
-        } else
+        } else if (c == "voicerecord")
+            voice_.toggle();
+        else
             game_.onCommand(c);
     }
     {
@@ -1398,6 +1441,7 @@ void Engine::frame() {
                 fpb ? fpb->origin[0] : ps.origin[0], fpb ? fpb->origin[1] : ps.origin[1],
                 fpb ? fpb->origin[2] + fpb->eyeHeight() : ps.origin[2] + game_.viewHeight()};
             audio_.setListener(ear, fpb ? fpb->yaw : ps.yaw);
+            voiceUpdate(ear);
             for (const Game::WorldSound& s : game_.takeWorldSounds()) {
                 if (s.local)
                     audio_.play(s.name, s.volume, s.pitch);
@@ -1805,8 +1849,10 @@ void Engine::frame() {
         info.winsCT = game_.teamWins(true);
         ui::drawScoreboard(renderer_, w, h, sx, rows, info);
     }
-    if (inGame_)
+    if (inGame_) {
         chat_.draw(renderer_, w, h);
+        drawSpeakers(w, h);
+    }
     SDL_RenderPresent(renderer_);
 }
 

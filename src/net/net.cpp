@@ -57,11 +57,13 @@ enum Msg : unsigned char {
     kDropDown = 18,
     kNadeUp = 19,
     kNadeDown = 20,
-    kDup = 21
+    kDup = 21,
+    kVoiceUp = 22,
+    kVoiceDown = 23
 };
 constexpr const char* kMagicAsk = "CS16?1";
 constexpr const char* kMagicAns = "CS16!1";
-constexpr const char* kProto = "CS16NET7";
+constexpr const char* kProto = "CS16NET8";
 bool sane(const std::string& s) {
     for (char c : s)
         if (c == '|' || c == '\n' || (unsigned char)c < 32)
@@ -375,6 +377,7 @@ void Net::stop() {
     inCfg_.clear();
     inDrops_.clear();
     inNades_.clear();
+    inVoice_.clear();
     cfgBlob_.clear();
     p_->dedup.clear();
 }
@@ -649,6 +652,11 @@ void Net::update() {
                                 ++pl->stSeq;
                                 pl->stMs = (unsigned)SDL_GetTicks();
                             }
+                        } else if (d[0] == kVoiceUp && body.size() == 160) {
+                            if (inVoice_.size() < 64)
+                                inVoice_.push_back({id, body});
+                            toClients(p_->host, players_, kVoiceDown, char(id) + body, false,
+                                      ev.peer);
                         } else if (d[0] == kShotUp) {
                             WShot w;
                             if (unpack(body, 0, w) && finite3(w.o) && finite3(w.f)) {
@@ -745,7 +753,10 @@ void Net::update() {
                         connected_ = true;
                     } else if (d[0] == kChatDown)
                         chat_.push_back(body);
-                    else if (d[0] == kShotDown) {
+                    else if (d[0] == kVoiceDown && body.size() == 161) {
+                        if (inVoice_.size() < 64)
+                            inVoice_.push_back({(unsigned char)body[0], body.substr(1)});
+                    } else if (d[0] == kShotDown) {
                         WShot w;
                         if (body.size() >= 1 && unpack(body, 1, w) && finite3(w.o) &&
                             finite3(w.f)) {
@@ -922,6 +933,23 @@ void Net::sendChat(const std::string& text) {
         toClients(p_->host, players_, kChatDown, line, true);
     } else if (mode_ == Mode::Client && connected_)
         sendTo(p_->server, kChatUp, t);
+}
+
+void Net::sendVoice(const std::string& data) {
+    if (!connected_ || data.empty())
+        return;
+    if (mode_ == Mode::Host)
+        toClients(p_->host, players_, kVoiceDown, char(0) + data, false);
+    else if (mode_ == Mode::Client)
+        sendTo(p_->server, kVoiceUp, data, false);
+}
+bool Net::popVoice(int& from, std::string& data) {
+    if (inVoice_.empty())
+        return false;
+    from = inVoice_.front().first;
+    data = inVoice_.front().second;
+    inVoice_.erase(inVoice_.begin());
+    return true;
 }
 
 void Net::sendShot(const Shot& s) {

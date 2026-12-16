@@ -22,6 +22,7 @@
 #include "render/chat.h"
 #include "net/net.h"
 #include "audio/audio.h"
+#include "audio/voice.h"
 
 class Engine {
 public:
@@ -97,6 +98,10 @@ private:
     void runBuy(const std::string& cmd);
     bool mouseCaptured_ = false, menuWasOpen_ = false;
     audio::Audio audio_;
+    audio::Voice voice_;
+    bool voiceKey_ = false;
+    void voiceUpdate(const float ear[3]);
+    void drawSpeakers(int w, int h);
     uint32_t sndRng_ = 0xA11D10C5u;
     ViewModel viewModel_;
     DropView dropView_;

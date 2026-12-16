@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 class Net {
@@ -126,6 +127,9 @@ public:
     };
 #pragma pack(pop)
 
+    void sendVoice(const std::string& data);
+    bool popVoice(int& from, std::string& data);
+
     void sendNade(const NadeMsg& m);
     bool popNade(int& from, NadeMsg& m, float& delaySec);
 
@@ -139,6 +143,7 @@ private:
     std::vector<Server> found_;
     std::vector<Player> players_;
     std::vector<std::string> chat_;
+    std::vector<std::pair<int, std::string>> inVoice_;
     struct InShot {
         int from;
         Shot s;

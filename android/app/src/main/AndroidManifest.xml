@@ -30,7 +30,7 @@
 
     <!-- Audio recording support -->
     <!-- if you want to record audio, uncomment this. -->
-    <!-- <uses-permission android:name="android.permission.RECORD_AUDIO" /> -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" /> -->
