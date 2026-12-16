@@ -377,7 +377,10 @@ bool ViewModel::takeEject(const float eye[3], float pitch, float yaw, const cs::
 
 void ViewModel::update(float dt) {
     sinceDraw_ += dt;
-    if (id_ == cs::Id::Knife && cur_ && idle_ && kKnifeInspectAfter > 0.f) {
+    if (ownInspect()) {
+        if (seqName_ != "inspect")
+            inspectT_ = -1.f;
+    } else if (id_ == cs::Id::Knife && cur_ && idle_ && kKnifeInspectAfter > 0.f) {
         if (inspectT_ >= 0.f) {
             inspectT_ += dt;
             if (inspectT_ >= kKnifeInspectLen) {
@@ -439,7 +442,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     v.w = int(float(w) / stretchX + .5f);
     v.h = h;
     vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
-    if (inspectT_ >= 0.f) {
+    if (inspectT_ >= 0.f && !ownInspect()) {
 
         float P[3] = {0.f, 0.f, 0.f};
         {

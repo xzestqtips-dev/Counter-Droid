@@ -92,7 +92,7 @@ public:
     const nade::Smoke* smoke = nullptr;
 
     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};
-    float prevOrigin[3] = {0, 0, 0}, prevYaw = 0;
+    float prevOrigin[3] = {0, 0, 0}, prevYaw = 0, prevPitch = 0;
     float yaw = 0, pitch = 0;
     bool onGround = false, ducking = false;
 
@@ -226,6 +226,7 @@ private:
     bool ambush_ = false;
     int crowd(const float p[3], float radius) const;
     void faceThreat();
+    void lookAt(float goalYaw, float goalPitch, float time, float maxSpeed, float dt);
 
     bool combat_ = true;
     cs::Events ev_;
@@ -243,6 +244,8 @@ private:
     Hist hist_[kHist];
     int histHead_ = 0, histN_ = 0, histEnemy_ = -1;
     float lookYawVel_ = 0, lookPitchVel_ = 0, aimOff_[3] = {0, 0, 0}, aimOffGoal_[3] = {0, 0, 0};
+    float aimOffVel_[3] = {0, 0, 0}, moveYaw_ = 0, strafe_ = 0;
+    bool moving_ = false;
     double aimOffAt_ = 0, aimRollAt_ = 0;
     bool aimHead_ = false;
 

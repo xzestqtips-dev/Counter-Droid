@@ -14,16 +14,16 @@ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int 
     const float len = std::max(2.f, std::floor(lenUnits * float(kCrossLen[size]) /
                                                    float(kCrossLen[2]) * scale + .5f));
     const float gap = std::max(2.f, std::floor(gapUnits * scale + .5f)),
-                th = std::max(1.f, std::floor(scale + .5f));
+                th = std::max(1.f, std::floor(scale * .5f + .5f));
     cx = std::floor(cx);
     cy = std::floor(cy);
-    const float hx = std::floor(th * .5f);
-    const SDL_FRect arms[4] = {{cx - hx, cy - gap - len, th, len},
-                               {cx - hx, cy + gap, th, len},
-                               {cx - gap - len, cy - hx, len, th},
-                               {cx + gap, cy - hx, len, th}};
+    const float x = cx - std::floor(th * .5f), y = cy - std::floor(th * .5f);
+    const SDL_FRect arms[4] = {{x, y - gap - len, th, len},
+                               {x, y + th + gap, th, len},
+                               {x - gap - len, y, len, th},
+                               {x + th + gap, y, len, th}};
     const CrossColor& c = kCrossColors[color];
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 200);
     for (const SDL_FRect& a : arms)
         SDL_RenderFillRect(r, &a);

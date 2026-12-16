@@ -2042,10 +2042,10 @@ void Engine::animateBots(float dt) {
             while (dy < -180.f)
                 dy += 360.f;
             a.yaw = blend ? b.prevYaw + dy * al : b.yaw;
+            a.pitch = blend ? b.prevPitch + (b.pitch - b.prevPitch) * al : b.pitch;
         }
         a.model = b.model;
         a.weapon = b.weapon;
-        a.pitch = b.pitch;
         if (!b.alive) {
             if (ba.alive) {
                 ba.alive = false;

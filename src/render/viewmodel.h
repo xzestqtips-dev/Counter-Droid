@@ -47,6 +47,8 @@ public:
     bool inspecting() const { return inspectT_ >= 0.f; }
     void startInspect() {
         if (id_ == cs::Id::Knife && cur_) {
+            if (ownInspect())
+                play({"inspect"});
             inspectT_ = 0.f;
             idleT_ = 0.f;
         }
@@ -100,6 +102,8 @@ private:
     };
     Entry* entryFor(cs::Id id);
     bool play(std::initializer_list<std::string> names);
+    // Models with their own inspect animation are never tilted by the game.
+    bool ownInspect() const { return cur_ && cur_->find("inspect") >= 0; }
     void playIdle();
     void playDraw();
     void playFire(int clip);
