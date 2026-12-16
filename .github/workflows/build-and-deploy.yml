@@ -87,7 +87,7 @@ jobs:
             libasound2-dev libpulse-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCS16_CONSOLE=ON
 
       - name: Build
         run: cmake --build build --target cs16_sdl3 pm_test weapon_test
@@ -127,7 +127,7 @@ jobs:
             mingw-w64-x86_64-ninja
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCS16_CONSOLE=ON
 
       - name: Build
         run: cmake --build build --target cs16_sdl3 pm_test weapon_test
