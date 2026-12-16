@@ -1268,7 +1268,7 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             const spr::Frame& fr = s.frames[size_t(n)];
             const float d[3] = {p.pos[0] - cam.eye[0], p.pos[1] - cam.eye[1],
                                 p.pos[2] - cam.eye[2]};
-            if (dot(f, d) < 4.f)
+            if (dot(f, d) < (p.dark ? puff::kDarkNearSkip : 4.f))
                 continue;
             const float k = puff::kScale * p.scale;
             const float ext = std::max({std::fabs(float(fr.ox)), std::fabs(float(fr.ox + fr.w)),

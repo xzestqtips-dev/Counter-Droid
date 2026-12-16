@@ -1072,7 +1072,7 @@ void Game::updateEffects(float dt) {
         for (nade::SmokeCloud& c : smoke_.clouds) {
             const double age = time_ - c.born;
             while (c.nextPuff <= time_ && c.nextPuff < c.born + nade::kSmokeLife) {
-                c.nextPuff += 0.05;
+                c.nextPuff += 0.12;
                 const double a = c.nextPuff - c.born;
                 if (nade::Smoke::density(a) < 0.15f || nade::Smoke::radiusAt(a) < 8.f)
                     continue;
@@ -1083,7 +1083,7 @@ void Game::updateEffects(float dt) {
                                       c.pos[2] + r * std::cos(ph) * 0.6f};
                 const float vel[3] = {(unit() - .5f) * 8.f, (unit() - .5f) * 8.f,
                                       4.f + unit() * 6.f};
-                nadePuff(pos, vel, 3.8f + unit() * 1.6f, 4.5f, true);
+                nadePuff(pos, vel, 4.4f + unit() * 1.8f, 4.5f, true);
             }
             (void)age;
         }

@@ -25,7 +25,9 @@ struct Instance {
 constexpr float kFireTint[3][3] = {{1.f, 1.f, 1.f}, {1.0f, 0.50f, 0.16f}, {1.0f, 0.88f, 0.55f}};
 constexpr float kFireGain[3] = {kBrightness / 256.f, 1.9f, 2.4f};
 constexpr float kDarkTint[3] = {0.13f, 0.135f, 0.15f};
-constexpr float kDarkGain = 3.2f;
+constexpr float kDarkGain = 4.8f;
+// Dark puffs closer than this fill the whole screen; the in-smoke overlay already hides the view.
+constexpr float kDarkNearSkip = 40.f;
 inline int frameOf(const Instance& p) {
     return int(p.age * kFps / (p.life > 0.01f ? p.life : 1.f));
 }

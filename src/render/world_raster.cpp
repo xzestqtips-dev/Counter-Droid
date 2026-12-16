@@ -286,7 +286,7 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
         for (int i = 0; i < 3; ++i)
             d[i] = p.pos[i] - cam.eye[i];
         const float z = f[0] * d[0] + f[1] * d[1] + f[2] * d[2];
-        if (z < 4.f)
+        if (z < (p.dark ? puff::kDarkNearSkip : 4.f))
             continue;
         const float k = F / z * puff::kScale * p.scale, iz = 1.f / z;
         const float left =
