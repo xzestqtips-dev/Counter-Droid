@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "game/weapons.h"
 #include "render/ui_settings.h"
@@ -11,21 +12,30 @@ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int 
                           float gapUnits = 4.f, float lenUnits = 5.f) {
     color = std::clamp(color, 0, kNumCrossColors - 1);
     size = std::clamp(size, 0, kNumCrossSizes - 1);
-    const float len = std::max(2.f, std::floor(lenUnits * float(kCrossLen[size]) /
+    // Touch screens are dense: keep arms at least 2 px thick and 3 px long (sizes stay distinct) so they never
+    // collapse into dots, whatever the size setting or resolution.
+    const float len = std::max(3.f, std::floor(lenUnits * float(kCrossLen[size]) /
                                                    float(kCrossLen[2]) * scale + .5f));
-    const float gap = std::max(2.f, std::floor(gapUnits * scale + .5f)),
-                th = std::max(1.f, std::floor(scale * .5f + .5f));
+    const float gap = std::max(3.f, std::floor(gapUnits * scale + .5f)),
+                th = std::max(2.f, std::floor(scale * .75f + .5f));
     cx = std::floor(cx);
     cy = std::floor(cy);
     const float x = cx - std::floor(th * .5f), y = cy - std::floor(th * .5f);
-    const SDL_FRect arms[4] = {{x, y - gap - len, th, len},
-                               {x, y + th + gap, th, len},
-                               {x - gap - len, y, len, th},
-                               {x + th + gap, y, len, th}};
+    auto arms = [&](float grow) {
+        return std::array<SDL_FRect, 4>{{{x - grow, y - gap - len - grow, th + 2 * grow, len + 2 * grow},
+                                         {x - grow, y + th + gap - grow, th + 2 * grow, len + 2 * grow},
+                                         {x - gap - len - grow, y - grow, len + 2 * grow, th + 2 * grow},
+                                         {x + th + gap - grow, y - grow, len + 2 * grow, th + 2 * grow}}};
+    };
     const CrossColor& c = kCrossColors[color];
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
-    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 200);
-    for (const SDL_FRect& a : arms)
+    SDL_SetRenderScale(r, 1.f, 1.f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    // dark outline so it stays visible on bright walls (dust, sky)
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 140);
+    for (const SDL_FRect& a : arms(1.f))
+        SDL_RenderFillRect(r, &a);
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
+    for (const SDL_FRect& a : arms(0.f))
         SDL_RenderFillRect(r, &a);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 }
