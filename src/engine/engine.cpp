@@ -36,7 +36,8 @@ bool Engine::init(int w, int h, const char* title) {
     }
     // Renderer: SDL's OpenGL (desktop) / OpenGL ES (Android) backend, so the world can be drawn with GL 3.0 / GLES 3.0 in
     // the same context (gw::GpuWorld). CS16_CPU=1 keeps the old all-CPU rasteriser on any SDL backend.
-    const bool forceCpu = std::getenv("CS16_CPU") != nullptr;
+    const char* cpuEnv = std::getenv("CS16_CPU");
+    const bool forceCpu = cpuEnv && *cpuEnv && *cpuEnv != '0';      // CS16_CPU=1 forces the CPU rasteriser; empty or 0 = normal GPU path
 #ifdef __ANDROID__
     const char* glDriver = "opengles2";              // SDL's GLES renderer; Android drivers hand back a GLES 3.x context
 #else
