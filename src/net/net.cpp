@@ -264,6 +264,7 @@ void Net::update() {
         switch (ev.type) {
         case ENET_EVENT_TYPE_CONNECT:
             enet_peer_timeout(ev.peer, 16, 5000, 18000);                                   // a dead link (walked out of hotspot range) is dropped after ~18 s (weak signal gets time to recover), not 30
+            enet_peer_throttle_configure(ev.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL, ENET_PEER_PACKET_THROTTLE_ACCELERATION, 0);   // never thin out movement updates on a jittery link
             if (mode_ == Mode::Host) ev.peer->data = (void*)(uintptr_t)(SDL_GetTicks() | 1u);   // when it connected: it has a few seconds to say Hello
             if (mode_ == Mode::Client) sendTo(p_->server, kHello, std::string(kProto) + "|" + name_ + "|" + (localCt_ ? "1" : "0") + "|" + std::to_string(localModel_));
             break;
@@ -365,7 +366,7 @@ void Net::update() {
                         for (size_t i = 0; i < cnt && 2 + (i + 1) * rec <= n; ++i) {
                             const unsigned char* r = d + 2 + i * rec; State s;
                             if (!unpackState(r + 1, sizeof(State), s)) continue;
-                            if (Player* q = findPlayer(players_, r[0])) { if (q->id != selfId_) { q->st = s; q->hasState = true; ++q->stSeq; q->stMs = (unsigned)SDL_GetTicks(); } }
+                            if (Player* q = findPlayer(players_, r[0])) { if (q->id != selfId_ && (!q->hasState || s.sendMs != q->st.sendMs)) { q->st = s; q->hasState = true; ++q->stSeq; q->stMs = (unsigned)SDL_GetTicks(); } }
                         }
                     }
                 }
@@ -399,9 +400,9 @@ void Net::update() {
             if (t - (unsigned)(uintptr_t)pr->data > 5000u) { enet_peer_disconnect(pr, 1); pr->data = nullptr; }
         }
     }
-    // 30 Hz: clients report their movement, the host relays everybody's
+    // 60 Hz: clients report their movement, the host relays everybody's
     const unsigned now = (unsigned)SDL_GetTicks();
-    if (now - lastSend_ >= 33 && ((mode_ == Mode::Client && connected_ && hasLocal_) || mode_ == Mode::Host)) {
+    if (now - lastSend_ >= 15 && ((mode_ == Mode::Client && connected_ && hasLocal_) || mode_ == Mode::Host)) {
         lastSend_ = now; local_.sendMs = now;
         if (mode_ == Mode::Client) sendTo(p_->server, kState, packState(local_), false);
         else {   // the host relays even while it sits in a menu (no local state of its own)
@@ -411,6 +412,7 @@ void Net::update() {
             if (cnt) { body.insert(body.begin(), char(cnt)); toClients(p_->host, players_, kWorld, body, false); }
         }
     }
+    enet_host_flush(p_->host);                                             // send now, not on the next frame
 }
 
 void Net::sendChat(const std::string& text) {
@@ -428,18 +430,21 @@ void Net::sendShot(const Shot& s) {
     WShot w; w.weapon = s.weapon; std::memcpy(w.o, s.o, sizeof w.o); std::memcpy(w.f, s.f, sizeof w.f);
     if (mode_ == Mode::Host) toClients(p_->host, players_, kShotDown, pack(w, 0), true);
     else if (mode_ == Mode::Client) sendTo(p_->server, kShotUp, pack(w));
+    enet_host_flush(p_->host);
 }
 void Net::sendHit(const Hit& h) {
     if (!connected_ || h.other < 0 || h.other > 255) return;
     WHit w; w.other = (unsigned char)h.other; w.hitgroup = h.hitgroup; w.weapon = h.weapon; w.dmg = h.dmg;
     if (mode_ == Mode::Host) { w.other = 0; if (ENetPeer* vp = peerOf(p_->host, players_, h.other)) sendTo(vp, kHitDown, pack(w), true); }   // host is the attacker (id 0)
     else if (mode_ == Mode::Client) sendTo(p_->server, kHitUp, pack(w));
+    enet_host_flush(p_->host);
 }
 void Net::sendKill(int killerId, unsigned char weapon, bool headshot) {
     if (!connected_) return;
     WKill w; w.killer = (signed char)(killerId < 0 || killerId > 127 ? -1 : killerId); w.weapon = weapon; w.headshot = headshot ? 1 : 0; w.victim = (unsigned char)selfId_;
     if (mode_ == Mode::Host) toClients(p_->host, players_, kKillDown, pack(w), true);
     else if (mode_ == Mode::Client) sendTo(p_->server, kKillUp, pack(w));
+    enet_host_flush(p_->host);
 }
 void Net::sendRound(const RoundMsg& m, bool reliable) { if (mode_ == Mode::Host) toClients(p_->host, players_, kRound, pack(m), reliable); }
 void Net::sendCfg(const CfgMsg& m) { if (mode_ != Mode::Host) return; cfgBlob_ = pack(m); toClients(p_->host, players_, kCfg, cfgBlob_, true); }
@@ -454,6 +459,7 @@ void Net::sendNade(const NadeMsg& m) {
     std::memcpy(w.pos, m.pos, sizeof w.pos); std::memcpy(w.fwd, m.fwd, sizeof w.fwd);
     if (mode_ == Mode::Host) toClients(p_->host, players_, kNadeDown, pack(w, 0), true);
     else if (mode_ == Mode::Client) sendTo(p_->server, kNadeUp, pack(w));
+    enet_host_flush(p_->host);
 }
 bool Net::popNade(int& from, NadeMsg& m, float& delaySec) { if (inNades_.empty()) return false; from = inNades_.front().from; m = inNades_.front().m; delaySec = inNades_.front().delay; inNades_.erase(inNades_.begin()); return true; }
 bool Net::popRound(RoundMsg& m) { if (inRound_.empty()) return false; m = inRound_.front(); inRound_.erase(inRound_.begin()); return true; }

@@ -9,10 +9,10 @@
 
 namespace netinterp {
 constexpr double kDelay = 0.10;          // seconds behind the newest data that remote players are drawn (the starting value; Buffer::delay() adapts it)
-constexpr double kMinDelay = 0.07, kMaxDelay = 0.25;   // limits of the adaptive delay: about two 30 Hz updates .. a bad Wi-Fi / internet link
+constexpr double kMinDelay = 0.04, kMaxDelay = 0.25;   // limits of the adaptive delay: about two or three 60 Hz updates .. a bad Wi-Fi / internet link
 constexpr double kMaxExtrap = 0.12;      // seconds of velocity extrapolation when the newest state is late
 constexpr float kTeleport = 200.f;       // a jump larger than this between two states is a respawn / teleport: no blending
-constexpr size_t kKeep = 12;
+constexpr size_t kKeep = 24;
 
 struct Sample {
     double t = 0;
@@ -28,7 +28,7 @@ public:
     void clear() { s_.clear(); haveOff_ = false; jit_ = 0.02; }
     // How far behind the newest data to draw this player: two update intervals plus a margin that follows how unevenly his packets arrive
     // (a steady LAN link stays near kMinDelay, a jittery one backs off so there are always two states to blend between).
-    double delay() const { return std::min(std::max(0.045 + 3.0 * jit_, kMinDelay), kMaxDelay); }
+    double delay() const { return std::min(std::max(0.025 + 3.0 * jit_, kMinDelay), kMaxDelay); }
     // Preferred: `senderSec` = the sender's own clock when he sent it, `arrivalSec` = our clock when it came in. The sender's clock gives evenly
     // spaced times (network jitter does not wobble the motion); the offset between the two clocks follows the fastest recent delivery.
     void pushStamped(double senderSec, double arrivalSec, Sample s) {
