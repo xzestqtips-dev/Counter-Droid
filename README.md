@@ -7,18 +7,18 @@ WASD move, mouse look, Space jump, Ctrl duck (hold), Shift walk, Esc quit.
 
 ## Desktop (Windows / Linux)
 
-Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/`.
+Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/cstrike/`.
 
 **Linux** - install the SDL3 build deps once (Debian/Ubuntu): `sudo apt install build-essential cmake ninja-build libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libgl-dev libegl-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev`. Then `cmake -S . -B build -G Ninja && cmake --build build --target cs16_sdl3 && ./build/cs16_sdl3`.
 
 **Windows** - install [MSYS2](https://www.msys2.org), open the *MSYS2 MINGW64* shell and run `pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja`, then the same three commands as Linux (`./build/cs16_sdl3.exe`). The exe is a GUI-subsystem program with no console window; configure with `-DCS16_CONSOLE=ON` to see the `SDL_Log` output. Cross-compiling from Linux works too with `x86_64-w64-mingw32-g++-posix` and a MinGW toolchain file.
 
-**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
+**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/cstrike/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
 
 ## Android APK
 Push this repo to GitHub: Actions > "Build And Deploy" builds the signed release APK `Counter-Droid.apk` (arm64-v8a) and
 uploads it as an artifact; a `v*` tag also publishes it as a GitHub Release. Locally: Android Studio, open android/, or `cd android && ./gradlew assembleRelease`
-(needs JDK 17 + Android SDK/NDK). Game data goes in assets/ and is packed into the APK.
+(needs JDK 17 + Android SDK/NDK). Game data goes in assets/cstrike/ and is packed into the APK.
 Package id: com.cs.droid (app name: Counter Droid), landscape, SDL3 3.2.10 fetched by CMake.
 
 ## Movement (pm_shared) wiring
@@ -35,13 +35,13 @@ License note: pm_shared is GPL/Valve-licensed code; keep that in mind if you dis
 `Input` (src/platform/input.cpp) opens the first gamepad (hot-plug aware) through SDL's standard mapping: left stick move (analog), right stick look (dead zone + squared curve, 220 / 140 deg/s), RT fire, LT secondary fire / scope, A jump, B duck (hold), X reload, Y use / pick up, L3 walk (hold), D-pad up / right / down / left = slot1 / slot2 / slot3 / slot4, Back = buy menu, Start = main menu. Buttons that send commands go through `Input::takeCommands()` and the same router as the touch buttons. Menus (main, pause, options, multiplayer, buy) are driven by the pad too: D-pad or left stick move (hold repeats), A select, B back (buy menu: its Back / Exit row), LB / RB = left / right (option values, model cycle), Start / Back close the menu (resume). The pad's buttons become synthetic key presses in `Engine::event`. Fingers need nothing here: `TouchControls` consumes the finger events and the engine turns finger -> mouse events off.
 
 ## Touch controls
-Loads your Xash3D touch layout unchanged: assets/touch/touch_presets/my_touch.cfg (+ icons in assets/touch/).
+Loads your Xash3D touch layout unchanged: assets/cstrike/touch/touch_presets/my_touch.cfg (+ icons in assets/cstrike/touch/).
 - Left half: joystick (the `_joy` button, or a floating stick from first contact in the `_move` zone). Right half: look (`_look` zone).
 - Buttons follow the cfg: +attack, +attack2, +jump, +duck, +reload held; slot1-3, nade_*, buy, pickup, menu are one-shot commands -> Game::onCommand().
-- Button heights keep the cfg's pixel aspect on any screen shape (same as Xash). Weapon icons from assets/touch/weapon_icons sit in the slot/grenade rings;
+- Button heights keep the cfg's pixel aspect on any screen shape (same as Xash). Weapon icons from assets/cstrike/touch/weapon_icons sit in the slot/grenade rings;
   call TouchControls::setSlotIcon("slot_primary","m4a1") when the loadout changes.
 - Always on in the Android build. On desktop: CS16_TOUCH=1 ./cs16_sdl3 (mouse acts as a finger), or automatic when a touch screen is present.
-Tests: ./build/touch_test assets/touch/touch_presets/my_touch.cfg
+Tests: ./build/touch_test assets/cstrike/touch/touch_presets/my_touch.cfg
 
 ## MDL models (GoldSrc studio, v10)
 `src/render/mdl.{h,cpp}` loads .mdl files: bones, bodyparts/submodels, skins, 8-bit textures (-> RGBA, masked = alpha 0),
@@ -109,7 +109,7 @@ ctl.update(dt); ctl.evaluate(bones); model.buildMesh(0, 0, bones, mesh);
 Test: `./build/weapon_test` (31 checks: spread/recoil numbers, semi-auto, bursts, zoom, shotgun reload, penetration, Game integration).
 
 ## First-person weapon models (view models)
-`src/render/viewmodel.{h,cpp}` draws the current weapon's `assets/models/v_<weapon>.mdl` (28 CS 1.6 models) on top of the frame and is driven by
+`src/render/viewmodel.{h,cpp}` draws the current weapon's `assets/cstrike/models/v_<weapon>.mdl` (28 CS 1.6 models) on top of the frame and is driven by
 the weapon logic: `Engine::frame` swaps the model when `Arsenal::current()` changes (draw anim) and calls `ViewModel::feed(events, arsenal)`.
 - Sequences are picked by name: idle/draw/reload/shoot* (random, `shootlast`/`shoot_empty` on the last round), Elite alternates `shoot_left*`/`shoot_right*`,
   USP/M4A1 use the `_unsil` set while unsilenced and `add_silencer`/`detach_silencer` on toggle, shotguns chain `start_reload` -> `insert` -> `after_reload`,
@@ -121,10 +121,10 @@ the weapon logic: `Engine::frame` swaps the model when `Arsenal::current()` chan
   `StudioModelRenderer.cpp` is applied (not for the knife, like `g_bHoldingKnife`); the offset table assumes it.
 - Deliberately left out: view bob (`V_CalcBob` origin/tilt), idle sway, weapon lag. Hidden while scoped (fov <= 40), like the original.
 - Rasterized on the CPU with a per-pixel z-buffer (`src/render/zraster.{h,cpp}`, perspective-correct, additive textures after opaque ones, no depth write), then composited over the frame (`zlayer`), so thin geometry no longer sorts wrongly. Above `kViewModelMaxLines` (720) screen lines it renders smaller and is upscaled.
-Test: `./build/viewmodel_test assets/models/` (offset table, placement maths, projects every v_ model); add `out.ppm ak47` to also dump a software render.
+Test: `./build/viewmodel_test assets/cstrike/models/` (offset table, placement maths, projects every v_ model); add `out.ppm ak47` to also dump a software render.
 
 ## Muzzle flash
-`src/render/sprite.{h,cpp}` loads GoldSrc `.spr` (IDSP v2); `assets/sprites/muzzleflash1..4.spr` are the flash sprites. `ViewModel` runs the MDL's own
+`src/render/sprite.{h,cpp}` loads GoldSrc `.spr` (IDSP v2); `assets/cstrike/sprites/muzzleflash1..4.spr` are the flash sprites. `ViewModel` runs the MDL's own
 studio events like GoldSrc: event 5001/5011/5021/5031 = attachment 0/1/2/3, option = flash type, fired when the shoot sequence reaches the event frame
 (frame 0), so M4A1/USP use attachment 2 unsilenced and Elite alternates attachments 0/1. Engine `R_MuzzleFlash` rules: sprite = `type % 10`
 (muzzleflash1..4), scale = `(type / 10) * 0.1` (0.5 if the tens digit is 0), additive, full brightness, one random frame, random roll (0-20 deg for sprite 1,
@@ -140,8 +140,8 @@ from `maps/<name>/<material>.png` (or embedded), spawns and options from `maps/<
   hull). `sweepWorld()` serves pm_shared traces and bullet traces. Triangles are two-sided and have no volume.
 - Rendering: `src/render/world_raster.{h,cpp}` software rasterizer (perspective-correct, z-buffer), 360 lines internal, scaled up with
   nearest filtering; the viewmodel is drawn on top at full resolution. Horizontal FOV is widened from the 4:3 base like GoldSrc.
-- de_dust2 is in `assets/maps/` and loads at start. `CS16_MAP=name` picks another map, `CS16_MAP=` (empty) the box test level.
-- Test: `./build/map_test assets/maps/ de_dust2` (spawn floor checks), add `out.ppm x y z pitch yaw [w h]` to render a frame.
+- de_dust2 is in `assets/cstrike/maps/` and loads at start. `CS16_MAP=name` picks another map, `CS16_MAP=` (empty) the box test level.
+- Test: `./build/map_test assets/cstrike/maps/ de_dust2` (spawn floor checks), add `out.ppm x y z pitch yaw [w h]` to render a frame.
 Not implemented: lightmaps/vertex lighting (flat sun shading), water/ladders/brush entities, PVS (all ~8.8k triangles are submitted).
 
 
@@ -167,15 +167,15 @@ Not implemented: lightmaps/vertex lighting (flat sun shading), water/ladders/bru
   Diagonals are capped to the same speed. Weapon spread already uses the real speed, so walking is as accurate as standing.
 
 ## Skybox
-`assets/sky/<name>/{ft,bk,lf,rt,up,dn}.png` (GoldSrc face names). The default set is `des`; set `CS16_SKY=<name>` to pick another
+`assets/cstrike/sky/<name>/{ft,bk,lf,rt,up,dn}.png` (GoldSrc face names). The default set is `des`; set `CS16_SKY=<name>` to pick another
 set, or `CS16_SKY=` (empty) to fall back to the map's flat `sky r g b` colour. It is drawn only behind pixels the map leaves empty
 (`src/render/skybox.cpp`, called from `world_raster.cpp`).
 
 ## Lighting (CS 1.6 look)
-World surfaces use baked lightmaps like GoldSrc: `assets/maps/<name>.lm`, one 16-unit-luxel lightmap per triangle side
+World surfaces use baked lightmaps like GoldSrc: `assets/cstrike/maps/<name>.lm`, one 16-unit-luxel lightmap per triangle side
 (sun with soft shadows + sky ambient scaled by hemisphere occlusion). At runtime the pixel is `texture x lightmap`, with the
 lightmap byte (linear light in 2.2 gamma, 255 = full texture brightness) passed through GoldSrc's own `BuildGammaTable` curve (`wr::goldsrcLight`: lightgamma 2.5, brightness 1 = the engine defaults) so shadows stay readable, then an optional gamma/brightness/
-contrast pass. Re-bake after changing the map or the sun: `./lightbake assets/maps/ de_dust2 [sunI ambI]` (a stale/missing
+contrast pass. Re-bake after changing the map or the sun: `./lightbake assets/cstrike/maps/ de_dust2 [sunI ambI]` (a stale/missing
 .lm falls back to the old flat shading). Tweak live with env vars: `CS16_LIGHTGAMMA` (2.5), `CS16_LIGHTBRIGHT` (1),
 `CS16_GAMMA` (1), `CS16_BRIGHT` (1), `CS16_CONTRAST` (1), `CS16_LIGHT=0` (fullbright). Sun direction/colours are constants in
 `src/tools_lightbake.cpp`; `wr::look()` exposes the same values to an in-game menu.
@@ -188,14 +188,14 @@ The first-person weapon is lit like GoldSrc's viewmodel: each frame the lightmap
 random spin up to 256 deg/s, gravity 800, point-trace bounces against the map (`Game::updateEffects`), settles flat on the floor, fades out over the last 0.6 s of a 2.5 s life.
 Spawn point = the viewmodel's **attachment 1** (the ejection port; the akimbo Elites use attachments 2/3 for their two ports). Trigger = the studio muzzle event of the shoot
 sequence, except AWP/Scout which eject when the bolt is worked (the `boltup` / `scout_bolt` sound event in the sequence).
-Models (assets/models/): `pshell.mdl` pistols + 9mm/.45 SMGs, `rshell.mdl` rifles/P90/M249, `rshell_big.mdl` AWP/Scout/G3SG1, `shotgunshell.mdl` M3/XM1014
+Models (assets/cstrike/models/): `pshell.mdl` pistols + 9mm/.45 SMGs, `rshell.mdl` rifles/P90/M249, `rshell_big.mdl` AWP/Scout/G3SG1, `shotgunshell.mdl` M3/XM1014
 (optional: without it `rshell.mdl` is drawn 1.6x larger and tinted red). `src/render/brass_view.{h,cpp}` draws them over the world with the world's depth buffer as the wall test, under the viewmodel.
 `Game::takeBrassBounces()` reports hard impacts (position, speed, shell type) for the pl_shell1-3 / sshell1-3 sounds once audio exists.
 Tuning constants are at the top of `brass.h`. Test: `./build/brass_test`.
 
 ## Bullet holes (decals)
 Every bullet / buckshot pellet that ends on the map leaves a decal (`Game::decals()`, newest last, capped at `decal::kMaxInstances` = 300, oldest dropped first).
-Textures come from the stock `assets/decals.wad` (`{shot1`..`{shot5`, one picked at random per hit like `DECAL_GUNSHOT1 + RANDOM_LONG(0,4)`, random roll).
+Textures come from the stock `assets/cstrike/decals.wad` (`{shot1`..`{shot5`, one picked at random per hit like `DECAL_GUNSHOT1 + RANDOM_LONG(0,4)`, random roll).
 - `src/render/wad.{h,cpp}`: WAD3 reader (miptex lumps, bounds-checked, no SDL). Names starting with `{` follow the engine rules: last palette entry
   pure blue = alpha test (index 255 transparent), anything else = alpha gradient (RGB = last palette entry, alpha = pixel index; that is what decals.wad uses).
   Other decals in the same WAD ({blood1.., {smscorch1.., {bigshot1..) decode the same way: `wad::Archive::texture(name, img)`.
@@ -208,20 +208,20 @@ Textures come from the stock `assets/decals.wad` (`{shot1`..`{shot5`, one picked
   back face it gets the hole there; otherwise the far surface is looked up backwards from where the bullet resumed, and a zero-thickness wall gets the hole on its
   back side. Exit holes face away from the shooter (so they are only visible from the far side) and spawn no smoke puff.
 - Missing `decals.wad`: logged, shots simply leave no marks.
-Test: `./build/decal_test assets/ [frame.ppm]` (WAD decode + corruption fuzz, rendering checks on de_dust2, a real `Game` firing at a wall, the 300 cap).
+Test: `./build/decal_test assets/cstrike/ [frame.ppm]` (WAD decode + corruption fuzz, rendering checks on de_dust2, a real `Game` firing at a wall, the 300 cap).
 
 ## Wall smoke puffs
-Each world impact spawns one of `assets/sprites/wall_puff1..4.spr` (additive, 30 frames). Speed, size, drift and brightness are in `src/render/puff.h`.
+Each world impact spawns one of `assets/cstrike/sprites/wall_puff1..4.spr` (additive, 30 frames). Speed, size, drift and brightness are in `src/render/puff.h`.
 
 ## Player models
-`assets/models/player/` holds 4 T and 4 CT models. Only `leet.mdl` carries animations; the other seven were stripped with `tools/strip_player_anims.py` and share leet's sequences, matched by bone name (`mdl::Model::shareAnimations`). Models that still have their own sequences keep them. Stand-ins are placed at spawn points; Each stand-in animates on its own (`PlayerView::drive`): shot -> flinch, killed -> death1..3 (holds the last frame until respawn). F7 forces one action on all of them (idle, walk, run, crouch, crouch-run, shoot, reload, jump, flinch, death, crouch-death), then returns to automatic (`src/render/player_view.cpp`).
+`assets/cstrike/models/player/` holds 4 T and 4 CT models. Only `leet.mdl` carries animations; the other seven were stripped with `tools/strip_player_anims.py` and share leet's sequences, matched by bone name (`mdl::Model::shareAnimations`). Models that still have their own sequences keep them. Stand-ins are placed at spawn points; Each stand-in animates on its own (`PlayerView::drive`): shot -> flinch, killed -> death1..3 (holds the last frame until respawn). F7 forces one action on all of them (idle, walk, run, crouch, crouch-run, shoot, reload, jump, flinch, death, crouch-death), then returns to automatic (`src/render/player_view.cpp`).
 
-Stand-ins hold the weapon you have selected (`assets/models/p_*.mdl`), bone-merged onto the player skeleton like GoldSrc, with the matching aim / shoot / reload set.
+Stand-ins hold the weapon you have selected (`assets/cstrike/models/p_*.mdl`), bone-merged onto the player skeleton like GoldSrc, with the matching aim / shoot / reload set.
 
 ## Buy menu (retro 2000s style)
 `src/render/buy_menu.{h,cpp}`: olive-drab VGUI-style window, orange pixel text with shadow, numbered list, weapon preview with orange icon + stat bars.
 Keys: B / touch "buy" opens, 1-9 pick, 0 back/exit, Up/Down + Enter, Esc closes. Tap outside the window to close on touch.
-Preview offscreen: `./build/buymenu_shot assets/ shot.bmp 1280 720 [category 1-7] [money]` (run with SDL_VIDEODRIVER=dummy).
+Preview offscreen: `./build/buymenu_shot assets/cstrike/ shot.bmp 1280 720 [category 1-7] [money]` (run with SDL_VIDEODRIVER=dummy).
 
 ## Main menu
 `src/render/main_menu.{h,cpp}` (+ shared look in `render/retro_ui.h`): the game now starts on a retro main menu over the slowly turning map:
@@ -245,9 +245,9 @@ Net tests (no SDL needed beyond `SDL_GetTicks`): `tools/nettests/` (`nettest`, `
 New Game > Game Mode page (CS 1.6 cvars, per match; Classic and Deathmatch show the ones that apply): round time (mp_roundtime), freeze time (mp_freezetime),
 rounds to win (mp_winlimit), frag limit (mp_fraglimit), time limit (mp_timelimit), start money (mp_startmoney), friendly fire (mp_friendlyfire),
 bot knives only (bot_knives_only). Left/Right change a value backwards/forwards. Tables and defaults live in `src/game/gamemode.h`.
-Bot names: `assets/botm.cfg` ([CT] / [T] sections, 1750 names each).
+Bot names: `assets/cstrike/botm.cfg` ([CT] / [T] sections, 1750 names each).
 Esc / the touch "menu" button in game opens it again, with an extra "Resume Game" entry. New Game calls `Game::newGame(ct)` ($800, knife + team pistol).
-Preview: `./build/mainmenu_shot assets/ shot.bmp 1280 720 [page 0 main|1 options|2 multi] [inGame 0|1] [selected]`.
+Preview: `./build/mainmenu_shot assets/cstrike/ shot.bmp 1280 720 [page 0 main|1 options|2 multi] [inGame 0|1] [selected]`.
 
 ## Renderer: CPU / GPU split (OpenGL 3.0 / OpenGL ES 3.0)
 The world is drawn on the GPU by `src/render/gpu_world.{h,cpp}` (loader: `src/render/gl_api.{h,cpp}`), inside the GL context
@@ -271,7 +271,7 @@ New Game -> Game Mode (Classic / Deathmatch, team size or player count) -> Team 
   Win / loss money like CS. First team to 8 round wins takes the match, then a new match starts after 8 s.
 - **Deathmatch**: free for all (2..25 players, you included). Everybody is an enemy, team models are only looks. Respawn after 3 s at the spawn farthest from the living,
   buy any time, first to 20 frags or the best score after 10 minutes wins; a new match starts after 8 s.
-Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, freezeTime, roundTime, ...). Test: `./build/mode_test` (run from the project dir so assets/ is found).
+Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, freezeTime, roundTime, ...). Test: `./build/mode_test` (run from the project dir so assets/cstrike/ is found).
 
 **Knife**: slash (attack, 20 / 15 on quick follow-ups, 48 units) and stab (attack2, 65, 32 units, x3 from behind). The hit is a fan of 5 short traces
 (centre + 9 units left/right/up/down) so the knife connects like CS's hull trace; the nearest fighter wins. Works for the player and bots: with a knife in hand
@@ -288,7 +288,7 @@ Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, free
 A dying player / bot drops its primary weapon (no primary: its pistol); the clip and reserve ammo stay on the weapon.
 - **Pause menu > Drop Weapon** (right under Resume Game) throws the weapon in your hands and returns to the game. The knife is never droppable: while it is in hand the row is greyed out and does nothing. Also: **G** key / `drop` console command.
 - **Pick up**: walk over a weapon when that slot is free (a short lock stops you re-taking what you just threw); **E** / the touch `pickup` button swaps it for the one you hold. Bots do not pick weapons up.
-- Weapons lie on the floor 90 s (max 24); Classic clears them each round. Models: `assets/models/w_<weapon>.mdl` (`src/render/drop_view.*`), logic in `src/game/game.cpp` (`dropOnDeath`, `dropWeapon`, `updateDrops`, `pickupTick`), data in `src/game/drops.h`.
+- Weapons lie on the floor 90 s (max 24); Classic clears them each round. Models: `assets/cstrike/models/w_<weapon>.mdl` (`src/render/drop_view.*`), logic in `src/game/game.cpp` (`dropOnDeath`, `dropWeapon`, `updateDrops`, `pickupTick`), data in `src/game/drops.h`.
 - Test: `./build/drop_test`.
 
 ## Rendering optimisation (GPU path)
@@ -299,16 +299,16 @@ A dying player / bot drops its primary weapon (no primary: its pistol); the clip
 - Static batching: vertices are stored sorted by (texture, leaf); the visible runs go into one dynamic index buffer (16-bit when the map allows) -> one indexed draw per visible texture.
 - Dynamic objects (players, weapon drops via `MeshItem::radius`, decals, smoke puffs) are tested against the same frustum + occlusion buffer. Puffs are sorted by texture (additive = order independent) so each texture is one draw.
 - Cached uniform locations and mesh-texture lookups, no redundant texture / blend state changes.
-Test: `./build/cull_test assets/maps/ de_dust2 400` renders the whole map with a brute-force z-buffer from many cameras and fails if any triangle that owns a pixel was culled.
+Test: `./build/cull_test assets/cstrike/maps/ de_dust2 400` renders the whole map with a brute-force z-buffer from many cameras and fails if any triangle that owns a pixel was culled.
 
 ## Menu colours
-`assets/menu.cfg` recolours the main / pause / options menus and the buy menu (olive window, orange text by default). One line per colour: `name R G B [A]` or `name #RRGGBB[AA]`;
+`assets/cstrike/menu.cfg` recolours the main / pause / options menus and the buy menu (olive window, orange text by default). One line per colour: `name R G B [A]` or `name #RRGGBB[AA]`;
 delete a line to get its default back. Re-read at start and each time a menu opens. Names: win, win_light, win_dark, well, bar, select, inset, well_dark, rule, cell, outline, tooltip, shade, text, text_bright, text_dim, disabled, red, green, blue.
 
 ## Grenades
 HE / flashbang / smoke work like CS-Droid's (`src/game/grenades.{h,cpp}`, state machine in `Arsenal::nadeHeld / nadeTick`): press = pull the pin (fuse starts, HE 2.0 s, others 1.5 s), release = throw, hold too long = it drops and goes off at your feet.
 Thrown grenades are tumbling `w_*.mdl` bodies (`WeaponDrop::thrown`), HE does 100 damage falling off to 0 at 350 units (blocked by walls) and looks like an explosion: a hot core + orange fireball (additive, tinted wall_puff sprites, `puff::Instance::fire`), embers, an orange blast light (`Game::blastLight`) and dark smoke that starts as the fire dies (`delay` = negative puff age), flashbangs white out whoever sees them (and blind bots), smoke is a cloud of big slow puffs that bots cannot see through.
-The HD grenade models in `assets/models` were shrunk with `tools/shrink_mdl.py` (texture downscale + UV fix-up + mesh decimation + strips); run it again on the originals with `python3 tools/shrink_mdl.py in.mdl out.mdl`.
+The HD grenade models in `assets/cstrike/models` were shrunk with `tools/shrink_mdl.py` (texture downscale + UV fix-up + mesh decimation + strips); run it again on the originals with `python3 tools/shrink_mdl.py in.mdl out.mdl`.
 Synced over the network and pushing on HE blasts: see *Multiplayer* above. Bots throw HE / flashbangs (`Game::botGrenades`). Not done: sounds for `Sfx::PinPull` / `Sfx::Throw` on the player's own grenades (check `onCommand` / audio before relying on this line).
 
 ## GoldSrc look (lighting / textures / post)

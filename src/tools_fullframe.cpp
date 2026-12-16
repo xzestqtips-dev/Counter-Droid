@@ -102,7 +102,7 @@ struct Rig {
 };
 
 int main(int argc, char** argv) {
-    Rig R; R.assets = argc > 1 ? argv[1] : "assets/"; R.out = argc > 2 ? argv[2] : "./";
+    Rig R; R.assets = argc > 1 ? argv[1] : "assets/cstrike/"; R.out = argc > 2 ? argv[2] : "./";
     SDL_Init(0); if (!R.init()) { std::printf("init failed\n"); return 1; }
     Game& g = R.g; g.newGame(true, 8, 5); g.onCommand("give ak47"); g.onCommand("slot1");
     for (int i = 0; i < 400; ++i) R.step(UserCmd{});

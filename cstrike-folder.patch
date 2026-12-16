@@ -1,0 +1,2183 @@
+diff --git a/README.md b/README.md
+index 499a954..196ea4a 100644
+--- a/README.md
++++ b/README.md
+@@ -7,18 +7,18 @@ WASD move, mouse look, Space jump, Ctrl duck (hold), Shift walk, Esc quit.
+ 
+ ## Desktop (Windows / Linux)
+ 
+-Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/`.
++Needs CMake 3.20+, Ninja (or Make) and GCC or Clang. MSVC (`cl.exe`) is not supported. SDL3 is fetched and linked statically, so the game is one executable plus `assets/cstrike/`.
+ 
+ **Linux** - install the SDL3 build deps once (Debian/Ubuntu): `sudo apt install build-essential cmake ninja-build libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libgl-dev libegl-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev`. Then `cmake -S . -B build -G Ninja && cmake --build build --target cs16_sdl3 && ./build/cs16_sdl3`.
+ 
+ **Windows** - install [MSYS2](https://www.msys2.org), open the *MSYS2 MINGW64* shell and run `pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja`, then the same three commands as Linux (`./build/cs16_sdl3.exe`). The exe is a GUI-subsystem program with no console window; configure with `-DCS16_CONSOLE=ON` to see the `SDL_Log` output. Cross-compiling from Linux works too with `x86_64-w64-mingw32-g++-posix` and a MinGW toolchain file.
+ 
+-**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
++**Portable package** - `cmake --install build --prefix dist` gives `dist/` (exe + `assets/cstrike/`); `cd build && cpack` writes `Counter-Droid-Windows-*.zip` / `Counter-Droid-Linux-*.tar.gz`. Actions > "Build Desktop (Windows + Linux)" does this on every push and attaches the packages to a `v*` release next to the APK. `-DCS16_STATIC_SDL=OFF` links a shared SDL3 instead (`SDL3.dll` / `libSDL3.so` is copied beside the exe). Config and the skin folder live in SDL's pref path (`%APPDATA%\cs16\cs16_sdl3\` on Windows, `~/.local/share/cs16/cs16_sdl3/` on Linux). Controls: the keyboard / mouse / gamepad ones at the top; the touch UI appears only on touch screens or with `CS16_TOUCH=1`.
+ 
+ ## Android APK
+ Push this repo to GitHub: Actions > "Build And Deploy" builds the signed release APK `Counter-Droid.apk` (arm64-v8a) and
+ uploads it as an artifact; a `v*` tag also publishes it as a GitHub Release. Locally: Android Studio, open android/, or `cd android && ./gradlew assembleRelease`
+-(needs JDK 17 + Android SDK/NDK). Game data goes in assets/ and is packed into the APK.
++(needs JDK 17 + Android SDK/NDK). Game data goes in assets/cstrike/ and is packed into the APK.
+ Package id: com.cs.droid (app name: Counter Droid), landscape, SDL3 3.2.10 fetched by CMake.
+ 
+ ## Movement (pm_shared) wiring
+@@ -35,13 +35,13 @@ License note: pm_shared is GPL/Valve-licensed code; keep that in mind if you dis
+ `Input` (src/platform/input.cpp) opens the first gamepad (hot-plug aware) through SDL's standard mapping: left stick move (analog), right stick look (dead zone + squared curve, 220 / 140 deg/s), RT fire, LT secondary fire / scope, A jump, B duck (hold), X reload, Y use / pick up, L3 walk (hold), D-pad up / right / down / left = slot1 / slot2 / slot3 / slot4, Back = buy menu, Start = main menu. Buttons that send commands go through `Input::takeCommands()` and the same router as the touch buttons. Menus (main, pause, options, multiplayer, buy) are driven by the pad too: D-pad or left stick move (hold repeats), A select, B back (buy menu: its Back / Exit row), LB / RB = left / right (option values, model cycle), Start / Back close the menu (resume). The pad's buttons become synthetic key presses in `Engine::event`. Fingers need nothing here: `TouchControls` consumes the finger events and the engine turns finger -> mouse events off.
+ 
+ ## Touch controls
+-Loads your Xash3D touch layout unchanged: assets/touch/touch_presets/my_touch.cfg (+ icons in assets/touch/).
++Loads your Xash3D touch layout unchanged: assets/cstrike/touch/touch_presets/my_touch.cfg (+ icons in assets/cstrike/touch/).
+ - Left half: joystick (the `_joy` button, or a floating stick from first contact in the `_move` zone). Right half: look (`_look` zone).
+ - Buttons follow the cfg: +attack, +attack2, +jump, +duck, +reload held; slot1-3, nade_*, buy, pickup, menu are one-shot commands -> Game::onCommand().
+-- Button heights keep the cfg's pixel aspect on any screen shape (same as Xash). Weapon icons from assets/touch/weapon_icons sit in the slot/grenade rings;
++- Button heights keep the cfg's pixel aspect on any screen shape (same as Xash). Weapon icons from assets/cstrike/touch/weapon_icons sit in the slot/grenade rings;
+   call TouchControls::setSlotIcon("slot_primary","m4a1") when the loadout changes.
+ - Always on in the Android build. On desktop: CS16_TOUCH=1 ./cs16_sdl3 (mouse acts as a finger), or automatic when a touch screen is present.
+-Tests: ./build/touch_test assets/touch/touch_presets/my_touch.cfg
++Tests: ./build/touch_test assets/cstrike/touch/touch_presets/my_touch.cfg
+ 
+ ## MDL models (GoldSrc studio, v10)
+ `src/render/mdl.{h,cpp}` loads .mdl files: bones, bodyparts/submodels, skins, 8-bit textures (-> RGBA, masked = alpha 0),
+@@ -109,7 +109,7 @@ ctl.update(dt); ctl.evaluate(bones); model.buildMesh(0, 0, bones, mesh);
+ Test: `./build/weapon_test` (31 checks: spread/recoil numbers, semi-auto, bursts, zoom, shotgun reload, penetration, Game integration).
+ 
+ ## First-person weapon models (view models)
+-`src/render/viewmodel.{h,cpp}` draws the current weapon's `assets/models/v_<weapon>.mdl` (28 CS 1.6 models) on top of the frame and is driven by
++`src/render/viewmodel.{h,cpp}` draws the current weapon's `assets/cstrike/models/v_<weapon>.mdl` (28 CS 1.6 models) on top of the frame and is driven by
+ the weapon logic: `Engine::frame` swaps the model when `Arsenal::current()` changes (draw anim) and calls `ViewModel::feed(events, arsenal)`.
+ - Sequences are picked by name: idle/draw/reload/shoot* (random, `shootlast`/`shoot_empty` on the last round), Elite alternates `shoot_left*`/`shoot_right*`,
+   USP/M4A1 use the `_unsil` set while unsilenced and `add_silencer`/`detach_silencer` on toggle, shotguns chain `start_reload` -> `insert` -> `after_reload`,
+@@ -121,10 +121,10 @@ the weapon logic: `Engine::frame` swaps the model when `Arsenal::current()` chan
+   `StudioModelRenderer.cpp` is applied (not for the knife, like `g_bHoldingKnife`); the offset table assumes it.
+ - Deliberately left out: view bob (`V_CalcBob` origin/tilt), idle sway, weapon lag. Hidden while scoped (fov <= 40), like the original.
+ - Rasterized on the CPU with a per-pixel z-buffer (`src/render/zraster.{h,cpp}`, perspective-correct, additive textures after opaque ones, no depth write), then composited over the frame (`zlayer`), so thin geometry no longer sorts wrongly. Above `kViewModelMaxLines` (720) screen lines it renders smaller and is upscaled.
+-Test: `./build/viewmodel_test assets/models/` (offset table, placement maths, projects every v_ model); add `out.ppm ak47` to also dump a software render.
++Test: `./build/viewmodel_test assets/cstrike/models/` (offset table, placement maths, projects every v_ model); add `out.ppm ak47` to also dump a software render.
+ 
+ ## Muzzle flash
+-`src/render/sprite.{h,cpp}` loads GoldSrc `.spr` (IDSP v2); `assets/sprites/muzzleflash1..4.spr` are the flash sprites. `ViewModel` runs the MDL's own
++`src/render/sprite.{h,cpp}` loads GoldSrc `.spr` (IDSP v2); `assets/cstrike/sprites/muzzleflash1..4.spr` are the flash sprites. `ViewModel` runs the MDL's own
+ studio events like GoldSrc: event 5001/5011/5021/5031 = attachment 0/1/2/3, option = flash type, fired when the shoot sequence reaches the event frame
+ (frame 0), so M4A1/USP use attachment 2 unsilenced and Elite alternates attachments 0/1. Engine `R_MuzzleFlash` rules: sprite = `type % 10`
+ (muzzleflash1..4), scale = `(type / 10) * 0.1` (0.5 if the tens digit is 0), additive, full brightness, one random frame, random roll (0-20 deg for sprite 1,
+@@ -140,8 +140,8 @@ from `maps/<name>/<material>.png` (or embedded), spawns and options from `maps/<
+   hull). `sweepWorld()` serves pm_shared traces and bullet traces. Triangles are two-sided and have no volume.
+ - Rendering: `src/render/world_raster.{h,cpp}` software rasterizer (perspective-correct, z-buffer), 360 lines internal, scaled up with
+   nearest filtering; the viewmodel is drawn on top at full resolution. Horizontal FOV is widened from the 4:3 base like GoldSrc.
+-- de_dust2 is in `assets/maps/` and loads at start. `CS16_MAP=name` picks another map, `CS16_MAP=` (empty) the box test level.
+-- Test: `./build/map_test assets/maps/ de_dust2` (spawn floor checks), add `out.ppm x y z pitch yaw [w h]` to render a frame.
++- de_dust2 is in `assets/cstrike/maps/` and loads at start. `CS16_MAP=name` picks another map, `CS16_MAP=` (empty) the box test level.
++- Test: `./build/map_test assets/cstrike/maps/ de_dust2` (spawn floor checks), add `out.ppm x y z pitch yaw [w h]` to render a frame.
+ Not implemented: lightmaps/vertex lighting (flat sun shading), water/ladders/brush entities, PVS (all ~8.8k triangles are submitted).
+ 
+ 
+@@ -167,15 +167,15 @@ Not implemented: lightmaps/vertex lighting (flat sun shading), water/ladders/bru
+   Diagonals are capped to the same speed. Weapon spread already uses the real speed, so walking is as accurate as standing.
+ 
+ ## Skybox
+-`assets/sky/<name>/{ft,bk,lf,rt,up,dn}.png` (GoldSrc face names). The default set is `des`; set `CS16_SKY=<name>` to pick another
++`assets/cstrike/sky/<name>/{ft,bk,lf,rt,up,dn}.png` (GoldSrc face names). The default set is `des`; set `CS16_SKY=<name>` to pick another
+ set, or `CS16_SKY=` (empty) to fall back to the map's flat `sky r g b` colour. It is drawn only behind pixels the map leaves empty
+ (`src/render/skybox.cpp`, called from `world_raster.cpp`).
+ 
+ ## Lighting (CS 1.6 look)
+-World surfaces use baked lightmaps like GoldSrc: `assets/maps/<name>.lm`, one 16-unit-luxel lightmap per triangle side
++World surfaces use baked lightmaps like GoldSrc: `assets/cstrike/maps/<name>.lm`, one 16-unit-luxel lightmap per triangle side
+ (sun with soft shadows + sky ambient scaled by hemisphere occlusion). At runtime the pixel is `texture x lightmap`, with the
+ lightmap byte (linear light in 2.2 gamma, 255 = full texture brightness) passed through GoldSrc's own `BuildGammaTable` curve (`wr::goldsrcLight`: lightgamma 2.5, brightness 1 = the engine defaults) so shadows stay readable, then an optional gamma/brightness/
+-contrast pass. Re-bake after changing the map or the sun: `./lightbake assets/maps/ de_dust2 [sunI ambI]` (a stale/missing
++contrast pass. Re-bake after changing the map or the sun: `./lightbake assets/cstrike/maps/ de_dust2 [sunI ambI]` (a stale/missing
+ .lm falls back to the old flat shading). Tweak live with env vars: `CS16_LIGHTGAMMA` (2.5), `CS16_LIGHTBRIGHT` (1),
+ `CS16_GAMMA` (1), `CS16_BRIGHT` (1), `CS16_CONTRAST` (1), `CS16_LIGHT=0` (fullbright). Sun direction/colours are constants in
+ `src/tools_lightbake.cpp`; `wr::look()` exposes the same values to an in-game menu.
+@@ -188,14 +188,14 @@ The first-person weapon is lit like GoldSrc's viewmodel: each frame the lightmap
+ random spin up to 256 deg/s, gravity 800, point-trace bounces against the map (`Game::updateEffects`), settles flat on the floor, fades out over the last 0.6 s of a 2.5 s life.
+ Spawn point = the viewmodel's **attachment 1** (the ejection port; the akimbo Elites use attachments 2/3 for their two ports). Trigger = the studio muzzle event of the shoot
+ sequence, except AWP/Scout which eject when the bolt is worked (the `boltup` / `scout_bolt` sound event in the sequence).
+-Models (assets/models/): `pshell.mdl` pistols + 9mm/.45 SMGs, `rshell.mdl` rifles/P90/M249, `rshell_big.mdl` AWP/Scout/G3SG1, `shotgunshell.mdl` M3/XM1014
++Models (assets/cstrike/models/): `pshell.mdl` pistols + 9mm/.45 SMGs, `rshell.mdl` rifles/P90/M249, `rshell_big.mdl` AWP/Scout/G3SG1, `shotgunshell.mdl` M3/XM1014
+ (optional: without it `rshell.mdl` is drawn 1.6x larger and tinted red). `src/render/brass_view.{h,cpp}` draws them over the world with the world's depth buffer as the wall test, under the viewmodel.
+ `Game::takeBrassBounces()` reports hard impacts (position, speed, shell type) for the pl_shell1-3 / sshell1-3 sounds once audio exists.
+ Tuning constants are at the top of `brass.h`. Test: `./build/brass_test`.
+ 
+ ## Bullet holes (decals)
+ Every bullet / buckshot pellet that ends on the map leaves a decal (`Game::decals()`, newest last, capped at `decal::kMaxInstances` = 300, oldest dropped first).
+-Textures come from the stock `assets/decals.wad` (`{shot1`..`{shot5`, one picked at random per hit like `DECAL_GUNSHOT1 + RANDOM_LONG(0,4)`, random roll).
++Textures come from the stock `assets/cstrike/decals.wad` (`{shot1`..`{shot5`, one picked at random per hit like `DECAL_GUNSHOT1 + RANDOM_LONG(0,4)`, random roll).
+ - `src/render/wad.{h,cpp}`: WAD3 reader (miptex lumps, bounds-checked, no SDL). Names starting with `{` follow the engine rules: last palette entry
+   pure blue = alpha test (index 255 transparent), anything else = alpha gradient (RGB = last palette entry, alpha = pixel index; that is what decals.wad uses).
+   Other decals in the same WAD ({blood1.., {smscorch1.., {bigshot1..) decode the same way: `wad::Archive::texture(name, img)`.
+@@ -208,20 +208,20 @@ Textures come from the stock `assets/decals.wad` (`{shot1`..`{shot5`, one picked
+   back face it gets the hole there; otherwise the far surface is looked up backwards from where the bullet resumed, and a zero-thickness wall gets the hole on its
+   back side. Exit holes face away from the shooter (so they are only visible from the far side) and spawn no smoke puff.
+ - Missing `decals.wad`: logged, shots simply leave no marks.
+-Test: `./build/decal_test assets/ [frame.ppm]` (WAD decode + corruption fuzz, rendering checks on de_dust2, a real `Game` firing at a wall, the 300 cap).
++Test: `./build/decal_test assets/cstrike/ [frame.ppm]` (WAD decode + corruption fuzz, rendering checks on de_dust2, a real `Game` firing at a wall, the 300 cap).
+ 
+ ## Wall smoke puffs
+-Each world impact spawns one of `assets/sprites/wall_puff1..4.spr` (additive, 30 frames). Speed, size, drift and brightness are in `src/render/puff.h`.
++Each world impact spawns one of `assets/cstrike/sprites/wall_puff1..4.spr` (additive, 30 frames). Speed, size, drift and brightness are in `src/render/puff.h`.
+ 
+ ## Player models
+-`assets/models/player/` holds 4 T and 4 CT models. Only `leet.mdl` carries animations; the other seven were stripped with `tools/strip_player_anims.py` and share leet's sequences, matched by bone name (`mdl::Model::shareAnimations`). Models that still have their own sequences keep them. Stand-ins are placed at spawn points; Each stand-in animates on its own (`PlayerView::drive`): shot -> flinch, killed -> death1..3 (holds the last frame until respawn). F7 forces one action on all of them (idle, walk, run, crouch, crouch-run, shoot, reload, jump, flinch, death, crouch-death), then returns to automatic (`src/render/player_view.cpp`).
++`assets/cstrike/models/player/` holds 4 T and 4 CT models. Only `leet.mdl` carries animations; the other seven were stripped with `tools/strip_player_anims.py` and share leet's sequences, matched by bone name (`mdl::Model::shareAnimations`). Models that still have their own sequences keep them. Stand-ins are placed at spawn points; Each stand-in animates on its own (`PlayerView::drive`): shot -> flinch, killed -> death1..3 (holds the last frame until respawn). F7 forces one action on all of them (idle, walk, run, crouch, crouch-run, shoot, reload, jump, flinch, death, crouch-death), then returns to automatic (`src/render/player_view.cpp`).
+ 
+-Stand-ins hold the weapon you have selected (`assets/models/p_*.mdl`), bone-merged onto the player skeleton like GoldSrc, with the matching aim / shoot / reload set.
++Stand-ins hold the weapon you have selected (`assets/cstrike/models/p_*.mdl`), bone-merged onto the player skeleton like GoldSrc, with the matching aim / shoot / reload set.
+ 
+ ## Buy menu (retro 2000s style)
+ `src/render/buy_menu.{h,cpp}`: olive-drab VGUI-style window, orange pixel text with shadow, numbered list, weapon preview with orange icon + stat bars.
+ Keys: B / touch "buy" opens, 1-9 pick, 0 back/exit, Up/Down + Enter, Esc closes. Tap outside the window to close on touch.
+-Preview offscreen: `./build/buymenu_shot assets/ shot.bmp 1280 720 [category 1-7] [money]` (run with SDL_VIDEODRIVER=dummy).
++Preview offscreen: `./build/buymenu_shot assets/cstrike/ shot.bmp 1280 720 [category 1-7] [money]` (run with SDL_VIDEODRIVER=dummy).
+ 
+ ## Main menu
+ `src/render/main_menu.{h,cpp}` (+ shared look in `render/retro_ui.h`): the game now starts on a retro main menu over the slowly turning map:
+@@ -245,9 +245,9 @@ Net tests (no SDL needed beyond `SDL_GetTicks`): `tools/nettests/` (`nettest`, `
+ New Game > Game Mode page (CS 1.6 cvars, per match; Classic and Deathmatch show the ones that apply): round time (mp_roundtime), freeze time (mp_freezetime),
+ rounds to win (mp_winlimit), frag limit (mp_fraglimit), time limit (mp_timelimit), start money (mp_startmoney), friendly fire (mp_friendlyfire),
+ bot knives only (bot_knives_only). Left/Right change a value backwards/forwards. Tables and defaults live in `src/game/gamemode.h`.
+-Bot names: `assets/botm.cfg` ([CT] / [T] sections, 1750 names each).
++Bot names: `assets/cstrike/botm.cfg` ([CT] / [T] sections, 1750 names each).
+ Esc / the touch "menu" button in game opens it again, with an extra "Resume Game" entry. New Game calls `Game::newGame(ct)` ($800, knife + team pistol).
+-Preview: `./build/mainmenu_shot assets/ shot.bmp 1280 720 [page 0 main|1 options|2 multi] [inGame 0|1] [selected]`.
++Preview: `./build/mainmenu_shot assets/cstrike/ shot.bmp 1280 720 [page 0 main|1 options|2 multi] [inGame 0|1] [selected]`.
+ 
+ ## Renderer: CPU / GPU split (OpenGL 3.0 / OpenGL ES 3.0)
+ The world is drawn on the GPU by `src/render/gpu_world.{h,cpp}` (loader: `src/render/gl_api.{h,cpp}`), inside the GL context
+@@ -271,7 +271,7 @@ New Game -> Game Mode (Classic / Deathmatch, team size or player count) -> Team
+   Win / loss money like CS. First team to 8 round wins takes the match, then a new match starts after 8 s.
+ - **Deathmatch**: free for all (2..25 players, you included). Everybody is an enemy, team models are only looks. Respawn after 3 s at the spawn farthest from the living,
+   buy any time, first to 20 frags or the best score after 10 minutes wins; a new match starts after 8 s.
+-Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, freezeTime, roundTime, ...). Test: `./build/mode_test` (run from the project dir so assets/ is found).
++Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, freezeTime, roundTime, ...). Test: `./build/mode_test` (run from the project dir so assets/cstrike/ is found).
+ 
+ **Knife**: slash (attack, 20 / 15 on quick follow-ups, 48 units) and stab (attack2, 65, 32 units, x3 from behind). The hit is a fan of 5 short traces
+ (centre + 9 units left/right/up/down) so the knife connects like CS's hull trace; the nearest fighter wins. Works for the player and bots: with a knife in hand
+@@ -288,7 +288,7 @@ Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, free
+ A dying player / bot drops its primary weapon (no primary: its pistol); the clip and reserve ammo stay on the weapon.
+ - **Pause menu > Drop Weapon** (right under Resume Game) throws the weapon in your hands and returns to the game. The knife is never droppable: while it is in hand the row is greyed out and does nothing. Also: **G** key / `drop` console command.
+ - **Pick up**: walk over a weapon when that slot is free (a short lock stops you re-taking what you just threw); **E** / the touch `pickup` button swaps it for the one you hold. Bots do not pick weapons up.
+-- Weapons lie on the floor 90 s (max 24); Classic clears them each round. Models: `assets/models/w_<weapon>.mdl` (`src/render/drop_view.*`), logic in `src/game/game.cpp` (`dropOnDeath`, `dropWeapon`, `updateDrops`, `pickupTick`), data in `src/game/drops.h`.
++- Weapons lie on the floor 90 s (max 24); Classic clears them each round. Models: `assets/cstrike/models/w_<weapon>.mdl` (`src/render/drop_view.*`), logic in `src/game/game.cpp` (`dropOnDeath`, `dropWeapon`, `updateDrops`, `pickupTick`), data in `src/game/drops.h`.
+ - Test: `./build/drop_test`.
+ 
+ ## Rendering optimisation (GPU path)
+@@ -299,16 +299,16 @@ A dying player / bot drops its primary weapon (no primary: its pistol); the clip
+ - Static batching: vertices are stored sorted by (texture, leaf); the visible runs go into one dynamic index buffer (16-bit when the map allows) -> one indexed draw per visible texture.
+ - Dynamic objects (players, weapon drops via `MeshItem::radius`, decals, smoke puffs) are tested against the same frustum + occlusion buffer. Puffs are sorted by texture (additive = order independent) so each texture is one draw.
+ - Cached uniform locations and mesh-texture lookups, no redundant texture / blend state changes.
+-Test: `./build/cull_test assets/maps/ de_dust2 400` renders the whole map with a brute-force z-buffer from many cameras and fails if any triangle that owns a pixel was culled.
++Test: `./build/cull_test assets/cstrike/maps/ de_dust2 400` renders the whole map with a brute-force z-buffer from many cameras and fails if any triangle that owns a pixel was culled.
+ 
+ ## Menu colours
+-`assets/menu.cfg` recolours the main / pause / options menus and the buy menu (olive window, orange text by default). One line per colour: `name R G B [A]` or `name #RRGGBB[AA]`;
++`assets/cstrike/menu.cfg` recolours the main / pause / options menus and the buy menu (olive window, orange text by default). One line per colour: `name R G B [A]` or `name #RRGGBB[AA]`;
+ delete a line to get its default back. Re-read at start and each time a menu opens. Names: win, win_light, win_dark, well, bar, select, inset, well_dark, rule, cell, outline, tooltip, shade, text, text_bright, text_dim, disabled, red, green, blue.
+ 
+ ## Grenades
+ HE / flashbang / smoke work like CS-Droid's (`src/game/grenades.{h,cpp}`, state machine in `Arsenal::nadeHeld / nadeTick`): press = pull the pin (fuse starts, HE 2.0 s, others 1.5 s), release = throw, hold too long = it drops and goes off at your feet.
+ Thrown grenades are tumbling `w_*.mdl` bodies (`WeaponDrop::thrown`), HE does 100 damage falling off to 0 at 350 units (blocked by walls) and looks like an explosion: a hot core + orange fireball (additive, tinted wall_puff sprites, `puff::Instance::fire`), embers, an orange blast light (`Game::blastLight`) and dark smoke that starts as the fire dies (`delay` = negative puff age), flashbangs white out whoever sees them (and blind bots), smoke is a cloud of big slow puffs that bots cannot see through.
+-The HD grenade models in `assets/models` were shrunk with `tools/shrink_mdl.py` (texture downscale + UV fix-up + mesh decimation + strips); run it again on the originals with `python3 tools/shrink_mdl.py in.mdl out.mdl`.
++The HD grenade models in `assets/cstrike/models` were shrunk with `tools/shrink_mdl.py` (texture downscale + UV fix-up + mesh decimation + strips); run it again on the originals with `python3 tools/shrink_mdl.py in.mdl out.mdl`.
+ Synced over the network and pushing on HE blasts: see *Multiplayer* above. Bots throw HE / flashbangs (`Game::botGrenades`). Not done: sounds for `Sfx::PinPull` / `Sfx::Throw` on the player's own grenades (check `onCommand` / audio before relying on this line).
+ 
+ ## GoldSrc look (lighting / textures / post)
+diff --git a/assets/botm.cfg b/assets/cstrike/botm.cfg
+similarity index 100%
+rename from assets/botm.cfg
+rename to assets/cstrike/botm.cfg
+diff --git a/assets/decals.wad b/assets/cstrike/decals.wad
+similarity index 100%
+rename from assets/decals.wad
+rename to assets/cstrike/decals.wad
+diff --git a/assets/maps/de_dust2.cfg b/assets/cstrike/maps/de_dust2.cfg
+similarity index 100%
+rename from assets/maps/de_dust2.cfg
+rename to assets/cstrike/maps/de_dust2.cfg
+diff --git a/assets/maps/de_dust2.glb b/assets/cstrike/maps/de_dust2.glb
+similarity index 100%
+rename from assets/maps/de_dust2.glb
+rename to assets/cstrike/maps/de_dust2.glb
+diff --git a/assets/maps/de_dust2.lm b/assets/cstrike/maps/de_dust2.lm
+similarity index 100%
+rename from assets/maps/de_dust2.lm
+rename to assets/cstrike/maps/de_dust2.lm
+diff --git a/assets/maps/de_dust2.nav b/assets/cstrike/maps/de_dust2.nav
+similarity index 100%
+rename from assets/maps/de_dust2.nav
+rename to assets/cstrike/maps/de_dust2.nav
+diff --git a/assets/maps/de_dust2/material_0.png b/assets/cstrike/maps/de_dust2/material_0.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_0.png
+rename to assets/cstrike/maps/de_dust2/material_0.png
+diff --git a/assets/maps/de_dust2/material_1.png b/assets/cstrike/maps/de_dust2/material_1.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_1.png
+rename to assets/cstrike/maps/de_dust2/material_1.png
+diff --git a/assets/maps/de_dust2/material_10.png b/assets/cstrike/maps/de_dust2/material_10.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_10.png
+rename to assets/cstrike/maps/de_dust2/material_10.png
+diff --git a/assets/maps/de_dust2/material_11.png b/assets/cstrike/maps/de_dust2/material_11.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_11.png
+rename to assets/cstrike/maps/de_dust2/material_11.png
+diff --git a/assets/maps/de_dust2/material_12.png b/assets/cstrike/maps/de_dust2/material_12.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_12.png
+rename to assets/cstrike/maps/de_dust2/material_12.png
+diff --git a/assets/maps/de_dust2/material_13.png b/assets/cstrike/maps/de_dust2/material_13.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_13.png
+rename to assets/cstrike/maps/de_dust2/material_13.png
+diff --git a/assets/maps/de_dust2/material_14.png b/assets/cstrike/maps/de_dust2/material_14.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_14.png
+rename to assets/cstrike/maps/de_dust2/material_14.png
+diff --git a/assets/maps/de_dust2/material_15.png b/assets/cstrike/maps/de_dust2/material_15.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_15.png
+rename to assets/cstrike/maps/de_dust2/material_15.png
+diff --git a/assets/maps/de_dust2/material_16.png b/assets/cstrike/maps/de_dust2/material_16.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_16.png
+rename to assets/cstrike/maps/de_dust2/material_16.png
+diff --git a/assets/maps/de_dust2/material_17.png b/assets/cstrike/maps/de_dust2/material_17.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_17.png
+rename to assets/cstrike/maps/de_dust2/material_17.png
+diff --git a/assets/maps/de_dust2/material_18.png b/assets/cstrike/maps/de_dust2/material_18.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_18.png
+rename to assets/cstrike/maps/de_dust2/material_18.png
+diff --git a/assets/maps/de_dust2/material_19.png b/assets/cstrike/maps/de_dust2/material_19.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_19.png
+rename to assets/cstrike/maps/de_dust2/material_19.png
+diff --git a/assets/maps/de_dust2/material_2.png b/assets/cstrike/maps/de_dust2/material_2.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_2.png
+rename to assets/cstrike/maps/de_dust2/material_2.png
+diff --git a/assets/maps/de_dust2/material_20.png b/assets/cstrike/maps/de_dust2/material_20.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_20.png
+rename to assets/cstrike/maps/de_dust2/material_20.png
+diff --git a/assets/maps/de_dust2/material_21.png b/assets/cstrike/maps/de_dust2/material_21.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_21.png
+rename to assets/cstrike/maps/de_dust2/material_21.png
+diff --git a/assets/maps/de_dust2/material_22.png b/assets/cstrike/maps/de_dust2/material_22.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_22.png
+rename to assets/cstrike/maps/de_dust2/material_22.png
+diff --git a/assets/maps/de_dust2/material_23.png b/assets/cstrike/maps/de_dust2/material_23.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_23.png
+rename to assets/cstrike/maps/de_dust2/material_23.png
+diff --git a/assets/maps/de_dust2/material_24.png b/assets/cstrike/maps/de_dust2/material_24.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_24.png
+rename to assets/cstrike/maps/de_dust2/material_24.png
+diff --git a/assets/maps/de_dust2/material_25.png b/assets/cstrike/maps/de_dust2/material_25.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_25.png
+rename to assets/cstrike/maps/de_dust2/material_25.png
+diff --git a/assets/maps/de_dust2/material_26.png b/assets/cstrike/maps/de_dust2/material_26.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_26.png
+rename to assets/cstrike/maps/de_dust2/material_26.png
+diff --git a/assets/maps/de_dust2/material_27.png b/assets/cstrike/maps/de_dust2/material_27.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_27.png
+rename to assets/cstrike/maps/de_dust2/material_27.png
+diff --git a/assets/maps/de_dust2/material_28.png b/assets/cstrike/maps/de_dust2/material_28.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_28.png
+rename to assets/cstrike/maps/de_dust2/material_28.png
+diff --git a/assets/maps/de_dust2/material_29.png b/assets/cstrike/maps/de_dust2/material_29.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_29.png
+rename to assets/cstrike/maps/de_dust2/material_29.png
+diff --git a/assets/maps/de_dust2/material_3.png b/assets/cstrike/maps/de_dust2/material_3.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_3.png
+rename to assets/cstrike/maps/de_dust2/material_3.png
+diff --git a/assets/maps/de_dust2/material_30.png b/assets/cstrike/maps/de_dust2/material_30.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_30.png
+rename to assets/cstrike/maps/de_dust2/material_30.png
+diff --git a/assets/maps/de_dust2/material_31.png b/assets/cstrike/maps/de_dust2/material_31.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_31.png
+rename to assets/cstrike/maps/de_dust2/material_31.png
+diff --git a/assets/maps/de_dust2/material_32.png b/assets/cstrike/maps/de_dust2/material_32.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_32.png
+rename to assets/cstrike/maps/de_dust2/material_32.png
+diff --git a/assets/maps/de_dust2/material_33.png b/assets/cstrike/maps/de_dust2/material_33.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_33.png
+rename to assets/cstrike/maps/de_dust2/material_33.png
+diff --git a/assets/maps/de_dust2/material_4.png b/assets/cstrike/maps/de_dust2/material_4.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_4.png
+rename to assets/cstrike/maps/de_dust2/material_4.png
+diff --git a/assets/maps/de_dust2/material_5.png b/assets/cstrike/maps/de_dust2/material_5.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_5.png
+rename to assets/cstrike/maps/de_dust2/material_5.png
+diff --git a/assets/maps/de_dust2/material_6.png b/assets/cstrike/maps/de_dust2/material_6.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_6.png
+rename to assets/cstrike/maps/de_dust2/material_6.png
+diff --git a/assets/maps/de_dust2/material_7.png b/assets/cstrike/maps/de_dust2/material_7.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_7.png
+rename to assets/cstrike/maps/de_dust2/material_7.png
+diff --git a/assets/maps/de_dust2/material_8.png b/assets/cstrike/maps/de_dust2/material_8.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_8.png
+rename to assets/cstrike/maps/de_dust2/material_8.png
+diff --git a/assets/maps/de_dust2/material_9.png b/assets/cstrike/maps/de_dust2/material_9.png
+similarity index 100%
+rename from assets/maps/de_dust2/material_9.png
+rename to assets/cstrike/maps/de_dust2/material_9.png
+diff --git a/assets/menu.cfg b/assets/cstrike/menu.cfg
+similarity index 100%
+rename from assets/menu.cfg
+rename to assets/cstrike/menu.cfg
+diff --git a/assets/models/p_ak47.mdl b/assets/cstrike/models/p_ak47.mdl
+similarity index 100%
+rename from assets/models/p_ak47.mdl
+rename to assets/cstrike/models/p_ak47.mdl
+diff --git a/assets/models/p_aug.mdl b/assets/cstrike/models/p_aug.mdl
+similarity index 100%
+rename from assets/models/p_aug.mdl
+rename to assets/cstrike/models/p_aug.mdl
+diff --git a/assets/models/p_awp.mdl b/assets/cstrike/models/p_awp.mdl
+similarity index 100%
+rename from assets/models/p_awp.mdl
+rename to assets/cstrike/models/p_awp.mdl
+diff --git a/assets/models/p_deagle.mdl b/assets/cstrike/models/p_deagle.mdl
+similarity index 100%
+rename from assets/models/p_deagle.mdl
+rename to assets/cstrike/models/p_deagle.mdl
+diff --git a/assets/models/p_elite.mdl b/assets/cstrike/models/p_elite.mdl
+similarity index 100%
+rename from assets/models/p_elite.mdl
+rename to assets/cstrike/models/p_elite.mdl
+diff --git a/assets/models/p_famas.mdl b/assets/cstrike/models/p_famas.mdl
+similarity index 100%
+rename from assets/models/p_famas.mdl
+rename to assets/cstrike/models/p_famas.mdl
+diff --git a/assets/models/p_fiveseven.mdl b/assets/cstrike/models/p_fiveseven.mdl
+similarity index 100%
+rename from assets/models/p_fiveseven.mdl
+rename to assets/cstrike/models/p_fiveseven.mdl
+diff --git a/assets/models/p_flashbang.mdl b/assets/cstrike/models/p_flashbang.mdl
+similarity index 100%
+rename from assets/models/p_flashbang.mdl
+rename to assets/cstrike/models/p_flashbang.mdl
+diff --git a/assets/models/p_g3sg1.mdl b/assets/cstrike/models/p_g3sg1.mdl
+similarity index 100%
+rename from assets/models/p_g3sg1.mdl
+rename to assets/cstrike/models/p_g3sg1.mdl
+diff --git a/assets/models/p_galil.mdl b/assets/cstrike/models/p_galil.mdl
+similarity index 100%
+rename from assets/models/p_galil.mdl
+rename to assets/cstrike/models/p_galil.mdl
+diff --git a/assets/models/p_glock18.mdl b/assets/cstrike/models/p_glock18.mdl
+similarity index 100%
+rename from assets/models/p_glock18.mdl
+rename to assets/cstrike/models/p_glock18.mdl
+diff --git a/assets/models/p_hegrenade.mdl b/assets/cstrike/models/p_hegrenade.mdl
+similarity index 100%
+rename from assets/models/p_hegrenade.mdl
+rename to assets/cstrike/models/p_hegrenade.mdl
+diff --git a/assets/models/p_knife.mdl b/assets/cstrike/models/p_knife.mdl
+similarity index 100%
+rename from assets/models/p_knife.mdl
+rename to assets/cstrike/models/p_knife.mdl
+diff --git a/assets/models/p_m249.mdl b/assets/cstrike/models/p_m249.mdl
+similarity index 100%
+rename from assets/models/p_m249.mdl
+rename to assets/cstrike/models/p_m249.mdl
+diff --git a/assets/models/p_m3.mdl b/assets/cstrike/models/p_m3.mdl
+similarity index 100%
+rename from assets/models/p_m3.mdl
+rename to assets/cstrike/models/p_m3.mdl
+diff --git a/assets/models/p_m4a1.mdl b/assets/cstrike/models/p_m4a1.mdl
+similarity index 100%
+rename from assets/models/p_m4a1.mdl
+rename to assets/cstrike/models/p_m4a1.mdl
+diff --git a/assets/models/p_mac10.mdl b/assets/cstrike/models/p_mac10.mdl
+similarity index 100%
+rename from assets/models/p_mac10.mdl
+rename to assets/cstrike/models/p_mac10.mdl
+diff --git a/assets/models/p_mp5.mdl b/assets/cstrike/models/p_mp5.mdl
+similarity index 100%
+rename from assets/models/p_mp5.mdl
+rename to assets/cstrike/models/p_mp5.mdl
+diff --git a/assets/models/p_p228.mdl b/assets/cstrike/models/p_p228.mdl
+similarity index 100%
+rename from assets/models/p_p228.mdl
+rename to assets/cstrike/models/p_p228.mdl
+diff --git a/assets/models/p_p90.mdl b/assets/cstrike/models/p_p90.mdl
+similarity index 100%
+rename from assets/models/p_p90.mdl
+rename to assets/cstrike/models/p_p90.mdl
+diff --git a/assets/models/p_scout.mdl b/assets/cstrike/models/p_scout.mdl
+similarity index 100%
+rename from assets/models/p_scout.mdl
+rename to assets/cstrike/models/p_scout.mdl
+diff --git a/assets/models/p_sg550.mdl b/assets/cstrike/models/p_sg550.mdl
+similarity index 100%
+rename from assets/models/p_sg550.mdl
+rename to assets/cstrike/models/p_sg550.mdl
+diff --git a/assets/models/p_sg552.mdl b/assets/cstrike/models/p_sg552.mdl
+similarity index 100%
+rename from assets/models/p_sg552.mdl
+rename to assets/cstrike/models/p_sg552.mdl
+diff --git a/assets/models/p_smokegrenade.mdl b/assets/cstrike/models/p_smokegrenade.mdl
+similarity index 100%
+rename from assets/models/p_smokegrenade.mdl
+rename to assets/cstrike/models/p_smokegrenade.mdl
+diff --git a/assets/models/p_tmp.mdl b/assets/cstrike/models/p_tmp.mdl
+similarity index 100%
+rename from assets/models/p_tmp.mdl
+rename to assets/cstrike/models/p_tmp.mdl
+diff --git a/assets/models/p_ump45.mdl b/assets/cstrike/models/p_ump45.mdl
+similarity index 100%
+rename from assets/models/p_ump45.mdl
+rename to assets/cstrike/models/p_ump45.mdl
+diff --git a/assets/models/p_usp.mdl b/assets/cstrike/models/p_usp.mdl
+similarity index 100%
+rename from assets/models/p_usp.mdl
+rename to assets/cstrike/models/p_usp.mdl
+diff --git a/assets/models/p_xm1014.mdl b/assets/cstrike/models/p_xm1014.mdl
+similarity index 100%
+rename from assets/models/p_xm1014.mdl
+rename to assets/cstrike/models/p_xm1014.mdl
+diff --git a/assets/models/player/arctic/arctic.mdl b/assets/cstrike/models/player/arctic/arctic.mdl
+similarity index 100%
+rename from assets/models/player/arctic/arctic.mdl
+rename to assets/cstrike/models/player/arctic/arctic.mdl
+diff --git a/assets/models/player/gign/gign.mdl b/assets/cstrike/models/player/gign/gign.mdl
+similarity index 100%
+rename from assets/models/player/gign/gign.mdl
+rename to assets/cstrike/models/player/gign/gign.mdl
+diff --git a/assets/models/player/gsg9/gsg9.mdl b/assets/cstrike/models/player/gsg9/gsg9.mdl
+similarity index 100%
+rename from assets/models/player/gsg9/gsg9.mdl
+rename to assets/cstrike/models/player/gsg9/gsg9.mdl
+diff --git a/assets/models/player/guerilla/guerilla.mdl b/assets/cstrike/models/player/guerilla/guerilla.mdl
+similarity index 100%
+rename from assets/models/player/guerilla/guerilla.mdl
+rename to assets/cstrike/models/player/guerilla/guerilla.mdl
+diff --git a/assets/models/player/leet/leet.mdl b/assets/cstrike/models/player/leet/leet.mdl
+similarity index 100%
+rename from assets/models/player/leet/leet.mdl
+rename to assets/cstrike/models/player/leet/leet.mdl
+diff --git a/assets/models/player/sas/sas.mdl b/assets/cstrike/models/player/sas/sas.mdl
+similarity index 100%
+rename from assets/models/player/sas/sas.mdl
+rename to assets/cstrike/models/player/sas/sas.mdl
+diff --git a/assets/models/player/terror/terror.mdl b/assets/cstrike/models/player/terror/terror.mdl
+similarity index 100%
+rename from assets/models/player/terror/terror.mdl
+rename to assets/cstrike/models/player/terror/terror.mdl
+diff --git a/assets/models/player/urban/urban.mdl b/assets/cstrike/models/player/urban/urban.mdl
+similarity index 100%
+rename from assets/models/player/urban/urban.mdl
+rename to assets/cstrike/models/player/urban/urban.mdl
+diff --git a/assets/models/pshell.mdl b/assets/cstrike/models/pshell.mdl
+similarity index 100%
+rename from assets/models/pshell.mdl
+rename to assets/cstrike/models/pshell.mdl
+diff --git a/assets/models/rshell.mdl b/assets/cstrike/models/rshell.mdl
+similarity index 100%
+rename from assets/models/rshell.mdl
+rename to assets/cstrike/models/rshell.mdl
+diff --git a/assets/models/rshell_big.mdl b/assets/cstrike/models/rshell_big.mdl
+similarity index 100%
+rename from assets/models/rshell_big.mdl
+rename to assets/cstrike/models/rshell_big.mdl
+diff --git a/assets/models/v_ak47.mdl b/assets/cstrike/models/v_ak47.mdl
+similarity index 100%
+rename from assets/models/v_ak47.mdl
+rename to assets/cstrike/models/v_ak47.mdl
+diff --git a/assets/models/v_aug.mdl b/assets/cstrike/models/v_aug.mdl
+similarity index 100%
+rename from assets/models/v_aug.mdl
+rename to assets/cstrike/models/v_aug.mdl
+diff --git a/assets/models/v_awp.mdl b/assets/cstrike/models/v_awp.mdl
+similarity index 100%
+rename from assets/models/v_awp.mdl
+rename to assets/cstrike/models/v_awp.mdl
+diff --git a/assets/models/v_deagle.mdl b/assets/cstrike/models/v_deagle.mdl
+similarity index 100%
+rename from assets/models/v_deagle.mdl
+rename to assets/cstrike/models/v_deagle.mdl
+diff --git a/assets/models/v_elite.mdl b/assets/cstrike/models/v_elite.mdl
+similarity index 100%
+rename from assets/models/v_elite.mdl
+rename to assets/cstrike/models/v_elite.mdl
+diff --git a/assets/models/v_famas.mdl b/assets/cstrike/models/v_famas.mdl
+similarity index 100%
+rename from assets/models/v_famas.mdl
+rename to assets/cstrike/models/v_famas.mdl
+diff --git a/assets/models/v_fiveseven.mdl b/assets/cstrike/models/v_fiveseven.mdl
+similarity index 100%
+rename from assets/models/v_fiveseven.mdl
+rename to assets/cstrike/models/v_fiveseven.mdl
+diff --git a/assets/models/v_flashbang.mdl b/assets/cstrike/models/v_flashbang.mdl
+similarity index 100%
+rename from assets/models/v_flashbang.mdl
+rename to assets/cstrike/models/v_flashbang.mdl
+diff --git a/assets/models/v_g3sg1.mdl b/assets/cstrike/models/v_g3sg1.mdl
+similarity index 100%
+rename from assets/models/v_g3sg1.mdl
+rename to assets/cstrike/models/v_g3sg1.mdl
+diff --git a/assets/models/v_galil.mdl b/assets/cstrike/models/v_galil.mdl
+similarity index 100%
+rename from assets/models/v_galil.mdl
+rename to assets/cstrike/models/v_galil.mdl
+diff --git a/assets/models/v_glock18.mdl b/assets/cstrike/models/v_glock18.mdl
+similarity index 100%
+rename from assets/models/v_glock18.mdl
+rename to assets/cstrike/models/v_glock18.mdl
+diff --git a/assets/models/v_hegrenade.mdl b/assets/cstrike/models/v_hegrenade.mdl
+similarity index 100%
+rename from assets/models/v_hegrenade.mdl
+rename to assets/cstrike/models/v_hegrenade.mdl
+diff --git a/assets/models/v_knife.mdl b/assets/cstrike/models/v_knife.mdl
+similarity index 100%
+rename from assets/models/v_knife.mdl
+rename to assets/cstrike/models/v_knife.mdl
+diff --git a/assets/models/v_m249.mdl b/assets/cstrike/models/v_m249.mdl
+similarity index 100%
+rename from assets/models/v_m249.mdl
+rename to assets/cstrike/models/v_m249.mdl
+diff --git a/assets/models/v_m3.mdl b/assets/cstrike/models/v_m3.mdl
+similarity index 100%
+rename from assets/models/v_m3.mdl
+rename to assets/cstrike/models/v_m3.mdl
+diff --git a/assets/models/v_m4a1.mdl b/assets/cstrike/models/v_m4a1.mdl
+similarity index 100%
+rename from assets/models/v_m4a1.mdl
+rename to assets/cstrike/models/v_m4a1.mdl
+diff --git a/assets/models/v_mac10.mdl b/assets/cstrike/models/v_mac10.mdl
+similarity index 100%
+rename from assets/models/v_mac10.mdl
+rename to assets/cstrike/models/v_mac10.mdl
+diff --git a/assets/models/v_mp5.mdl b/assets/cstrike/models/v_mp5.mdl
+similarity index 100%
+rename from assets/models/v_mp5.mdl
+rename to assets/cstrike/models/v_mp5.mdl
+diff --git a/assets/models/v_p228.mdl b/assets/cstrike/models/v_p228.mdl
+similarity index 100%
+rename from assets/models/v_p228.mdl
+rename to assets/cstrike/models/v_p228.mdl
+diff --git a/assets/models/v_p90.mdl b/assets/cstrike/models/v_p90.mdl
+similarity index 100%
+rename from assets/models/v_p90.mdl
+rename to assets/cstrike/models/v_p90.mdl
+diff --git a/assets/models/v_scout.mdl b/assets/cstrike/models/v_scout.mdl
+similarity index 100%
+rename from assets/models/v_scout.mdl
+rename to assets/cstrike/models/v_scout.mdl
+diff --git a/assets/models/v_sg550.mdl b/assets/cstrike/models/v_sg550.mdl
+similarity index 100%
+rename from assets/models/v_sg550.mdl
+rename to assets/cstrike/models/v_sg550.mdl
+diff --git a/assets/models/v_sg552.mdl b/assets/cstrike/models/v_sg552.mdl
+similarity index 100%
+rename from assets/models/v_sg552.mdl
+rename to assets/cstrike/models/v_sg552.mdl
+diff --git a/assets/models/v_smokegrenade.mdl b/assets/cstrike/models/v_smokegrenade.mdl
+similarity index 100%
+rename from assets/models/v_smokegrenade.mdl
+rename to assets/cstrike/models/v_smokegrenade.mdl
+diff --git a/assets/models/v_tmp.mdl b/assets/cstrike/models/v_tmp.mdl
+similarity index 100%
+rename from assets/models/v_tmp.mdl
+rename to assets/cstrike/models/v_tmp.mdl
+diff --git a/assets/models/v_ump45.mdl b/assets/cstrike/models/v_ump45.mdl
+similarity index 100%
+rename from assets/models/v_ump45.mdl
+rename to assets/cstrike/models/v_ump45.mdl
+diff --git a/assets/models/v_usp.mdl b/assets/cstrike/models/v_usp.mdl
+similarity index 100%
+rename from assets/models/v_usp.mdl
+rename to assets/cstrike/models/v_usp.mdl
+diff --git a/assets/models/v_xm1014.mdl b/assets/cstrike/models/v_xm1014.mdl
+similarity index 100%
+rename from assets/models/v_xm1014.mdl
+rename to assets/cstrike/models/v_xm1014.mdl
+diff --git a/assets/models/w_ak47.mdl b/assets/cstrike/models/w_ak47.mdl
+similarity index 100%
+rename from assets/models/w_ak47.mdl
+rename to assets/cstrike/models/w_ak47.mdl
+diff --git a/assets/models/w_aug.mdl b/assets/cstrike/models/w_aug.mdl
+similarity index 100%
+rename from assets/models/w_aug.mdl
+rename to assets/cstrike/models/w_aug.mdl
+diff --git a/assets/models/w_awp.mdl b/assets/cstrike/models/w_awp.mdl
+similarity index 100%
+rename from assets/models/w_awp.mdl
+rename to assets/cstrike/models/w_awp.mdl
+diff --git a/assets/models/w_deagle.mdl b/assets/cstrike/models/w_deagle.mdl
+similarity index 100%
+rename from assets/models/w_deagle.mdl
+rename to assets/cstrike/models/w_deagle.mdl
+diff --git a/assets/models/w_elite.mdl b/assets/cstrike/models/w_elite.mdl
+similarity index 100%
+rename from assets/models/w_elite.mdl
+rename to assets/cstrike/models/w_elite.mdl
+diff --git a/assets/models/w_famas.mdl b/assets/cstrike/models/w_famas.mdl
+similarity index 100%
+rename from assets/models/w_famas.mdl
+rename to assets/cstrike/models/w_famas.mdl
+diff --git a/assets/models/w_fiveseven.mdl b/assets/cstrike/models/w_fiveseven.mdl
+similarity index 100%
+rename from assets/models/w_fiveseven.mdl
+rename to assets/cstrike/models/w_fiveseven.mdl
+diff --git a/assets/models/w_flashbang.mdl b/assets/cstrike/models/w_flashbang.mdl
+similarity index 100%
+rename from assets/models/w_flashbang.mdl
+rename to assets/cstrike/models/w_flashbang.mdl
+diff --git a/assets/models/w_g3sg1.mdl b/assets/cstrike/models/w_g3sg1.mdl
+similarity index 100%
+rename from assets/models/w_g3sg1.mdl
+rename to assets/cstrike/models/w_g3sg1.mdl
+diff --git a/assets/models/w_galil.mdl b/assets/cstrike/models/w_galil.mdl
+similarity index 100%
+rename from assets/models/w_galil.mdl
+rename to assets/cstrike/models/w_galil.mdl
+diff --git a/assets/models/w_glock18.mdl b/assets/cstrike/models/w_glock18.mdl
+similarity index 100%
+rename from assets/models/w_glock18.mdl
+rename to assets/cstrike/models/w_glock18.mdl
+diff --git a/assets/models/w_hegrenade.mdl b/assets/cstrike/models/w_hegrenade.mdl
+similarity index 100%
+rename from assets/models/w_hegrenade.mdl
+rename to assets/cstrike/models/w_hegrenade.mdl
+diff --git a/assets/models/w_knife.mdl b/assets/cstrike/models/w_knife.mdl
+similarity index 100%
+rename from assets/models/w_knife.mdl
+rename to assets/cstrike/models/w_knife.mdl
+diff --git a/assets/models/w_m249.mdl b/assets/cstrike/models/w_m249.mdl
+similarity index 100%
+rename from assets/models/w_m249.mdl
+rename to assets/cstrike/models/w_m249.mdl
+diff --git a/assets/models/w_m3.mdl b/assets/cstrike/models/w_m3.mdl
+similarity index 100%
+rename from assets/models/w_m3.mdl
+rename to assets/cstrike/models/w_m3.mdl
+diff --git a/assets/models/w_m4a1.mdl b/assets/cstrike/models/w_m4a1.mdl
+similarity index 100%
+rename from assets/models/w_m4a1.mdl
+rename to assets/cstrike/models/w_m4a1.mdl
+diff --git a/assets/models/w_mac10.mdl b/assets/cstrike/models/w_mac10.mdl
+similarity index 100%
+rename from assets/models/w_mac10.mdl
+rename to assets/cstrike/models/w_mac10.mdl
+diff --git a/assets/models/w_mp5.mdl b/assets/cstrike/models/w_mp5.mdl
+similarity index 100%
+rename from assets/models/w_mp5.mdl
+rename to assets/cstrike/models/w_mp5.mdl
+diff --git a/assets/models/w_p228.mdl b/assets/cstrike/models/w_p228.mdl
+similarity index 100%
+rename from assets/models/w_p228.mdl
+rename to assets/cstrike/models/w_p228.mdl
+diff --git a/assets/models/w_p90.mdl b/assets/cstrike/models/w_p90.mdl
+similarity index 100%
+rename from assets/models/w_p90.mdl
+rename to assets/cstrike/models/w_p90.mdl
+diff --git a/assets/models/w_scout.mdl b/assets/cstrike/models/w_scout.mdl
+similarity index 100%
+rename from assets/models/w_scout.mdl
+rename to assets/cstrike/models/w_scout.mdl
+diff --git a/assets/models/w_sg550.mdl b/assets/cstrike/models/w_sg550.mdl
+similarity index 100%
+rename from assets/models/w_sg550.mdl
+rename to assets/cstrike/models/w_sg550.mdl
+diff --git a/assets/models/w_sg552.mdl b/assets/cstrike/models/w_sg552.mdl
+similarity index 100%
+rename from assets/models/w_sg552.mdl
+rename to assets/cstrike/models/w_sg552.mdl
+diff --git a/assets/models/w_smokegrenade.mdl b/assets/cstrike/models/w_smokegrenade.mdl
+similarity index 100%
+rename from assets/models/w_smokegrenade.mdl
+rename to assets/cstrike/models/w_smokegrenade.mdl
+diff --git a/assets/models/w_tmp.mdl b/assets/cstrike/models/w_tmp.mdl
+similarity index 100%
+rename from assets/models/w_tmp.mdl
+rename to assets/cstrike/models/w_tmp.mdl
+diff --git a/assets/models/w_ump45.mdl b/assets/cstrike/models/w_ump45.mdl
+similarity index 100%
+rename from assets/models/w_ump45.mdl
+rename to assets/cstrike/models/w_ump45.mdl
+diff --git a/assets/models/w_usp.mdl b/assets/cstrike/models/w_usp.mdl
+similarity index 100%
+rename from assets/models/w_usp.mdl
+rename to assets/cstrike/models/w_usp.mdl
+diff --git a/assets/models/w_xm1014.mdl b/assets/cstrike/models/w_xm1014.mdl
+similarity index 100%
+rename from assets/models/w_xm1014.mdl
+rename to assets/cstrike/models/w_xm1014.mdl
+diff --git a/assets/resource/GameMenu.res b/assets/cstrike/resource/GameMenu.res
+similarity index 100%
+rename from assets/resource/GameMenu.res
+rename to assets/cstrike/resource/GameMenu.res
+diff --git a/assets/resource/OptionsSubMiscellaneous.res b/assets/cstrike/resource/OptionsSubMiscellaneous.res
+similarity index 100%
+rename from assets/resource/OptionsSubMiscellaneous.res
+rename to assets/cstrike/resource/OptionsSubMiscellaneous.res
+diff --git a/assets/resource/OptionsSubMouse.res b/assets/cstrike/resource/OptionsSubMouse.res
+similarity index 100%
+rename from assets/resource/OptionsSubMouse.res
+rename to assets/cstrike/resource/OptionsSubMouse.res
+diff --git a/assets/resource/OptionsSubMultiplayer.res b/assets/cstrike/resource/OptionsSubMultiplayer.res
+similarity index 100%
+rename from assets/resource/OptionsSubMultiplayer.res
+rename to assets/cstrike/resource/OptionsSubMultiplayer.res
+diff --git a/assets/resource/OptionsSubVideo.res b/assets/cstrike/resource/OptionsSubVideo.res
+similarity index 100%
+rename from assets/resource/OptionsSubVideo.res
+rename to assets/cstrike/resource/OptionsSubVideo.res
+diff --git a/assets/resource/OptionsSubVoice.res b/assets/cstrike/resource/OptionsSubVoice.res
+similarity index 100%
+rename from assets/resource/OptionsSubVoice.res
+rename to assets/cstrike/resource/OptionsSubVoice.res
+diff --git a/assets/resource/TrackerScheme.res b/assets/cstrike/resource/TrackerScheme.res
+similarity index 100%
+rename from assets/resource/TrackerScheme.res
+rename to assets/cstrike/resource/TrackerScheme.res
+diff --git a/assets/resource/TutorScheme.res b/assets/cstrike/resource/TutorScheme.res
+similarity index 100%
+rename from assets/resource/TutorScheme.res
+rename to assets/cstrike/resource/TutorScheme.res
+diff --git a/assets/resource/VideoAvancedDialog.res b/assets/cstrike/resource/VideoAvancedDialog.res
+similarity index 100%
+rename from assets/resource/VideoAvancedDialog.res
+rename to assets/cstrike/resource/VideoAvancedDialog.res
+diff --git a/assets/resource/background/bg_new-0.tga b/assets/cstrike/resource/background/bg_new-0.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-0.tga
+rename to assets/cstrike/resource/background/bg_new-0.tga
+diff --git a/assets/resource/background/bg_new-1.tga b/assets/cstrike/resource/background/bg_new-1.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-1.tga
+rename to assets/cstrike/resource/background/bg_new-1.tga
+diff --git a/assets/resource/background/bg_new-10.tga b/assets/cstrike/resource/background/bg_new-10.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-10.tga
+rename to assets/cstrike/resource/background/bg_new-10.tga
+diff --git a/assets/resource/background/bg_new-11.tga b/assets/cstrike/resource/background/bg_new-11.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-11.tga
+rename to assets/cstrike/resource/background/bg_new-11.tga
+diff --git a/assets/resource/background/bg_new-12.tga b/assets/cstrike/resource/background/bg_new-12.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-12.tga
+rename to assets/cstrike/resource/background/bg_new-12.tga
+diff --git a/assets/resource/background/bg_new-13.tga b/assets/cstrike/resource/background/bg_new-13.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-13.tga
+rename to assets/cstrike/resource/background/bg_new-13.tga
+diff --git a/assets/resource/background/bg_new-14.tga b/assets/cstrike/resource/background/bg_new-14.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-14.tga
+rename to assets/cstrike/resource/background/bg_new-14.tga
+diff --git a/assets/resource/background/bg_new-15.tga b/assets/cstrike/resource/background/bg_new-15.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-15.tga
+rename to assets/cstrike/resource/background/bg_new-15.tga
+diff --git a/assets/resource/background/bg_new-16.tga b/assets/cstrike/resource/background/bg_new-16.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-16.tga
+rename to assets/cstrike/resource/background/bg_new-16.tga
+diff --git a/assets/resource/background/bg_new-17.tga b/assets/cstrike/resource/background/bg_new-17.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-17.tga
+rename to assets/cstrike/resource/background/bg_new-17.tga
+diff --git a/assets/resource/background/bg_new-18.tga b/assets/cstrike/resource/background/bg_new-18.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-18.tga
+rename to assets/cstrike/resource/background/bg_new-18.tga
+diff --git a/assets/resource/background/bg_new-19.tga b/assets/cstrike/resource/background/bg_new-19.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-19.tga
+rename to assets/cstrike/resource/background/bg_new-19.tga
+diff --git a/assets/resource/background/bg_new-2.tga b/assets/cstrike/resource/background/bg_new-2.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-2.tga
+rename to assets/cstrike/resource/background/bg_new-2.tga
+diff --git a/assets/resource/background/bg_new-3.tga b/assets/cstrike/resource/background/bg_new-3.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-3.tga
+rename to assets/cstrike/resource/background/bg_new-3.tga
+diff --git a/assets/resource/background/bg_new-4.tga b/assets/cstrike/resource/background/bg_new-4.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-4.tga
+rename to assets/cstrike/resource/background/bg_new-4.tga
+diff --git a/assets/resource/background/bg_new-5.tga b/assets/cstrike/resource/background/bg_new-5.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-5.tga
+rename to assets/cstrike/resource/background/bg_new-5.tga
+diff --git a/assets/resource/background/bg_new-6.tga b/assets/cstrike/resource/background/bg_new-6.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-6.tga
+rename to assets/cstrike/resource/background/bg_new-6.tga
+diff --git a/assets/resource/background/bg_new-7.tga b/assets/cstrike/resource/background/bg_new-7.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-7.tga
+rename to assets/cstrike/resource/background/bg_new-7.tga
+diff --git a/assets/resource/background/bg_new-8.tga b/assets/cstrike/resource/background/bg_new-8.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-8.tga
+rename to assets/cstrike/resource/background/bg_new-8.tga
+diff --git a/assets/resource/background/bg_new-9.tga b/assets/cstrike/resource/background/bg_new-9.tga
+similarity index 100%
+rename from assets/resource/background/bg_new-9.tga
+rename to assets/cstrike/resource/background/bg_new-9.tga
+diff --git a/assets/resource/menu.ttf b/assets/cstrike/resource/menu.ttf
+similarity index 100%
+rename from assets/resource/menu.ttf
+rename to assets/cstrike/resource/menu.ttf
+diff --git a/assets/resource/menu_font_license.txt b/assets/cstrike/resource/menu_font_license.txt
+similarity index 100%
+rename from assets/resource/menu_font_license.txt
+rename to assets/cstrike/resource/menu_font_license.txt
+diff --git a/assets/scope/ne.png b/assets/cstrike/scope/ne.png
+similarity index 100%
+rename from assets/scope/ne.png
+rename to assets/cstrike/scope/ne.png
+diff --git a/assets/scope/nw.png b/assets/cstrike/scope/nw.png
+similarity index 100%
+rename from assets/scope/nw.png
+rename to assets/cstrike/scope/nw.png
+diff --git a/assets/scope/se.png b/assets/cstrike/scope/se.png
+similarity index 100%
+rename from assets/scope/se.png
+rename to assets/cstrike/scope/se.png
+diff --git a/assets/scope/sw.png b/assets/cstrike/scope/sw.png
+similarity index 100%
+rename from assets/scope/sw.png
+rename to assets/cstrike/scope/sw.png
+diff --git a/assets/sky/des/bk.png b/assets/cstrike/sky/des/bk.png
+similarity index 100%
+rename from assets/sky/des/bk.png
+rename to assets/cstrike/sky/des/bk.png
+diff --git a/assets/sky/des/dn.png b/assets/cstrike/sky/des/dn.png
+similarity index 100%
+rename from assets/sky/des/dn.png
+rename to assets/cstrike/sky/des/dn.png
+diff --git a/assets/sky/des/ft.png b/assets/cstrike/sky/des/ft.png
+similarity index 100%
+rename from assets/sky/des/ft.png
+rename to assets/cstrike/sky/des/ft.png
+diff --git a/assets/sky/des/lf.png b/assets/cstrike/sky/des/lf.png
+similarity index 100%
+rename from assets/sky/des/lf.png
+rename to assets/cstrike/sky/des/lf.png
+diff --git a/assets/sky/des/rt.png b/assets/cstrike/sky/des/rt.png
+similarity index 100%
+rename from assets/sky/des/rt.png
+rename to assets/cstrike/sky/des/rt.png
+diff --git a/assets/sky/des/up.png b/assets/cstrike/sky/des/up.png
+similarity index 100%
+rename from assets/sky/des/up.png
+rename to assets/cstrike/sky/des/up.png
+diff --git a/assets/sound/player/bhit_flesh-1.wav b/assets/cstrike/sound/player/bhit_flesh-1.wav
+similarity index 100%
+rename from assets/sound/player/bhit_flesh-1.wav
+rename to assets/cstrike/sound/player/bhit_flesh-1.wav
+diff --git a/assets/sound/player/bhit_flesh-2.wav b/assets/cstrike/sound/player/bhit_flesh-2.wav
+similarity index 100%
+rename from assets/sound/player/bhit_flesh-2.wav
+rename to assets/cstrike/sound/player/bhit_flesh-2.wav
+diff --git a/assets/sound/player/bhit_flesh-3.wav b/assets/cstrike/sound/player/bhit_flesh-3.wav
+similarity index 100%
+rename from assets/sound/player/bhit_flesh-3.wav
+rename to assets/cstrike/sound/player/bhit_flesh-3.wav
+diff --git a/assets/sound/player/bhit_helmet-1.wav b/assets/cstrike/sound/player/bhit_helmet-1.wav
+similarity index 100%
+rename from assets/sound/player/bhit_helmet-1.wav
+rename to assets/cstrike/sound/player/bhit_helmet-1.wav
+diff --git a/assets/sound/player/bhit_kevlar-1.wav b/assets/cstrike/sound/player/bhit_kevlar-1.wav
+similarity index 100%
+rename from assets/sound/player/bhit_kevlar-1.wav
+rename to assets/cstrike/sound/player/bhit_kevlar-1.wav
+diff --git a/assets/sound/player/breathe1.wav b/assets/cstrike/sound/player/breathe1.wav
+similarity index 100%
+rename from assets/sound/player/breathe1.wav
+rename to assets/cstrike/sound/player/breathe1.wav
+diff --git a/assets/sound/player/breathe2.wav b/assets/cstrike/sound/player/breathe2.wav
+similarity index 100%
+rename from assets/sound/player/breathe2.wav
+rename to assets/cstrike/sound/player/breathe2.wav
+diff --git a/assets/sound/player/death6.wav b/assets/cstrike/sound/player/death6.wav
+similarity index 100%
+rename from assets/sound/player/death6.wav
+rename to assets/cstrike/sound/player/death6.wav
+diff --git a/assets/sound/player/die1.wav b/assets/cstrike/sound/player/die1.wav
+similarity index 100%
+rename from assets/sound/player/die1.wav
+rename to assets/cstrike/sound/player/die1.wav
+diff --git a/assets/sound/player/die2.wav b/assets/cstrike/sound/player/die2.wav
+similarity index 100%
+rename from assets/sound/player/die2.wav
+rename to assets/cstrike/sound/player/die2.wav
+diff --git a/assets/sound/player/die3.wav b/assets/cstrike/sound/player/die3.wav
+similarity index 100%
+rename from assets/sound/player/die3.wav
+rename to assets/cstrike/sound/player/die3.wav
+diff --git a/assets/sound/player/headshot.wav b/assets/cstrike/sound/player/headshot.wav
+similarity index 100%
+rename from assets/sound/player/headshot.wav
+rename to assets/cstrike/sound/player/headshot.wav
+diff --git a/assets/sound/player/headshot1.wav b/assets/cstrike/sound/player/headshot1.wav
+similarity index 100%
+rename from assets/sound/player/headshot1.wav
+rename to assets/cstrike/sound/player/headshot1.wav
+diff --git a/assets/sound/player/headshot2.wav b/assets/cstrike/sound/player/headshot2.wav
+similarity index 100%
+rename from assets/sound/player/headshot2.wav
+rename to assets/cstrike/sound/player/headshot2.wav
+diff --git a/assets/sound/player/headshot3.wav b/assets/cstrike/sound/player/headshot3.wav
+similarity index 100%
+rename from assets/sound/player/headshot3.wav
+rename to assets/cstrike/sound/player/headshot3.wav
+diff --git a/assets/sound/player/pl_die1.wav b/assets/cstrike/sound/player/pl_die1.wav
+similarity index 100%
+rename from assets/sound/player/pl_die1.wav
+rename to assets/cstrike/sound/player/pl_die1.wav
+diff --git a/assets/sound/player/pl_dirt1.wav b/assets/cstrike/sound/player/pl_dirt1.wav
+similarity index 100%
+rename from assets/sound/player/pl_dirt1.wav
+rename to assets/cstrike/sound/player/pl_dirt1.wav
+diff --git a/assets/sound/player/pl_dirt2.wav b/assets/cstrike/sound/player/pl_dirt2.wav
+similarity index 100%
+rename from assets/sound/player/pl_dirt2.wav
+rename to assets/cstrike/sound/player/pl_dirt2.wav
+diff --git a/assets/sound/player/pl_dirt3.wav b/assets/cstrike/sound/player/pl_dirt3.wav
+similarity index 100%
+rename from assets/sound/player/pl_dirt3.wav
+rename to assets/cstrike/sound/player/pl_dirt3.wav
+diff --git a/assets/sound/player/pl_dirt4.wav b/assets/cstrike/sound/player/pl_dirt4.wav
+similarity index 100%
+rename from assets/sound/player/pl_dirt4.wav
+rename to assets/cstrike/sound/player/pl_dirt4.wav
+diff --git a/assets/sound/player/pl_duct1.wav b/assets/cstrike/sound/player/pl_duct1.wav
+similarity index 100%
+rename from assets/sound/player/pl_duct1.wav
+rename to assets/cstrike/sound/player/pl_duct1.wav
+diff --git a/assets/sound/player/pl_duct2.wav b/assets/cstrike/sound/player/pl_duct2.wav
+similarity index 100%
+rename from assets/sound/player/pl_duct2.wav
+rename to assets/cstrike/sound/player/pl_duct2.wav
+diff --git a/assets/sound/player/pl_duct3.wav b/assets/cstrike/sound/player/pl_duct3.wav
+similarity index 100%
+rename from assets/sound/player/pl_duct3.wav
+rename to assets/cstrike/sound/player/pl_duct3.wav
+diff --git a/assets/sound/player/pl_duct4.wav b/assets/cstrike/sound/player/pl_duct4.wav
+similarity index 100%
+rename from assets/sound/player/pl_duct4.wav
+rename to assets/cstrike/sound/player/pl_duct4.wav
+diff --git a/assets/sound/player/pl_fallpain1.wav b/assets/cstrike/sound/player/pl_fallpain1.wav
+similarity index 100%
+rename from assets/sound/player/pl_fallpain1.wav
+rename to assets/cstrike/sound/player/pl_fallpain1.wav
+diff --git a/assets/sound/player/pl_fallpain2.wav b/assets/cstrike/sound/player/pl_fallpain2.wav
+similarity index 100%
+rename from assets/sound/player/pl_fallpain2.wav
+rename to assets/cstrike/sound/player/pl_fallpain2.wav
+diff --git a/assets/sound/player/pl_fallpain3.wav b/assets/cstrike/sound/player/pl_fallpain3.wav
+similarity index 100%
+rename from assets/sound/player/pl_fallpain3.wav
+rename to assets/cstrike/sound/player/pl_fallpain3.wav
+diff --git a/assets/sound/player/pl_grate1.wav b/assets/cstrike/sound/player/pl_grate1.wav
+similarity index 100%
+rename from assets/sound/player/pl_grate1.wav
+rename to assets/cstrike/sound/player/pl_grate1.wav
+diff --git a/assets/sound/player/pl_grate2.wav b/assets/cstrike/sound/player/pl_grate2.wav
+similarity index 100%
+rename from assets/sound/player/pl_grate2.wav
+rename to assets/cstrike/sound/player/pl_grate2.wav
+diff --git a/assets/sound/player/pl_grate3.wav b/assets/cstrike/sound/player/pl_grate3.wav
+similarity index 100%
+rename from assets/sound/player/pl_grate3.wav
+rename to assets/cstrike/sound/player/pl_grate3.wav
+diff --git a/assets/sound/player/pl_grate4.wav b/assets/cstrike/sound/player/pl_grate4.wav
+similarity index 100%
+rename from assets/sound/player/pl_grate4.wav
+rename to assets/cstrike/sound/player/pl_grate4.wav
+diff --git a/assets/sound/player/pl_jump1.wav b/assets/cstrike/sound/player/pl_jump1.wav
+similarity index 100%
+rename from assets/sound/player/pl_jump1.wav
+rename to assets/cstrike/sound/player/pl_jump1.wav
+diff --git a/assets/sound/player/pl_jump2.wav b/assets/cstrike/sound/player/pl_jump2.wav
+similarity index 100%
+rename from assets/sound/player/pl_jump2.wav
+rename to assets/cstrike/sound/player/pl_jump2.wav
+diff --git a/assets/sound/player/pl_ladder1.wav b/assets/cstrike/sound/player/pl_ladder1.wav
+similarity index 100%
+rename from assets/sound/player/pl_ladder1.wav
+rename to assets/cstrike/sound/player/pl_ladder1.wav
+diff --git a/assets/sound/player/pl_ladder2.wav b/assets/cstrike/sound/player/pl_ladder2.wav
+similarity index 100%
+rename from assets/sound/player/pl_ladder2.wav
+rename to assets/cstrike/sound/player/pl_ladder2.wav
+diff --git a/assets/sound/player/pl_ladder3.wav b/assets/cstrike/sound/player/pl_ladder3.wav
+similarity index 100%
+rename from assets/sound/player/pl_ladder3.wav
+rename to assets/cstrike/sound/player/pl_ladder3.wav
+diff --git a/assets/sound/player/pl_ladder4.wav b/assets/cstrike/sound/player/pl_ladder4.wav
+similarity index 100%
+rename from assets/sound/player/pl_ladder4.wav
+rename to assets/cstrike/sound/player/pl_ladder4.wav
+diff --git a/assets/sound/player/pl_metal1.wav b/assets/cstrike/sound/player/pl_metal1.wav
+similarity index 100%
+rename from assets/sound/player/pl_metal1.wav
+rename to assets/cstrike/sound/player/pl_metal1.wav
+diff --git a/assets/sound/player/pl_metal2.wav b/assets/cstrike/sound/player/pl_metal2.wav
+similarity index 100%
+rename from assets/sound/player/pl_metal2.wav
+rename to assets/cstrike/sound/player/pl_metal2.wav
+diff --git a/assets/sound/player/pl_metal3.wav b/assets/cstrike/sound/player/pl_metal3.wav
+similarity index 100%
+rename from assets/sound/player/pl_metal3.wav
+rename to assets/cstrike/sound/player/pl_metal3.wav
+diff --git a/assets/sound/player/pl_metal4.wav b/assets/cstrike/sound/player/pl_metal4.wav
+similarity index 100%
+rename from assets/sound/player/pl_metal4.wav
+rename to assets/cstrike/sound/player/pl_metal4.wav
+diff --git a/assets/sound/player/pl_pain2.wav b/assets/cstrike/sound/player/pl_pain2.wav
+similarity index 100%
+rename from assets/sound/player/pl_pain2.wav
+rename to assets/cstrike/sound/player/pl_pain2.wav
+diff --git a/assets/sound/player/pl_pain4.wav b/assets/cstrike/sound/player/pl_pain4.wav
+similarity index 100%
+rename from assets/sound/player/pl_pain4.wav
+rename to assets/cstrike/sound/player/pl_pain4.wav
+diff --git a/assets/sound/player/pl_pain5.wav b/assets/cstrike/sound/player/pl_pain5.wav
+similarity index 100%
+rename from assets/sound/player/pl_pain5.wav
+rename to assets/cstrike/sound/player/pl_pain5.wav
+diff --git a/assets/sound/player/pl_pain6.wav b/assets/cstrike/sound/player/pl_pain6.wav
+similarity index 100%
+rename from assets/sound/player/pl_pain6.wav
+rename to assets/cstrike/sound/player/pl_pain6.wav
+diff --git a/assets/sound/player/pl_pain7.wav b/assets/cstrike/sound/player/pl_pain7.wav
+similarity index 100%
+rename from assets/sound/player/pl_pain7.wav
+rename to assets/cstrike/sound/player/pl_pain7.wav
+diff --git a/assets/sound/player/pl_shell1.wav b/assets/cstrike/sound/player/pl_shell1.wav
+similarity index 100%
+rename from assets/sound/player/pl_shell1.wav
+rename to assets/cstrike/sound/player/pl_shell1.wav
+diff --git a/assets/sound/player/pl_shot1.wav b/assets/cstrike/sound/player/pl_shot1.wav
+similarity index 100%
+rename from assets/sound/player/pl_shot1.wav
+rename to assets/cstrike/sound/player/pl_shot1.wav
+diff --git a/assets/sound/player/pl_slosh1.wav b/assets/cstrike/sound/player/pl_slosh1.wav
+similarity index 100%
+rename from assets/sound/player/pl_slosh1.wav
+rename to assets/cstrike/sound/player/pl_slosh1.wav
+diff --git a/assets/sound/player/pl_slosh2.wav b/assets/cstrike/sound/player/pl_slosh2.wav
+similarity index 100%
+rename from assets/sound/player/pl_slosh2.wav
+rename to assets/cstrike/sound/player/pl_slosh2.wav
+diff --git a/assets/sound/player/pl_slosh3.wav b/assets/cstrike/sound/player/pl_slosh3.wav
+similarity index 100%
+rename from assets/sound/player/pl_slosh3.wav
+rename to assets/cstrike/sound/player/pl_slosh3.wav
+diff --git a/assets/sound/player/pl_slosh4.wav b/assets/cstrike/sound/player/pl_slosh4.wav
+similarity index 100%
+rename from assets/sound/player/pl_slosh4.wav
+rename to assets/cstrike/sound/player/pl_slosh4.wav
+diff --git a/assets/sound/player/pl_snow1.wav b/assets/cstrike/sound/player/pl_snow1.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow1.wav
+rename to assets/cstrike/sound/player/pl_snow1.wav
+diff --git a/assets/sound/player/pl_snow2.wav b/assets/cstrike/sound/player/pl_snow2.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow2.wav
+rename to assets/cstrike/sound/player/pl_snow2.wav
+diff --git a/assets/sound/player/pl_snow3.wav b/assets/cstrike/sound/player/pl_snow3.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow3.wav
+rename to assets/cstrike/sound/player/pl_snow3.wav
+diff --git a/assets/sound/player/pl_snow4.wav b/assets/cstrike/sound/player/pl_snow4.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow4.wav
+rename to assets/cstrike/sound/player/pl_snow4.wav
+diff --git a/assets/sound/player/pl_snow5.wav b/assets/cstrike/sound/player/pl_snow5.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow5.wav
+rename to assets/cstrike/sound/player/pl_snow5.wav
+diff --git a/assets/sound/player/pl_snow6.wav b/assets/cstrike/sound/player/pl_snow6.wav
+similarity index 100%
+rename from assets/sound/player/pl_snow6.wav
+rename to assets/cstrike/sound/player/pl_snow6.wav
+diff --git a/assets/sound/player/pl_step1.wav b/assets/cstrike/sound/player/pl_step1.wav
+similarity index 100%
+rename from assets/sound/player/pl_step1.wav
+rename to assets/cstrike/sound/player/pl_step1.wav
+diff --git a/assets/sound/player/pl_step2.wav b/assets/cstrike/sound/player/pl_step2.wav
+similarity index 100%
+rename from assets/sound/player/pl_step2.wav
+rename to assets/cstrike/sound/player/pl_step2.wav
+diff --git a/assets/sound/player/pl_step3.wav b/assets/cstrike/sound/player/pl_step3.wav
+similarity index 100%
+rename from assets/sound/player/pl_step3.wav
+rename to assets/cstrike/sound/player/pl_step3.wav
+diff --git a/assets/sound/player/pl_step4.wav b/assets/cstrike/sound/player/pl_step4.wav
+similarity index 100%
+rename from assets/sound/player/pl_step4.wav
+rename to assets/cstrike/sound/player/pl_step4.wav
+diff --git a/assets/sound/player/pl_swim1.wav b/assets/cstrike/sound/player/pl_swim1.wav
+similarity index 100%
+rename from assets/sound/player/pl_swim1.wav
+rename to assets/cstrike/sound/player/pl_swim1.wav
+diff --git a/assets/sound/player/pl_swim2.wav b/assets/cstrike/sound/player/pl_swim2.wav
+similarity index 100%
+rename from assets/sound/player/pl_swim2.wav
+rename to assets/cstrike/sound/player/pl_swim2.wav
+diff --git a/assets/sound/player/pl_swim3.wav b/assets/cstrike/sound/player/pl_swim3.wav
+similarity index 100%
+rename from assets/sound/player/pl_swim3.wav
+rename to assets/cstrike/sound/player/pl_swim3.wav
+diff --git a/assets/sound/player/pl_swim4.wav b/assets/cstrike/sound/player/pl_swim4.wav
+similarity index 100%
+rename from assets/sound/player/pl_swim4.wav
+rename to assets/cstrike/sound/player/pl_swim4.wav
+diff --git a/assets/sound/player/pl_tile1.wav b/assets/cstrike/sound/player/pl_tile1.wav
+similarity index 100%
+rename from assets/sound/player/pl_tile1.wav
+rename to assets/cstrike/sound/player/pl_tile1.wav
+diff --git a/assets/sound/player/pl_tile2.wav b/assets/cstrike/sound/player/pl_tile2.wav
+similarity index 100%
+rename from assets/sound/player/pl_tile2.wav
+rename to assets/cstrike/sound/player/pl_tile2.wav
+diff --git a/assets/sound/player/pl_tile3.wav b/assets/cstrike/sound/player/pl_tile3.wav
+similarity index 100%
+rename from assets/sound/player/pl_tile3.wav
+rename to assets/cstrike/sound/player/pl_tile3.wav
+diff --git a/assets/sound/player/pl_tile4.wav b/assets/cstrike/sound/player/pl_tile4.wav
+similarity index 100%
+rename from assets/sound/player/pl_tile4.wav
+rename to assets/cstrike/sound/player/pl_tile4.wav
+diff --git a/assets/sound/player/pl_tile5.wav b/assets/cstrike/sound/player/pl_tile5.wav
+similarity index 100%
+rename from assets/sound/player/pl_tile5.wav
+rename to assets/cstrike/sound/player/pl_tile5.wav
+diff --git a/assets/sound/player/pl_wade1.wav b/assets/cstrike/sound/player/pl_wade1.wav
+similarity index 100%
+rename from assets/sound/player/pl_wade1.wav
+rename to assets/cstrike/sound/player/pl_wade1.wav
+diff --git a/assets/sound/player/pl_wade2.wav b/assets/cstrike/sound/player/pl_wade2.wav
+similarity index 100%
+rename from assets/sound/player/pl_wade2.wav
+rename to assets/cstrike/sound/player/pl_wade2.wav
+diff --git a/assets/sound/player/pl_wade3.wav b/assets/cstrike/sound/player/pl_wade3.wav
+similarity index 100%
+rename from assets/sound/player/pl_wade3.wav
+rename to assets/cstrike/sound/player/pl_wade3.wav
+diff --git a/assets/sound/player/pl_wade4.wav b/assets/cstrike/sound/player/pl_wade4.wav
+similarity index 100%
+rename from assets/sound/player/pl_wade4.wav
+rename to assets/cstrike/sound/player/pl_wade4.wav
+diff --git a/assets/sound/player/sprayer.wav b/assets/cstrike/sound/player/sprayer.wav
+similarity index 100%
+rename from assets/sound/player/sprayer.wav
+rename to assets/cstrike/sound/player/sprayer.wav
+diff --git a/assets/sound/weapons/ak47-1.wav b/assets/cstrike/sound/weapons/ak47-1.wav
+similarity index 100%
+rename from assets/sound/weapons/ak47-1.wav
+rename to assets/cstrike/sound/weapons/ak47-1.wav
+diff --git a/assets/sound/weapons/ak47-2.wav b/assets/cstrike/sound/weapons/ak47-2.wav
+similarity index 100%
+rename from assets/sound/weapons/ak47-2.wav
+rename to assets/cstrike/sound/weapons/ak47-2.wav
+diff --git a/assets/sound/weapons/ak47_boltpull.wav b/assets/cstrike/sound/weapons/ak47_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/ak47_boltpull.wav
+rename to assets/cstrike/sound/weapons/ak47_boltpull.wav
+diff --git a/assets/sound/weapons/ak47_clipin.wav b/assets/cstrike/sound/weapons/ak47_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/ak47_clipin.wav
+rename to assets/cstrike/sound/weapons/ak47_clipin.wav
+diff --git a/assets/sound/weapons/ak47_clipout.wav b/assets/cstrike/sound/weapons/ak47_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/ak47_clipout.wav
+rename to assets/cstrike/sound/weapons/ak47_clipout.wav
+diff --git a/assets/sound/weapons/aug-1.wav b/assets/cstrike/sound/weapons/aug-1.wav
+similarity index 100%
+rename from assets/sound/weapons/aug-1.wav
+rename to assets/cstrike/sound/weapons/aug-1.wav
+diff --git a/assets/sound/weapons/aug_boltpull.wav b/assets/cstrike/sound/weapons/aug_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/aug_boltpull.wav
+rename to assets/cstrike/sound/weapons/aug_boltpull.wav
+diff --git a/assets/sound/weapons/aug_boltslap.wav b/assets/cstrike/sound/weapons/aug_boltslap.wav
+similarity index 100%
+rename from assets/sound/weapons/aug_boltslap.wav
+rename to assets/cstrike/sound/weapons/aug_boltslap.wav
+diff --git a/assets/sound/weapons/aug_clipin.wav b/assets/cstrike/sound/weapons/aug_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/aug_clipin.wav
+rename to assets/cstrike/sound/weapons/aug_clipin.wav
+diff --git a/assets/sound/weapons/aug_clipout.wav b/assets/cstrike/sound/weapons/aug_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/aug_clipout.wav
+rename to assets/cstrike/sound/weapons/aug_clipout.wav
+diff --git a/assets/sound/weapons/aug_forearm.wav b/assets/cstrike/sound/weapons/aug_forearm.wav
+similarity index 100%
+rename from assets/sound/weapons/aug_forearm.wav
+rename to assets/cstrike/sound/weapons/aug_forearm.wav
+diff --git a/assets/sound/weapons/awp1.wav b/assets/cstrike/sound/weapons/awp1.wav
+similarity index 100%
+rename from assets/sound/weapons/awp1.wav
+rename to assets/cstrike/sound/weapons/awp1.wav
+diff --git a/assets/sound/weapons/awp_clipin.wav b/assets/cstrike/sound/weapons/awp_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/awp_clipin.wav
+rename to assets/cstrike/sound/weapons/awp_clipin.wav
+diff --git a/assets/sound/weapons/awp_clipout.wav b/assets/cstrike/sound/weapons/awp_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/awp_clipout.wav
+rename to assets/cstrike/sound/weapons/awp_clipout.wav
+diff --git a/assets/sound/weapons/awp_deploy.wav b/assets/cstrike/sound/weapons/awp_deploy.wav
+similarity index 100%
+rename from assets/sound/weapons/awp_deploy.wav
+rename to assets/cstrike/sound/weapons/awp_deploy.wav
+diff --git a/assets/sound/weapons/boltdown.wav b/assets/cstrike/sound/weapons/boltdown.wav
+similarity index 100%
+rename from assets/sound/weapons/boltdown.wav
+rename to assets/cstrike/sound/weapons/boltdown.wav
+diff --git a/assets/sound/weapons/boltpull1.wav b/assets/cstrike/sound/weapons/boltpull1.wav
+similarity index 100%
+rename from assets/sound/weapons/boltpull1.wav
+rename to assets/cstrike/sound/weapons/boltpull1.wav
+diff --git a/assets/sound/weapons/boltup.wav b/assets/cstrike/sound/weapons/boltup.wav
+similarity index 100%
+rename from assets/sound/weapons/boltup.wav
+rename to assets/cstrike/sound/weapons/boltup.wav
+diff --git a/assets/sound/weapons/c4_beep1.wav b/assets/cstrike/sound/weapons/c4_beep1.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_beep1.wav
+rename to assets/cstrike/sound/weapons/c4_beep1.wav
+diff --git a/assets/sound/weapons/c4_beep2.wav b/assets/cstrike/sound/weapons/c4_beep2.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_beep2.wav
+rename to assets/cstrike/sound/weapons/c4_beep2.wav
+diff --git a/assets/sound/weapons/c4_beep3.wav b/assets/cstrike/sound/weapons/c4_beep3.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_beep3.wav
+rename to assets/cstrike/sound/weapons/c4_beep3.wav
+diff --git a/assets/sound/weapons/c4_beep4.wav b/assets/cstrike/sound/weapons/c4_beep4.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_beep4.wav
+rename to assets/cstrike/sound/weapons/c4_beep4.wav
+diff --git a/assets/sound/weapons/c4_beep5.wav b/assets/cstrike/sound/weapons/c4_beep5.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_beep5.wav
+rename to assets/cstrike/sound/weapons/c4_beep5.wav
+diff --git a/assets/sound/weapons/c4_click.wav b/assets/cstrike/sound/weapons/c4_click.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_click.wav
+rename to assets/cstrike/sound/weapons/c4_click.wav
+diff --git a/assets/sound/weapons/c4_disarm.wav b/assets/cstrike/sound/weapons/c4_disarm.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_disarm.wav
+rename to assets/cstrike/sound/weapons/c4_disarm.wav
+diff --git a/assets/sound/weapons/c4_disarmed.wav b/assets/cstrike/sound/weapons/c4_disarmed.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_disarmed.wav
+rename to assets/cstrike/sound/weapons/c4_disarmed.wav
+diff --git a/assets/sound/weapons/c4_explode1.wav b/assets/cstrike/sound/weapons/c4_explode1.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_explode1.wav
+rename to assets/cstrike/sound/weapons/c4_explode1.wav
+diff --git a/assets/sound/weapons/c4_plant.wav b/assets/cstrike/sound/weapons/c4_plant.wav
+similarity index 100%
+rename from assets/sound/weapons/c4_plant.wav
+rename to assets/cstrike/sound/weapons/c4_plant.wav
+diff --git a/assets/sound/weapons/clipin1.wav b/assets/cstrike/sound/weapons/clipin1.wav
+similarity index 100%
+rename from assets/sound/weapons/clipin1.wav
+rename to assets/cstrike/sound/weapons/clipin1.wav
+diff --git a/assets/sound/weapons/clipout1.wav b/assets/cstrike/sound/weapons/clipout1.wav
+similarity index 100%
+rename from assets/sound/weapons/clipout1.wav
+rename to assets/cstrike/sound/weapons/clipout1.wav
+diff --git a/assets/sound/weapons/de_clipin.wav b/assets/cstrike/sound/weapons/de_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/de_clipin.wav
+rename to assets/cstrike/sound/weapons/de_clipin.wav
+diff --git a/assets/sound/weapons/de_clipout.wav b/assets/cstrike/sound/weapons/de_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/de_clipout.wav
+rename to assets/cstrike/sound/weapons/de_clipout.wav
+diff --git a/assets/sound/weapons/de_deploy.wav b/assets/cstrike/sound/weapons/de_deploy.wav
+similarity index 100%
+rename from assets/sound/weapons/de_deploy.wav
+rename to assets/cstrike/sound/weapons/de_deploy.wav
+diff --git a/assets/sound/weapons/deagle-1.wav b/assets/cstrike/sound/weapons/deagle-1.wav
+similarity index 100%
+rename from assets/sound/weapons/deagle-1.wav
+rename to assets/cstrike/sound/weapons/deagle-1.wav
+diff --git a/assets/sound/weapons/deagle-2.wav b/assets/cstrike/sound/weapons/deagle-2.wav
+similarity index 100%
+rename from assets/sound/weapons/deagle-2.wav
+rename to assets/cstrike/sound/weapons/deagle-2.wav
+diff --git a/assets/sound/weapons/dryfire_pistol.wav b/assets/cstrike/sound/weapons/dryfire_pistol.wav
+similarity index 100%
+rename from assets/sound/weapons/dryfire_pistol.wav
+rename to assets/cstrike/sound/weapons/dryfire_pistol.wav
+diff --git a/assets/sound/weapons/dryfire_rifle.wav b/assets/cstrike/sound/weapons/dryfire_rifle.wav
+similarity index 100%
+rename from assets/sound/weapons/dryfire_rifle.wav
+rename to assets/cstrike/sound/weapons/dryfire_rifle.wav
+diff --git a/assets/sound/weapons/elite_clipout.wav b/assets/cstrike/sound/weapons/elite_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_clipout.wav
+rename to assets/cstrike/sound/weapons/elite_clipout.wav
+diff --git a/assets/sound/weapons/elite_deploy.wav b/assets/cstrike/sound/weapons/elite_deploy.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_deploy.wav
+rename to assets/cstrike/sound/weapons/elite_deploy.wav
+diff --git a/assets/sound/weapons/elite_fire.wav b/assets/cstrike/sound/weapons/elite_fire.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_fire.wav
+rename to assets/cstrike/sound/weapons/elite_fire.wav
+diff --git a/assets/sound/weapons/elite_leftclipin.wav b/assets/cstrike/sound/weapons/elite_leftclipin.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_leftclipin.wav
+rename to assets/cstrike/sound/weapons/elite_leftclipin.wav
+diff --git a/assets/sound/weapons/elite_reloadstart.wav b/assets/cstrike/sound/weapons/elite_reloadstart.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_reloadstart.wav
+rename to assets/cstrike/sound/weapons/elite_reloadstart.wav
+diff --git a/assets/sound/weapons/elite_rightclipin.wav b/assets/cstrike/sound/weapons/elite_rightclipin.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_rightclipin.wav
+rename to assets/cstrike/sound/weapons/elite_rightclipin.wav
+diff --git a/assets/sound/weapons/elite_sliderelease.wav b/assets/cstrike/sound/weapons/elite_sliderelease.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_sliderelease.wav
+rename to assets/cstrike/sound/weapons/elite_sliderelease.wav
+diff --git a/assets/sound/weapons/elite_twirl.wav b/assets/cstrike/sound/weapons/elite_twirl.wav
+similarity index 100%
+rename from assets/sound/weapons/elite_twirl.wav
+rename to assets/cstrike/sound/weapons/elite_twirl.wav
+diff --git a/assets/sound/weapons/famas-1.wav b/assets/cstrike/sound/weapons/famas-1.wav
+similarity index 100%
+rename from assets/sound/weapons/famas-1.wav
+rename to assets/cstrike/sound/weapons/famas-1.wav
+diff --git a/assets/sound/weapons/famas-2.wav b/assets/cstrike/sound/weapons/famas-2.wav
+similarity index 100%
+rename from assets/sound/weapons/famas-2.wav
+rename to assets/cstrike/sound/weapons/famas-2.wav
+diff --git a/assets/sound/weapons/famas-burst.wav b/assets/cstrike/sound/weapons/famas-burst.wav
+similarity index 100%
+rename from assets/sound/weapons/famas-burst.wav
+rename to assets/cstrike/sound/weapons/famas-burst.wav
+diff --git a/assets/sound/weapons/famas_boltpull.wav b/assets/cstrike/sound/weapons/famas_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/famas_boltpull.wav
+rename to assets/cstrike/sound/weapons/famas_boltpull.wav
+diff --git a/assets/sound/weapons/famas_boltslap.wav b/assets/cstrike/sound/weapons/famas_boltslap.wav
+similarity index 100%
+rename from assets/sound/weapons/famas_boltslap.wav
+rename to assets/cstrike/sound/weapons/famas_boltslap.wav
+diff --git a/assets/sound/weapons/famas_clipin.wav b/assets/cstrike/sound/weapons/famas_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/famas_clipin.wav
+rename to assets/cstrike/sound/weapons/famas_clipin.wav
+diff --git a/assets/sound/weapons/famas_clipout.wav b/assets/cstrike/sound/weapons/famas_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/famas_clipout.wav
+rename to assets/cstrike/sound/weapons/famas_clipout.wav
+diff --git a/assets/sound/weapons/famas_forearm.wav b/assets/cstrike/sound/weapons/famas_forearm.wav
+similarity index 100%
+rename from assets/sound/weapons/famas_forearm.wav
+rename to assets/cstrike/sound/weapons/famas_forearm.wav
+diff --git a/assets/sound/weapons/fiveseven-1.wav b/assets/cstrike/sound/weapons/fiveseven-1.wav
+similarity index 100%
+rename from assets/sound/weapons/fiveseven-1.wav
+rename to assets/cstrike/sound/weapons/fiveseven-1.wav
+diff --git a/assets/sound/weapons/fiveseven_clipin.wav b/assets/cstrike/sound/weapons/fiveseven_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/fiveseven_clipin.wav
+rename to assets/cstrike/sound/weapons/fiveseven_clipin.wav
+diff --git a/assets/sound/weapons/fiveseven_clipout.wav b/assets/cstrike/sound/weapons/fiveseven_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/fiveseven_clipout.wav
+rename to assets/cstrike/sound/weapons/fiveseven_clipout.wav
+diff --git a/assets/sound/weapons/fiveseven_slidepull.wav b/assets/cstrike/sound/weapons/fiveseven_slidepull.wav
+similarity index 100%
+rename from assets/sound/weapons/fiveseven_slidepull.wav
+rename to assets/cstrike/sound/weapons/fiveseven_slidepull.wav
+diff --git a/assets/sound/weapons/fiveseven_sliderelease.wav b/assets/cstrike/sound/weapons/fiveseven_sliderelease.wav
+similarity index 100%
+rename from assets/sound/weapons/fiveseven_sliderelease.wav
+rename to assets/cstrike/sound/weapons/fiveseven_sliderelease.wav
+diff --git a/assets/sound/weapons/flashbang-1.wav b/assets/cstrike/sound/weapons/flashbang-1.wav
+similarity index 100%
+rename from assets/sound/weapons/flashbang-1.wav
+rename to assets/cstrike/sound/weapons/flashbang-1.wav
+diff --git a/assets/sound/weapons/flashbang-2.wav b/assets/cstrike/sound/weapons/flashbang-2.wav
+similarity index 100%
+rename from assets/sound/weapons/flashbang-2.wav
+rename to assets/cstrike/sound/weapons/flashbang-2.wav
+diff --git a/assets/sound/weapons/g3sg1-1.wav b/assets/cstrike/sound/weapons/g3sg1-1.wav
+similarity index 100%
+rename from assets/sound/weapons/g3sg1-1.wav
+rename to assets/cstrike/sound/weapons/g3sg1-1.wav
+diff --git a/assets/sound/weapons/g3sg1_clipin.wav b/assets/cstrike/sound/weapons/g3sg1_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/g3sg1_clipin.wav
+rename to assets/cstrike/sound/weapons/g3sg1_clipin.wav
+diff --git a/assets/sound/weapons/g3sg1_clipout.wav b/assets/cstrike/sound/weapons/g3sg1_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/g3sg1_clipout.wav
+rename to assets/cstrike/sound/weapons/g3sg1_clipout.wav
+diff --git a/assets/sound/weapons/g3sg1_slide.wav b/assets/cstrike/sound/weapons/g3sg1_slide.wav
+similarity index 100%
+rename from assets/sound/weapons/g3sg1_slide.wav
+rename to assets/cstrike/sound/weapons/g3sg1_slide.wav
+diff --git a/assets/sound/weapons/galil-1.wav b/assets/cstrike/sound/weapons/galil-1.wav
+similarity index 100%
+rename from assets/sound/weapons/galil-1.wav
+rename to assets/cstrike/sound/weapons/galil-1.wav
+diff --git a/assets/sound/weapons/galil-2.wav b/assets/cstrike/sound/weapons/galil-2.wav
+similarity index 100%
+rename from assets/sound/weapons/galil-2.wav
+rename to assets/cstrike/sound/weapons/galil-2.wav
+diff --git a/assets/sound/weapons/galil_boltpull.wav b/assets/cstrike/sound/weapons/galil_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/galil_boltpull.wav
+rename to assets/cstrike/sound/weapons/galil_boltpull.wav
+diff --git a/assets/sound/weapons/galil_clipin.wav b/assets/cstrike/sound/weapons/galil_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/galil_clipin.wav
+rename to assets/cstrike/sound/weapons/galil_clipin.wav
+diff --git a/assets/sound/weapons/galil_clipout.wav b/assets/cstrike/sound/weapons/galil_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/galil_clipout.wav
+rename to assets/cstrike/sound/weapons/galil_clipout.wav
+diff --git a/assets/sound/weapons/generic_reload.wav b/assets/cstrike/sound/weapons/generic_reload.wav
+similarity index 100%
+rename from assets/sound/weapons/generic_reload.wav
+rename to assets/cstrike/sound/weapons/generic_reload.wav
+diff --git a/assets/sound/weapons/generic_shot_reload.wav b/assets/cstrike/sound/weapons/generic_shot_reload.wav
+similarity index 100%
+rename from assets/sound/weapons/generic_shot_reload.wav
+rename to assets/cstrike/sound/weapons/generic_shot_reload.wav
+diff --git a/assets/sound/weapons/glock18-1.wav b/assets/cstrike/sound/weapons/glock18-1.wav
+similarity index 100%
+rename from assets/sound/weapons/glock18-1.wav
+rename to assets/cstrike/sound/weapons/glock18-1.wav
+diff --git a/assets/sound/weapons/glock18-2.wav b/assets/cstrike/sound/weapons/glock18-2.wav
+similarity index 100%
+rename from assets/sound/weapons/glock18-2.wav
+rename to assets/cstrike/sound/weapons/glock18-2.wav
+diff --git a/assets/sound/weapons/grenade_hit1.wav b/assets/cstrike/sound/weapons/grenade_hit1.wav
+similarity index 100%
+rename from assets/sound/weapons/grenade_hit1.wav
+rename to assets/cstrike/sound/weapons/grenade_hit1.wav
+diff --git a/assets/sound/weapons/grenade_hit2.wav b/assets/cstrike/sound/weapons/grenade_hit2.wav
+similarity index 100%
+rename from assets/sound/weapons/grenade_hit2.wav
+rename to assets/cstrike/sound/weapons/grenade_hit2.wav
+diff --git a/assets/sound/weapons/grenade_hit3.wav b/assets/cstrike/sound/weapons/grenade_hit3.wav
+similarity index 100%
+rename from assets/sound/weapons/grenade_hit3.wav
+rename to assets/cstrike/sound/weapons/grenade_hit3.wav
+diff --git a/assets/sound/weapons/he_bounce-1.wav b/assets/cstrike/sound/weapons/he_bounce-1.wav
+similarity index 100%
+rename from assets/sound/weapons/he_bounce-1.wav
+rename to assets/cstrike/sound/weapons/he_bounce-1.wav
+diff --git a/assets/sound/weapons/headshot2.wav b/assets/cstrike/sound/weapons/headshot2.wav
+similarity index 100%
+rename from assets/sound/weapons/headshot2.wav
+rename to assets/cstrike/sound/weapons/headshot2.wav
+diff --git a/assets/sound/weapons/hegrenade-1.wav b/assets/cstrike/sound/weapons/hegrenade-1.wav
+similarity index 100%
+rename from assets/sound/weapons/hegrenade-1.wav
+rename to assets/cstrike/sound/weapons/hegrenade-1.wav
+diff --git a/assets/sound/weapons/hegrenade-2.wav b/assets/cstrike/sound/weapons/hegrenade-2.wav
+similarity index 100%
+rename from assets/sound/weapons/hegrenade-2.wav
+rename to assets/cstrike/sound/weapons/hegrenade-2.wav
+diff --git a/assets/sound/weapons/knife_deploy1.wav b/assets/cstrike/sound/weapons/knife_deploy1.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_deploy1.wav
+rename to assets/cstrike/sound/weapons/knife_deploy1.wav
+diff --git a/assets/sound/weapons/knife_hit1.wav b/assets/cstrike/sound/weapons/knife_hit1.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_hit1.wav
+rename to assets/cstrike/sound/weapons/knife_hit1.wav
+diff --git a/assets/sound/weapons/knife_hit2.wav b/assets/cstrike/sound/weapons/knife_hit2.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_hit2.wav
+rename to assets/cstrike/sound/weapons/knife_hit2.wav
+diff --git a/assets/sound/weapons/knife_hit3.wav b/assets/cstrike/sound/weapons/knife_hit3.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_hit3.wav
+rename to assets/cstrike/sound/weapons/knife_hit3.wav
+diff --git a/assets/sound/weapons/knife_hit4.wav b/assets/cstrike/sound/weapons/knife_hit4.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_hit4.wav
+rename to assets/cstrike/sound/weapons/knife_hit4.wav
+diff --git a/assets/sound/weapons/knife_hitwall1.wav b/assets/cstrike/sound/weapons/knife_hitwall1.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_hitwall1.wav
+rename to assets/cstrike/sound/weapons/knife_hitwall1.wav
+diff --git a/assets/sound/weapons/knife_slash1.wav b/assets/cstrike/sound/weapons/knife_slash1.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_slash1.wav
+rename to assets/cstrike/sound/weapons/knife_slash1.wav
+diff --git a/assets/sound/weapons/knife_slash2.wav b/assets/cstrike/sound/weapons/knife_slash2.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_slash2.wav
+rename to assets/cstrike/sound/weapons/knife_slash2.wav
+diff --git a/assets/sound/weapons/knife_stab.wav b/assets/cstrike/sound/weapons/knife_stab.wav
+similarity index 100%
+rename from assets/sound/weapons/knife_stab.wav
+rename to assets/cstrike/sound/weapons/knife_stab.wav
+diff --git a/assets/sound/weapons/m249-1.wav b/assets/cstrike/sound/weapons/m249-1.wav
+similarity index 100%
+rename from assets/sound/weapons/m249-1.wav
+rename to assets/cstrike/sound/weapons/m249-1.wav
+diff --git a/assets/sound/weapons/m249-2.wav b/assets/cstrike/sound/weapons/m249-2.wav
+similarity index 100%
+rename from assets/sound/weapons/m249-2.wav
+rename to assets/cstrike/sound/weapons/m249-2.wav
+diff --git a/assets/sound/weapons/m249_boxin.wav b/assets/cstrike/sound/weapons/m249_boxin.wav
+similarity index 100%
+rename from assets/sound/weapons/m249_boxin.wav
+rename to assets/cstrike/sound/weapons/m249_boxin.wav
+diff --git a/assets/sound/weapons/m249_boxout.wav b/assets/cstrike/sound/weapons/m249_boxout.wav
+similarity index 100%
+rename from assets/sound/weapons/m249_boxout.wav
+rename to assets/cstrike/sound/weapons/m249_boxout.wav
+diff --git a/assets/sound/weapons/m249_chain.wav b/assets/cstrike/sound/weapons/m249_chain.wav
+similarity index 100%
+rename from assets/sound/weapons/m249_chain.wav
+rename to assets/cstrike/sound/weapons/m249_chain.wav
+diff --git a/assets/sound/weapons/m249_coverdown.wav b/assets/cstrike/sound/weapons/m249_coverdown.wav
+similarity index 100%
+rename from assets/sound/weapons/m249_coverdown.wav
+rename to assets/cstrike/sound/weapons/m249_coverdown.wav
+diff --git a/assets/sound/weapons/m249_coverup.wav b/assets/cstrike/sound/weapons/m249_coverup.wav
+similarity index 100%
+rename from assets/sound/weapons/m249_coverup.wav
+rename to assets/cstrike/sound/weapons/m249_coverup.wav
+diff --git a/assets/sound/weapons/m3-1.wav b/assets/cstrike/sound/weapons/m3-1.wav
+similarity index 100%
+rename from assets/sound/weapons/m3-1.wav
+rename to assets/cstrike/sound/weapons/m3-1.wav
+diff --git a/assets/sound/weapons/m3_insertshell.wav b/assets/cstrike/sound/weapons/m3_insertshell.wav
+similarity index 100%
+rename from assets/sound/weapons/m3_insertshell.wav
+rename to assets/cstrike/sound/weapons/m3_insertshell.wav
+diff --git a/assets/sound/weapons/m3_pump.wav b/assets/cstrike/sound/weapons/m3_pump.wav
+similarity index 100%
+rename from assets/sound/weapons/m3_pump.wav
+rename to assets/cstrike/sound/weapons/m3_pump.wav
+diff --git a/assets/sound/weapons/m4a1-1.wav b/assets/cstrike/sound/weapons/m4a1-1.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1-1.wav
+rename to assets/cstrike/sound/weapons/m4a1-1.wav
+diff --git a/assets/sound/weapons/m4a1_boltpull.wav b/assets/cstrike/sound/weapons/m4a1_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_boltpull.wav
+rename to assets/cstrike/sound/weapons/m4a1_boltpull.wav
+diff --git a/assets/sound/weapons/m4a1_clipin.wav b/assets/cstrike/sound/weapons/m4a1_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_clipin.wav
+rename to assets/cstrike/sound/weapons/m4a1_clipin.wav
+diff --git a/assets/sound/weapons/m4a1_clipout.wav b/assets/cstrike/sound/weapons/m4a1_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_clipout.wav
+rename to assets/cstrike/sound/weapons/m4a1_clipout.wav
+diff --git a/assets/sound/weapons/m4a1_deploy.wav b/assets/cstrike/sound/weapons/m4a1_deploy.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_deploy.wav
+rename to assets/cstrike/sound/weapons/m4a1_deploy.wav
+diff --git a/assets/sound/weapons/m4a1_silencer_off.wav b/assets/cstrike/sound/weapons/m4a1_silencer_off.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_silencer_off.wav
+rename to assets/cstrike/sound/weapons/m4a1_silencer_off.wav
+diff --git a/assets/sound/weapons/m4a1_silencer_on.wav b/assets/cstrike/sound/weapons/m4a1_silencer_on.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_silencer_on.wav
+rename to assets/cstrike/sound/weapons/m4a1_silencer_on.wav
+diff --git a/assets/sound/weapons/m4a1_unsil-1.wav b/assets/cstrike/sound/weapons/m4a1_unsil-1.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_unsil-1.wav
+rename to assets/cstrike/sound/weapons/m4a1_unsil-1.wav
+diff --git a/assets/sound/weapons/m4a1_unsil-2.wav b/assets/cstrike/sound/weapons/m4a1_unsil-2.wav
+similarity index 100%
+rename from assets/sound/weapons/m4a1_unsil-2.wav
+rename to assets/cstrike/sound/weapons/m4a1_unsil-2.wav
+diff --git a/assets/sound/weapons/mac10-1.wav b/assets/cstrike/sound/weapons/mac10-1.wav
+similarity index 100%
+rename from assets/sound/weapons/mac10-1.wav
+rename to assets/cstrike/sound/weapons/mac10-1.wav
+diff --git a/assets/sound/weapons/mac10_boltpull.wav b/assets/cstrike/sound/weapons/mac10_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/mac10_boltpull.wav
+rename to assets/cstrike/sound/weapons/mac10_boltpull.wav
+diff --git a/assets/sound/weapons/mac10_clipin.wav b/assets/cstrike/sound/weapons/mac10_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/mac10_clipin.wav
+rename to assets/cstrike/sound/weapons/mac10_clipin.wav
+diff --git a/assets/sound/weapons/mac10_clipout.wav b/assets/cstrike/sound/weapons/mac10_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/mac10_clipout.wav
+rename to assets/cstrike/sound/weapons/mac10_clipout.wav
+diff --git a/assets/sound/weapons/mp5-1.wav b/assets/cstrike/sound/weapons/mp5-1.wav
+similarity index 100%
+rename from assets/sound/weapons/mp5-1.wav
+rename to assets/cstrike/sound/weapons/mp5-1.wav
+diff --git a/assets/sound/weapons/mp5-2.wav b/assets/cstrike/sound/weapons/mp5-2.wav
+similarity index 100%
+rename from assets/sound/weapons/mp5-2.wav
+rename to assets/cstrike/sound/weapons/mp5-2.wav
+diff --git a/assets/sound/weapons/mp5_clipin.wav b/assets/cstrike/sound/weapons/mp5_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/mp5_clipin.wav
+rename to assets/cstrike/sound/weapons/mp5_clipin.wav
+diff --git a/assets/sound/weapons/mp5_clipout.wav b/assets/cstrike/sound/weapons/mp5_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/mp5_clipout.wav
+rename to assets/cstrike/sound/weapons/mp5_clipout.wav
+diff --git a/assets/sound/weapons/mp5_slideback.wav b/assets/cstrike/sound/weapons/mp5_slideback.wav
+similarity index 100%
+rename from assets/sound/weapons/mp5_slideback.wav
+rename to assets/cstrike/sound/weapons/mp5_slideback.wav
+diff --git a/assets/sound/weapons/p228-1.wav b/assets/cstrike/sound/weapons/p228-1.wav
+similarity index 100%
+rename from assets/sound/weapons/p228-1.wav
+rename to assets/cstrike/sound/weapons/p228-1.wav
+diff --git a/assets/sound/weapons/p228_clipin.wav b/assets/cstrike/sound/weapons/p228_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/p228_clipin.wav
+rename to assets/cstrike/sound/weapons/p228_clipin.wav
+diff --git a/assets/sound/weapons/p228_clipout.wav b/assets/cstrike/sound/weapons/p228_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/p228_clipout.wav
+rename to assets/cstrike/sound/weapons/p228_clipout.wav
+diff --git a/assets/sound/weapons/p228_slidepull.wav b/assets/cstrike/sound/weapons/p228_slidepull.wav
+similarity index 100%
+rename from assets/sound/weapons/p228_slidepull.wav
+rename to assets/cstrike/sound/weapons/p228_slidepull.wav
+diff --git a/assets/sound/weapons/p228_sliderelease.wav b/assets/cstrike/sound/weapons/p228_sliderelease.wav
+similarity index 100%
+rename from assets/sound/weapons/p228_sliderelease.wav
+rename to assets/cstrike/sound/weapons/p228_sliderelease.wav
+diff --git a/assets/sound/weapons/p90-1.wav b/assets/cstrike/sound/weapons/p90-1.wav
+similarity index 100%
+rename from assets/sound/weapons/p90-1.wav
+rename to assets/cstrike/sound/weapons/p90-1.wav
+diff --git a/assets/sound/weapons/p90_boltpull.wav b/assets/cstrike/sound/weapons/p90_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/p90_boltpull.wav
+rename to assets/cstrike/sound/weapons/p90_boltpull.wav
+diff --git a/assets/sound/weapons/p90_clipin.wav b/assets/cstrike/sound/weapons/p90_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/p90_clipin.wav
+rename to assets/cstrike/sound/weapons/p90_clipin.wav
+diff --git a/assets/sound/weapons/p90_clipout.wav b/assets/cstrike/sound/weapons/p90_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/p90_clipout.wav
+rename to assets/cstrike/sound/weapons/p90_clipout.wav
+diff --git a/assets/sound/weapons/p90_cliprelease.wav b/assets/cstrike/sound/weapons/p90_cliprelease.wav
+similarity index 100%
+rename from assets/sound/weapons/p90_cliprelease.wav
+rename to assets/cstrike/sound/weapons/p90_cliprelease.wav
+diff --git a/assets/sound/weapons/pinpull.wav b/assets/cstrike/sound/weapons/pinpull.wav
+similarity index 100%
+rename from assets/sound/weapons/pinpull.wav
+rename to assets/cstrike/sound/weapons/pinpull.wav
+diff --git a/assets/sound/weapons/ric_conc-1.wav b/assets/cstrike/sound/weapons/ric_conc-1.wav
+similarity index 100%
+rename from assets/sound/weapons/ric_conc-1.wav
+rename to assets/cstrike/sound/weapons/ric_conc-1.wav
+diff --git a/assets/sound/weapons/ric_conc-2.wav b/assets/cstrike/sound/weapons/ric_conc-2.wav
+similarity index 100%
+rename from assets/sound/weapons/ric_conc-2.wav
+rename to assets/cstrike/sound/weapons/ric_conc-2.wav
+diff --git a/assets/sound/weapons/ric_metal-1.wav b/assets/cstrike/sound/weapons/ric_metal-1.wav
+similarity index 100%
+rename from assets/sound/weapons/ric_metal-1.wav
+rename to assets/cstrike/sound/weapons/ric_metal-1.wav
+diff --git a/assets/sound/weapons/ric_metal-2.wav b/assets/cstrike/sound/weapons/ric_metal-2.wav
+similarity index 100%
+rename from assets/sound/weapons/ric_metal-2.wav
+rename to assets/cstrike/sound/weapons/ric_metal-2.wav
+diff --git a/assets/sound/weapons/scout_bolt.wav b/assets/cstrike/sound/weapons/scout_bolt.wav
+similarity index 100%
+rename from assets/sound/weapons/scout_bolt.wav
+rename to assets/cstrike/sound/weapons/scout_bolt.wav
+diff --git a/assets/sound/weapons/scout_clipin.wav b/assets/cstrike/sound/weapons/scout_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/scout_clipin.wav
+rename to assets/cstrike/sound/weapons/scout_clipin.wav
+diff --git a/assets/sound/weapons/scout_clipout.wav b/assets/cstrike/sound/weapons/scout_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/scout_clipout.wav
+rename to assets/cstrike/sound/weapons/scout_clipout.wav
+diff --git a/assets/sound/weapons/scout_fire-1.wav b/assets/cstrike/sound/weapons/scout_fire-1.wav
+similarity index 100%
+rename from assets/sound/weapons/scout_fire-1.wav
+rename to assets/cstrike/sound/weapons/scout_fire-1.wav
+diff --git a/assets/sound/weapons/sg550-1.wav b/assets/cstrike/sound/weapons/sg550-1.wav
+similarity index 100%
+rename from assets/sound/weapons/sg550-1.wav
+rename to assets/cstrike/sound/weapons/sg550-1.wav
+diff --git a/assets/sound/weapons/sg550_boltpull.wav b/assets/cstrike/sound/weapons/sg550_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/sg550_boltpull.wav
+rename to assets/cstrike/sound/weapons/sg550_boltpull.wav
+diff --git a/assets/sound/weapons/sg550_clipin.wav b/assets/cstrike/sound/weapons/sg550_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/sg550_clipin.wav
+rename to assets/cstrike/sound/weapons/sg550_clipin.wav
+diff --git a/assets/sound/weapons/sg550_clipout.wav b/assets/cstrike/sound/weapons/sg550_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/sg550_clipout.wav
+rename to assets/cstrike/sound/weapons/sg550_clipout.wav
+diff --git a/assets/sound/weapons/sg552-1.wav b/assets/cstrike/sound/weapons/sg552-1.wav
+similarity index 100%
+rename from assets/sound/weapons/sg552-1.wav
+rename to assets/cstrike/sound/weapons/sg552-1.wav
+diff --git a/assets/sound/weapons/sg552-2.wav b/assets/cstrike/sound/weapons/sg552-2.wav
+similarity index 100%
+rename from assets/sound/weapons/sg552-2.wav
+rename to assets/cstrike/sound/weapons/sg552-2.wav
+diff --git a/assets/sound/weapons/sg552_boltpull.wav b/assets/cstrike/sound/weapons/sg552_boltpull.wav
+similarity index 100%
+rename from assets/sound/weapons/sg552_boltpull.wav
+rename to assets/cstrike/sound/weapons/sg552_boltpull.wav
+diff --git a/assets/sound/weapons/sg552_clipin.wav b/assets/cstrike/sound/weapons/sg552_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/sg552_clipin.wav
+rename to assets/cstrike/sound/weapons/sg552_clipin.wav
+diff --git a/assets/sound/weapons/sg552_clipout.wav b/assets/cstrike/sound/weapons/sg552_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/sg552_clipout.wav
+rename to assets/cstrike/sound/weapons/sg552_clipout.wav
+diff --git a/assets/sound/weapons/sg_explode.wav b/assets/cstrike/sound/weapons/sg_explode.wav
+similarity index 100%
+rename from assets/sound/weapons/sg_explode.wav
+rename to assets/cstrike/sound/weapons/sg_explode.wav
+diff --git a/assets/sound/weapons/slideback1.wav b/assets/cstrike/sound/weapons/slideback1.wav
+similarity index 100%
+rename from assets/sound/weapons/slideback1.wav
+rename to assets/cstrike/sound/weapons/slideback1.wav
+diff --git a/assets/sound/weapons/sliderelease1.wav b/assets/cstrike/sound/weapons/sliderelease1.wav
+similarity index 100%
+rename from assets/sound/weapons/sliderelease1.wav
+rename to assets/cstrike/sound/weapons/sliderelease1.wav
+diff --git a/assets/sound/weapons/tmp-1.wav b/assets/cstrike/sound/weapons/tmp-1.wav
+similarity index 100%
+rename from assets/sound/weapons/tmp-1.wav
+rename to assets/cstrike/sound/weapons/tmp-1.wav
+diff --git a/assets/sound/weapons/tmp-2.wav b/assets/cstrike/sound/weapons/tmp-2.wav
+similarity index 100%
+rename from assets/sound/weapons/tmp-2.wav
+rename to assets/cstrike/sound/weapons/tmp-2.wav
+diff --git a/assets/sound/weapons/ump45-1.wav b/assets/cstrike/sound/weapons/ump45-1.wav
+similarity index 100%
+rename from assets/sound/weapons/ump45-1.wav
+rename to assets/cstrike/sound/weapons/ump45-1.wav
+diff --git a/assets/sound/weapons/ump45_boltslap.wav b/assets/cstrike/sound/weapons/ump45_boltslap.wav
+similarity index 100%
+rename from assets/sound/weapons/ump45_boltslap.wav
+rename to assets/cstrike/sound/weapons/ump45_boltslap.wav
+diff --git a/assets/sound/weapons/ump45_clipin.wav b/assets/cstrike/sound/weapons/ump45_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/ump45_clipin.wav
+rename to assets/cstrike/sound/weapons/ump45_clipin.wav
+diff --git a/assets/sound/weapons/ump45_clipout.wav b/assets/cstrike/sound/weapons/ump45_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/ump45_clipout.wav
+rename to assets/cstrike/sound/weapons/ump45_clipout.wav
+diff --git a/assets/sound/weapons/usp1.wav b/assets/cstrike/sound/weapons/usp1.wav
+similarity index 100%
+rename from assets/sound/weapons/usp1.wav
+rename to assets/cstrike/sound/weapons/usp1.wav
+diff --git a/assets/sound/weapons/usp2.wav b/assets/cstrike/sound/weapons/usp2.wav
+similarity index 100%
+rename from assets/sound/weapons/usp2.wav
+rename to assets/cstrike/sound/weapons/usp2.wav
+diff --git a/assets/sound/weapons/usp_clipin.wav b/assets/cstrike/sound/weapons/usp_clipin.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_clipin.wav
+rename to assets/cstrike/sound/weapons/usp_clipin.wav
+diff --git a/assets/sound/weapons/usp_clipout.wav b/assets/cstrike/sound/weapons/usp_clipout.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_clipout.wav
+rename to assets/cstrike/sound/weapons/usp_clipout.wav
+diff --git a/assets/sound/weapons/usp_silencer_off.wav b/assets/cstrike/sound/weapons/usp_silencer_off.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_silencer_off.wav
+rename to assets/cstrike/sound/weapons/usp_silencer_off.wav
+diff --git a/assets/sound/weapons/usp_silencer_on.wav b/assets/cstrike/sound/weapons/usp_silencer_on.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_silencer_on.wav
+rename to assets/cstrike/sound/weapons/usp_silencer_on.wav
+diff --git a/assets/sound/weapons/usp_slideback.wav b/assets/cstrike/sound/weapons/usp_slideback.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_slideback.wav
+rename to assets/cstrike/sound/weapons/usp_slideback.wav
+diff --git a/assets/sound/weapons/usp_sliderelease.wav b/assets/cstrike/sound/weapons/usp_sliderelease.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_sliderelease.wav
+rename to assets/cstrike/sound/weapons/usp_sliderelease.wav
+diff --git a/assets/sound/weapons/usp_unsil-1.wav b/assets/cstrike/sound/weapons/usp_unsil-1.wav
+similarity index 100%
+rename from assets/sound/weapons/usp_unsil-1.wav
+rename to assets/cstrike/sound/weapons/usp_unsil-1.wav
+diff --git a/assets/sound/weapons/xm1014-1.wav b/assets/cstrike/sound/weapons/xm1014-1.wav
+similarity index 100%
+rename from assets/sound/weapons/xm1014-1.wav
+rename to assets/cstrike/sound/weapons/xm1014-1.wav
+diff --git a/assets/sound/weapons/zoom.wav b/assets/cstrike/sound/weapons/zoom.wav
+similarity index 100%
+rename from assets/sound/weapons/zoom.wav
+rename to assets/cstrike/sound/weapons/zoom.wav
+diff --git a/assets/sprites/640_pain.spr b/assets/cstrike/sprites/640_pain.spr
+similarity index 100%
+rename from assets/sprites/640_pain.spr
+rename to assets/cstrike/sprites/640_pain.spr
+diff --git a/assets/sprites/640hud7.spr b/assets/cstrike/sprites/640hud7.spr
+similarity index 100%
+rename from assets/sprites/640hud7.spr
+rename to assets/cstrike/sprites/640hud7.spr
+diff --git a/assets/sprites/muzzleflash1.spr b/assets/cstrike/sprites/muzzleflash1.spr
+similarity index 100%
+rename from assets/sprites/muzzleflash1.spr
+rename to assets/cstrike/sprites/muzzleflash1.spr
+diff --git a/assets/sprites/muzzleflash2.spr b/assets/cstrike/sprites/muzzleflash2.spr
+similarity index 100%
+rename from assets/sprites/muzzleflash2.spr
+rename to assets/cstrike/sprites/muzzleflash2.spr
+diff --git a/assets/sprites/muzzleflash3.spr b/assets/cstrike/sprites/muzzleflash3.spr
+similarity index 100%
+rename from assets/sprites/muzzleflash3.spr
+rename to assets/cstrike/sprites/muzzleflash3.spr
+diff --git a/assets/sprites/muzzleflash4.spr b/assets/cstrike/sprites/muzzleflash4.spr
+similarity index 100%
+rename from assets/sprites/muzzleflash4.spr
+rename to assets/cstrike/sprites/muzzleflash4.spr
+diff --git a/assets/sprites/wall_puff1.spr b/assets/cstrike/sprites/wall_puff1.spr
+similarity index 100%
+rename from assets/sprites/wall_puff1.spr
+rename to assets/cstrike/sprites/wall_puff1.spr
+diff --git a/assets/sprites/wall_puff2.spr b/assets/cstrike/sprites/wall_puff2.spr
+similarity index 100%
+rename from assets/sprites/wall_puff2.spr
+rename to assets/cstrike/sprites/wall_puff2.spr
+diff --git a/assets/sprites/wall_puff3.spr b/assets/cstrike/sprites/wall_puff3.spr
+similarity index 100%
+rename from assets/sprites/wall_puff3.spr
+rename to assets/cstrike/sprites/wall_puff3.spr
+diff --git a/assets/sprites/wall_puff4.spr b/assets/cstrike/sprites/wall_puff4.spr
+similarity index 100%
+rename from assets/sprites/wall_puff4.spr
+rename to assets/cstrike/sprites/wall_puff4.spr
+diff --git a/assets/touch/touch_custom/attack2.png b/assets/cstrike/touch/touch_custom/attack2.png
+similarity index 100%
+rename from assets/touch/touch_custom/attack2.png
+rename to assets/cstrike/touch/touch_custom/attack2.png
+diff --git a/assets/touch/touch_custom/drop.png b/assets/cstrike/touch/touch_custom/drop.png
+similarity index 100%
+rename from assets/touch/touch_custom/drop.png
+rename to assets/cstrike/touch/touch_custom/drop.png
+diff --git a/assets/touch/touch_custom/duck.png b/assets/cstrike/touch/touch_custom/duck.png
+similarity index 100%
+rename from assets/touch/touch_custom/duck.png
+rename to assets/cstrike/touch/touch_custom/duck.png
+diff --git a/assets/touch/touch_custom/joy.png b/assets/cstrike/touch/touch_custom/joy.png
+similarity index 100%
+rename from assets/touch/touch_custom/joy.png
+rename to assets/cstrike/touch/touch_custom/joy.png
+diff --git a/assets/touch/touch_custom/jump.png b/assets/cstrike/touch/touch_custom/jump.png
+similarity index 100%
+rename from assets/touch/touch_custom/jump.png
+rename to assets/cstrike/touch/touch_custom/jump.png
+diff --git a/assets/touch/touch_custom/menu.png b/assets/cstrike/touch/touch_custom/menu.png
+similarity index 100%
+rename from assets/touch/touch_custom/menu.png
+rename to assets/cstrike/touch/touch_custom/menu.png
+diff --git a/assets/touch/touch_custom/microphone.png b/assets/cstrike/touch/touch_custom/microphone.png
+similarity index 100%
+rename from assets/touch/touch_custom/microphone.png
+rename to assets/cstrike/touch/touch_custom/microphone.png
+diff --git a/assets/touch/touch_custom/reload.png b/assets/cstrike/touch/touch_custom/reload.png
+similarity index 100%
+rename from assets/touch/touch_custom/reload.png
+rename to assets/cstrike/touch/touch_custom/reload.png
+diff --git a/assets/touch/touch_custom/score.png b/assets/cstrike/touch/touch_custom/score.png
+similarity index 100%
+rename from assets/touch/touch_custom/score.png
+rename to assets/cstrike/touch/touch_custom/score.png
+diff --git a/assets/touch/touch_custom/scores.png b/assets/cstrike/touch/touch_custom/scores.png
+similarity index 100%
+rename from assets/touch/touch_custom/scores.png
+rename to assets/cstrike/touch/touch_custom/scores.png
+diff --git a/assets/touch/touch_custom/shoot.png b/assets/cstrike/touch/touch_custom/shoot.png
+similarity index 100%
+rename from assets/touch/touch_custom/shoot.png
+rename to assets/cstrike/touch/touch_custom/shoot.png
+diff --git a/assets/touch/touch_custom/shop.png b/assets/cstrike/touch/touch_custom/shop.png
+similarity index 100%
+rename from assets/touch/touch_custom/shop.png
+rename to assets/cstrike/touch/touch_custom/shop.png
+diff --git a/assets/touch/touch_custom/use.png b/assets/cstrike/touch/touch_custom/use.png
+similarity index 100%
+rename from assets/touch/touch_custom/use.png
+rename to assets/cstrike/touch/touch_custom/use.png
+diff --git a/assets/touch/touch_custom/walk.png b/assets/cstrike/touch/touch_custom/walk.png
+similarity index 100%
+rename from assets/touch/touch_custom/walk.png
+rename to assets/cstrike/touch/touch_custom/walk.png
+diff --git a/assets/touch/touch_presets/cs16_default.cfg b/assets/cstrike/touch/touch_presets/cs16_default.cfg
+similarity index 100%
+rename from assets/touch/touch_presets/cs16_default.cfg
+rename to assets/cstrike/touch/touch_presets/cs16_default.cfg
+diff --git a/assets/touch/touch_presets/my_touch.cfg b/assets/cstrike/touch/touch_presets/my_touch.cfg
+similarity index 100%
+rename from assets/touch/touch_presets/my_touch.cfg
+rename to assets/cstrike/touch/touch_presets/my_touch.cfg
+diff --git a/assets/touch/weapon_icons/ak47.png b/assets/cstrike/touch/weapon_icons/ak47.png
+similarity index 100%
+rename from assets/touch/weapon_icons/ak47.png
+rename to assets/cstrike/touch/weapon_icons/ak47.png
+diff --git a/assets/touch/weapon_icons/aug.png b/assets/cstrike/touch/weapon_icons/aug.png
+similarity index 100%
+rename from assets/touch/weapon_icons/aug.png
+rename to assets/cstrike/touch/weapon_icons/aug.png
+diff --git a/assets/touch/weapon_icons/awp.png b/assets/cstrike/touch/weapon_icons/awp.png
+similarity index 100%
+rename from assets/touch/weapon_icons/awp.png
+rename to assets/cstrike/touch/weapon_icons/awp.png
+diff --git a/assets/touch/weapon_icons/butterfly.png b/assets/cstrike/touch/weapon_icons/butterfly.png
+similarity index 100%
+rename from assets/touch/weapon_icons/butterfly.png
+rename to assets/cstrike/touch/weapon_icons/butterfly.png
+diff --git a/assets/touch/weapon_icons/deagle.png b/assets/cstrike/touch/weapon_icons/deagle.png
+similarity index 100%
+rename from assets/touch/weapon_icons/deagle.png
+rename to assets/cstrike/touch/weapon_icons/deagle.png
+diff --git a/assets/touch/weapon_icons/flashbang.png b/assets/cstrike/touch/weapon_icons/flashbang.png
+similarity index 100%
+rename from assets/touch/weapon_icons/flashbang.png
+rename to assets/cstrike/touch/weapon_icons/flashbang.png
+diff --git a/assets/touch/weapon_icons/glock18.png b/assets/cstrike/touch/weapon_icons/glock18.png
+similarity index 100%
+rename from assets/touch/weapon_icons/glock18.png
+rename to assets/cstrike/touch/weapon_icons/glock18.png
+diff --git a/assets/touch/weapon_icons/hegrenade.png b/assets/cstrike/touch/weapon_icons/hegrenade.png
+similarity index 100%
+rename from assets/touch/weapon_icons/hegrenade.png
+rename to assets/cstrike/touch/weapon_icons/hegrenade.png
+diff --git a/assets/touch/weapon_icons/knife.png b/assets/cstrike/touch/weapon_icons/knife.png
+similarity index 100%
+rename from assets/touch/weapon_icons/knife.png
+rename to assets/cstrike/touch/weapon_icons/knife.png
+diff --git a/assets/touch/weapon_icons/m249.png b/assets/cstrike/touch/weapon_icons/m249.png
+similarity index 100%
+rename from assets/touch/weapon_icons/m249.png
+rename to assets/cstrike/touch/weapon_icons/m249.png
+diff --git a/assets/touch/weapon_icons/m3.png b/assets/cstrike/touch/weapon_icons/m3.png
+similarity index 100%
+rename from assets/touch/weapon_icons/m3.png
+rename to assets/cstrike/touch/weapon_icons/m3.png
+diff --git a/assets/touch/weapon_icons/m4a1.png b/assets/cstrike/touch/weapon_icons/m4a1.png
+similarity index 100%
+rename from assets/touch/weapon_icons/m4a1.png
+rename to assets/cstrike/touch/weapon_icons/m4a1.png
+diff --git a/assets/touch/weapon_icons/mac10.png b/assets/cstrike/touch/weapon_icons/mac10.png
+similarity index 100%
+rename from assets/touch/weapon_icons/mac10.png
+rename to assets/cstrike/touch/weapon_icons/mac10.png
+diff --git a/assets/touch/weapon_icons/mp5.png b/assets/cstrike/touch/weapon_icons/mp5.png
+similarity index 100%
+rename from assets/touch/weapon_icons/mp5.png
+rename to assets/cstrike/touch/weapon_icons/mp5.png
+diff --git a/assets/touch/weapon_icons/p90.png b/assets/cstrike/touch/weapon_icons/p90.png
+similarity index 100%
+rename from assets/touch/weapon_icons/p90.png
+rename to assets/cstrike/touch/weapon_icons/p90.png
+diff --git a/assets/touch/weapon_icons/scout.png b/assets/cstrike/touch/weapon_icons/scout.png
+similarity index 100%
+rename from assets/touch/weapon_icons/scout.png
+rename to assets/cstrike/touch/weapon_icons/scout.png
+diff --git a/assets/touch/weapon_icons/smokegrenade.png b/assets/cstrike/touch/weapon_icons/smokegrenade.png
+similarity index 100%
+rename from assets/touch/weapon_icons/smokegrenade.png
+rename to assets/cstrike/touch/weapon_icons/smokegrenade.png
+diff --git a/assets/touch/weapon_icons/tmp.png b/assets/cstrike/touch/weapon_icons/tmp.png
+similarity index 100%
+rename from assets/touch/weapon_icons/tmp.png
+rename to assets/cstrike/touch/weapon_icons/tmp.png
+diff --git a/assets/touch/weapon_icons/ump45.png b/assets/cstrike/touch/weapon_icons/ump45.png
+similarity index 100%
+rename from assets/touch/weapon_icons/ump45.png
+rename to assets/cstrike/touch/weapon_icons/ump45.png
+diff --git a/assets/touch/weapon_icons/usp.png b/assets/cstrike/touch/weapon_icons/usp.png
+similarity index 100%
+rename from assets/touch/weapon_icons/usp.png
+rename to assets/cstrike/touch/weapon_icons/usp.png
+diff --git a/assets/touch/weapon_icons/xm1014.png b/assets/cstrike/touch/weapon_icons/xm1014.png
+similarity index 100%
+rename from assets/touch/weapon_icons/xm1014.png
+rename to assets/cstrike/touch/weapon_icons/xm1014.png
+diff --git a/src/engine/engine.cpp b/src/engine/engine.cpp
+index a9049c9..036eb68 100644
+--- a/src/engine/engine.cpp
++++ b/src/engine/engine.cpp
+@@ -71,11 +71,11 @@ bool Engine::init(int w, int h, const char* title) {
+     int nTouch = 0; SDL_TouchID* devs = SDL_GetTouchDevices(&nTouch); SDL_free(devs);
+ #ifdef __ANDROID__
+     touch_.enabled = true;
+-    const std::string assets = "";                           // APK assets root
++    const std::string assets = "cstrike/";                   // APK assets root (assets/cstrike/)
+ #else
+     touch_.enabled = simulate || nTouch > 0;
+     const char* base = SDL_GetBasePath();
+-    const std::string assets = std::string(base ? base : "") + "assets/";
++    const std::string assets = std::string(base ? base : "") + "assets/cstrike/";
+ #endif
+     gfs::init(assets);                                  // game folder (skins): files there override the packed assets
+     if (touch_.enabled) {
+diff --git a/src/tools_bot_test.cpp b/src/tools_bot_test.cpp
+index d323b49..f297cb8 100644
+--- a/src/tools_bot_test.cpp
++++ b/src/tools_bot_test.cpp
+@@ -21,7 +21,7 @@ static Box playerBox(const Game& g) {
+ }
+ 
+ int main(int argc, char** argv) {
+-    const std::string assets = argc > 1 ? argv[1] : "assets/";
++    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
+     const std::string mapName = argc > 2 ? argv[2] : "de_dust2";
+ 
+     // ---- skills / names -------------------------------------------------------------------------------------------
+diff --git a/src/tools_botside_shot.cpp b/src/tools_botside_shot.cpp
+index 584bd36..f8db47f 100644
+--- a/src/tools_botside_shot.cpp
++++ b/src/tools_botside_shot.cpp
+@@ -4,7 +4,7 @@
+ #include <cstdlib>
+ #include <string>
+ int main(int argc, char** argv) {
+-    std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "bot.bmp";
++    std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "bot.bmp";
+     const int model = argc > 3 ? atoi(argv[3]) : 4; const std::string weapon = argc > 4 ? argv[4] : "ak47";
+     const float yaw = argc > 5 ? float(atof(argv[5])) : 90.f; const int act = argc > 6 ? atoi(argv[6]) : 0;
+     pv::PlayerView v; if (!v.load(assets + "models/player/", mdl::defaultFileReader())) { SDL_Log("no player models"); return 1; }
+diff --git a/src/tools_buymenu_shot.cpp b/src/tools_buymenu_shot.cpp
+index b3011f1..12c5a08 100644
+--- a/src/tools_buymenu_shot.cpp
++++ b/src/tools_buymenu_shot.cpp
+@@ -4,7 +4,7 @@
+ #include "render/buy_menu.h"
+ #include <cstdlib>
+ int main(int argc, char** argv) {
+-    std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "shot.bmp";
++    std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "shot.bmp";
+     int w = argc > 3 ? atoi(argv[3]) : 1280, h = argc > 4 ? atoi(argv[4]) : 720;
+     int cat = argc > 5 ? atoi(argv[5]) : -1, money = argc > 6 ? atoi(argv[6]) : 800;
+     SDL_Surface* s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+diff --git a/src/tools_fullframe.cpp b/src/tools_fullframe.cpp
+index 4dc2d42..88eaa19 100644
+--- a/src/tools_fullframe.cpp
++++ b/src/tools_fullframe.cpp
+@@ -102,7 +102,7 @@ struct Rig {
+ };
+ 
+ int main(int argc, char** argv) {
+-    Rig R; R.assets = argc > 1 ? argv[1] : "assets/"; R.out = argc > 2 ? argv[2] : "./";
++    Rig R; R.assets = argc > 1 ? argv[1] : "assets/cstrike/"; R.out = argc > 2 ? argv[2] : "./";
+     SDL_Init(0); if (!R.init()) { std::printf("init failed\n"); return 1; }
+     Game& g = R.g; g.newGame(true, 8, 5); g.onCommand("give ak47"); g.onCommand("slot1");
+     for (int i = 0; i < 400; ++i) R.step(UserCmd{});
+diff --git a/src/tools_inspect_test.cpp b/src/tools_inspect_test.cpp
+index c692720..8bf4440 100644
+--- a/src/tools_inspect_test.cpp
++++ b/src/tools_inspect_test.cpp
+@@ -5,7 +5,7 @@
+ static int fails = 0;
+ #define CHECK(c, m) do { if (!(c)) { ++fails; std::printf("FAIL: %s\n", m); } else std::printf("PASS %s\n", m); } while (0)
+ int main(int argc, char** argv) {
+-    const std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "inspect.bmp";
++    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "inspect.bmp";
+     const int W = 640, H = 360; SDL_Surface* s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_RGBA32); SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
+     ViewModel vm; vm.init(r, assets + "models/"); vm.setWeapon(cs::Id::Knife);
+     SDL_Surface* strip = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
+diff --git a/src/tools_loadout_test.cpp b/src/tools_loadout_test.cpp
+index 00b1f6a..df8ab6b 100644
+--- a/src/tools_loadout_test.cpp
++++ b/src/tools_loadout_test.cpp
+@@ -8,7 +8,7 @@ static void check(bool ok, const char* what) { std::printf("%s %s\n", ok ? "PASS
+ static void run(Game& g, float sec) { for (int i = 0, n = int(sec * 100.f); i < n; ++i) g.tick(UserCmd{}, 0.01f); }
+ 
+ int main(int argc, char** argv) {
+-    const std::string assets = argc > 1 ? argv[1] : "assets/";
++    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
+     Game g; g.init(assets, "no_such_map", false);                 // box test level: the whole level is a buy zone
+     g.newGame(false, 0, 1);
+     check(!g.lastLoadout().valid && !g.favoriteLoadout().valid, "nothing to rebuy / autobuy at the start");
+diff --git a/src/tools_mainmenu_shot.cpp b/src/tools_mainmenu_shot.cpp
+index 7fc9791..923fbd5 100644
+--- a/src/tools_mainmenu_shot.cpp
++++ b/src/tools_mainmenu_shot.cpp
+@@ -7,7 +7,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ int main(int argc, char** argv) {
+-    std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "shot.bmp";
++    std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "shot.bmp";
+     int w = argc > 3 ? atoi(argv[3]) : 1280, h = argc > 4 ? atoi(argv[4]) : 720, page = argc > 5 ? atoi(argv[5]) : 0;
+     bool inGame = argc > 6 && atoi(argv[6]); int sel = argc > 7 ? atoi(argv[7]) : 0;
+     SDL_Surface* s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+diff --git a/src/tools_mode_test.cpp b/src/tools_mode_test.cpp
+index fdeb131..e6eac88 100644
+--- a/src/tools_mode_test.cpp
++++ b/src/tools_mode_test.cpp
+@@ -12,7 +12,7 @@ static void killSide(Game& g, bool ct) { for (const auto& b : g.bots()) if (b->c
+ static bool contains(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+ 
+ int main(int argc, char** argv) {
+-    const std::string assets = argc > 1 ? argv[1] : "assets/";
++    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
+     const std::string mapName = argc > 2 ? argv[2] : "de_dust2";
+ 
+     // ---------------------------------------------------------------- Classic
+diff --git a/src/tools_touch_test.cpp b/src/tools_touch_test.cpp
+index e05bbca..2276dbd 100644
+--- a/src/tools_touch_test.cpp
++++ b/src/tools_touch_test.cpp
+@@ -13,7 +13,7 @@ static const TouchControls::Button* find(const TouchControls& t, const char* nam
+ }
+ 
+ int main(int argc, char** argv) {
+-    const char* path = argc > 1 ? argv[1] : "assets/touch/touch_presets/my_touch.cfg";
++    const char* path = argc > 1 ? argv[1] : "assets/cstrike/touch/touch_presets/my_touch.cfg";
+     TouchControls t; t.enabled = true;
+     CHECK(t.loadLayoutFile(path), "layout loads (%s)", path);
+     CHECK(t.buttons().size() == 21, "parsed %zu buttons (expect 21)", t.buttons().size());

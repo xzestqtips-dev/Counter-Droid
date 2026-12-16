@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <string>
 int main(int argc, char** argv) {
-    std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "bot.bmp";
+    std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "bot.bmp";
     const int model = argc > 3 ? atoi(argv[3]) : 4; const std::string weapon = argc > 4 ? argv[4] : "ak47";
     const float yaw = argc > 5 ? float(atof(argv[5])) : 90.f; const int act = argc > 6 ? atoi(argv[6]) : 0;
     pv::PlayerView v; if (!v.load(assets + "models/player/", mdl::defaultFileReader())) { SDL_Log("no player models"); return 1; }

@@ -71,11 +71,11 @@ bool Engine::init(int w, int h, const char* title) {
     int nTouch = 0; SDL_TouchID* devs = SDL_GetTouchDevices(&nTouch); SDL_free(devs);
 #ifdef __ANDROID__
     touch_.enabled = true;
-    const std::string assets = "";                           // APK assets root
+    const std::string assets = "cstrike/";                   // APK assets root (assets/cstrike/)
 #else
     touch_.enabled = simulate || nTouch > 0;
     const char* base = SDL_GetBasePath();
-    const std::string assets = std::string(base ? base : "") + "assets/";
+    const std::string assets = std::string(base ? base : "") + "assets/cstrike/";
 #endif
     gfs::init(assets);                                  // game folder (skins): files there override the packed assets
     if (touch_.enabled) {

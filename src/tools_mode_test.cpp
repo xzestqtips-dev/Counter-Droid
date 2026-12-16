@@ -12,7 +12,7 @@ static void killSide(Game& g, bool ct) { for (const auto& b : g.bots()) if (b->c
 static bool contains(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
 
 int main(int argc, char** argv) {
-    const std::string assets = argc > 1 ? argv[1] : "assets/";
+    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
     const std::string mapName = argc > 2 ? argv[2] : "de_dust2";
 
     // ---------------------------------------------------------------- Classic

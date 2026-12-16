@@ -8,7 +8,7 @@ static void check(bool ok, const char* what) { std::printf("%s %s\n", ok ? "PASS
 static void run(Game& g, float sec) { for (int i = 0, n = int(sec * 100.f); i < n; ++i) g.tick(UserCmd{}, 0.01f); }
 
 int main(int argc, char** argv) {
-    const std::string assets = argc > 1 ? argv[1] : "assets/";
+    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
     Game g; g.init(assets, "no_such_map", false);                 // box test level: the whole level is a buy zone
     g.newGame(false, 0, 1);
     check(!g.lastLoadout().valid && !g.favoriteLoadout().valid, "nothing to rebuy / autobuy at the start");

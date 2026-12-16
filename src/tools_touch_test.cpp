@@ -13,7 +13,7 @@ static const TouchControls::Button* find(const TouchControls& t, const char* nam
 }
 
 int main(int argc, char** argv) {
-    const char* path = argc > 1 ? argv[1] : "assets/touch/touch_presets/my_touch.cfg";
+    const char* path = argc > 1 ? argv[1] : "assets/cstrike/touch/touch_presets/my_touch.cfg";
     TouchControls t; t.enabled = true;
     CHECK(t.loadLayoutFile(path), "layout loads (%s)", path);
     CHECK(t.buttons().size() == 21, "parsed %zu buttons (expect 21)", t.buttons().size());

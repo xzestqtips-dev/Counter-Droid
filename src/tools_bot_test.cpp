@@ -21,7 +21,7 @@ static Box playerBox(const Game& g) {
 }
 
 int main(int argc, char** argv) {
-    const std::string assets = argc > 1 ? argv[1] : "assets/";
+    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
     const std::string mapName = argc > 2 ? argv[2] : "de_dust2";
 
     // ---- skills / names -------------------------------------------------------------------------------------------

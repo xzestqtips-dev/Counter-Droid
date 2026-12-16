@@ -5,7 +5,7 @@
 static int fails = 0;
 #define CHECK(c, m) do { if (!(c)) { ++fails; std::printf("FAIL: %s\n", m); } else std::printf("PASS %s\n", m); } while (0)
 int main(int argc, char** argv) {
-    const std::string assets = argc > 1 ? argv[1] : "assets/"; const char* out = argc > 2 ? argv[2] : "inspect.bmp";
+    const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/"; const char* out = argc > 2 ? argv[2] : "inspect.bmp";
     const int W = 640, H = 360; SDL_Surface* s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_RGBA32); SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
     ViewModel vm; vm.init(r, assets + "models/"); vm.setWeapon(cs::Id::Knife);
     SDL_Surface* strip = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
