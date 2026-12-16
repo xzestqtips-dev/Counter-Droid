@@ -32,8 +32,8 @@ uint32_t Skybox::sample(float dx, float dy, float dz) const {
         m = az;
         if (dz > 0) {
             f = UP;
-            u = -dx / m;
-            v = -dy / m;
+            u = dx / m;
+            v = dy / m;
         } else {
             f = DN;
             u = dx / m;
@@ -53,11 +53,11 @@ uint32_t Skybox::sample(float dx, float dy, float dz) const {
     } else {
         m = ay;
         if (dy > 0) {
-            f = LF;
+            f = RT;
             u = dx / m;
             v = -dz / m;
         } else {
-            f = RT;
+            f = LF;
             u = -dx / m;
             v = -dz / m;
         }

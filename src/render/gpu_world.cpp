@@ -79,9 +79,9 @@ void main() {
     vec3 d = uF + uR * (vNdc.x * uInvF.x) + uU * (vNdc.y * uInvF.y);
     vec3 a = abs(d); float face; vec2 uv; float m;
     // Same face selection and orientation as wr::Skybox::sample (GoldSrc ft bk lf rt up dn)
-    if (a.z >= a.x && a.z >= a.y) { m = a.z; if (d.z > 0.0) { face = 4.0; uv = vec2(-d.x, -d.y); } else { face = 5.0; uv = vec2(d.x, -d.y); } }
+    if (a.z >= a.x && a.z >= a.y) { m = a.z; if (d.z > 0.0) { face = 4.0; uv = vec2(d.x, d.y); } else { face = 5.0; uv = vec2(d.x, -d.y); } }
     else if (a.x >= a.y)          { m = a.x; if (d.x > 0.0) { face = 0.0; uv = vec2(-d.y, -d.z); } else { face = 1.0; uv = vec2(d.y, -d.z); } }
-    else                          { m = a.y; if (d.y > 0.0) { face = 2.0; uv = vec2(d.x, -d.z); }  else { face = 3.0; uv = vec2(-d.x, -d.z); } }
+    else                          { m = a.y; if (d.y > 0.0) { face = 3.0; uv = vec2(d.x, -d.z); }  else { face = 2.0; uv = vec2(-d.x, -d.z); } }
     oColor = vec4(texture(uSky, vec3(uv / m * 0.5 + 0.5, face)).rgb, 1.0);
 }
 )";
