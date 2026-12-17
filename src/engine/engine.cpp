@@ -269,6 +269,10 @@ void Engine::runBuy(const std::string& cmd) {
         buyMenu_.setToast("PURCHASED", true);
     } else {
         buyMenu_.setToast(eco::message(r), false);
+        if (!buyMenu_.isOpen()) {
+            notice_ = eco::message(r);
+            noticeT_ = 3.f;
+        }
     }
 }
 
@@ -1088,7 +1092,8 @@ void Engine::event(const SDL_Event& e) {
                     if (net_.connected()) {
                         net_.sendChat(m);
                     } else {
-                        chat_.add("<" + settings_.name + "> " + m);
+                        chat_.add(std::string(game_.dead() ? "*DEAD* " : "") + settings_.name +
+                                  " : " + m);
                     }
                 }
             }
@@ -1341,11 +1346,20 @@ void Engine::drawSpectatorUi(int w, int h) {
              game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u
                                                                              : 6.f * u,
              u, 190, 196, 170);
-        text(specName_, w * .5f,
-             (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u
-                                                                              : 6.f * u) +
-                 12.f * u,
-             u * 1.5f, 255, 235, 140);
+        const float top = game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_
+                              ? 6.f * u + 26.f * u
+                              : 6.f * u;
+        const bot::Bot* sb = game_.botManager().byId(specFpId_);
+        const std::string hp =
+            sb ? " (" + std::to_string(sb->remote ? int(sb->net.health) : sb->health) + ")" : "";
+        text(specName_ + hp, w * .5f, top + 12.f * u, u * 1.5f, 255, 235, 140);
+        if (game_.modeActive() && !game_.freeForAll()) {
+            char score[64];
+            const int left = int(std::ceil(game_.phaseTimeLeft()));
+            std::snprintf(score, sizeof score, "T %d - %d CT   %d:%02d", game_.teamWins(false),
+                          game_.teamWins(true), left / 60, left % 60);
+            text(score, w * .5f, top + 27.f * u, u, 235, 235, 235);
+        }
     }
     const float bw = 34.f * u, bh = 24.f * u, y = h - bh - 10.f * u, gap = 70.f * u;
     specBtn_[0] = {w * .5f - gap - bw, y, bw, bh};
@@ -1586,6 +1600,15 @@ void Engine::frame() {
     }
     touch_.setSuppressed(inGame_ && game_.dead());
     touch_.setVisible("shop", game_.canShop());
+    noticeT_ -= float(dt > 0.25 ? 0.25 : dt);
+    {
+        const bool shop = inGame_ && game_.canShop();
+        if (shop && !couldShop_) {
+            notice_ = "You are in the buyzone";
+            noticeT_ = 3.f;
+        }
+        couldShop_ = shop;
+    }
     touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
     for (std::string& c : input_.takeCommands()) {
@@ -1896,15 +1919,18 @@ void Engine::frame() {
             SDL_RenderDebugText(renderer_, W - 8.f * float(std::strlen(fb)) - 6.f, 6.f, fb);
         }
         {
-            const std::string who = game_.lookedAtName();
-            const float ny = settings_.showFps ? 16.f : 6.f;
-            if (!who.empty()) {
-                SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-                SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 5.f, ny + 1.f,
-                                    who.c_str());
-                SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
-                SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 6.f, ny, who.c_str());
+            const Game::LookedAt who = game_.lookedAt();
+            if (!who.name.empty()) {
+                if (who.enemy) {
+                    centered("Enemy: " + who.name, H * 0.62f, 255, 90, 70);
+                } else {
+                    centered("Friend: " + who.name + " Health: " + std::to_string(who.health) + "%",
+                             H * 0.62f, 120, 255, 120);
+                }
             }
+        }
+        if (noticeT_ > 0.f && !game_.dead()) {
+            centered(notice_, H * 0.70f, 255, 235, 140);
         }
         if (game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);

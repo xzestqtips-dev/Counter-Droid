@@ -713,7 +713,9 @@ void Net::update() {
                         }
                     } else if (pl) {
                         if (d[0] == kChatUp && !body.empty() && body.size() <= 100) {
-                            const std::string line = "<" + pl->name + "> " + body;
+                            const bool dead = pl->hasState && !(pl->st.flags & State::kAlive);
+                            const std::string line =
+                                std::string(dead ? "*DEAD* " : "") + pl->name + " : " + body;
                             chat_.push_back(line);
                             toClients(p_->host, players_, kChatDown, line, true);
                         } else if (d[0] == kInfo) {
@@ -1020,7 +1022,8 @@ void Net::sendChat(const std::string& text) {
     }
     const std::string t = clean(text).substr(0, 100);
     if (mode_ == Mode::Host) {
-        const std::string line = "<" + name_ + "> " + t;
+        const bool dead = hasLocal_ && !(local_.flags & State::kAlive);
+        const std::string line = std::string(dead ? "*DEAD* " : "") + name_ + " : " + t;
         chat_.push_back(line);
         toClients(p_->host, players_, kChatDown, line, true);
     } else if (mode_ == Mode::Client && connected_) {

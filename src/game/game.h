@@ -468,7 +468,13 @@ public:
     const std::vector<WeaponDrop>& drops() const { return drops_; }
 
     bool dropWeapon();
-    std::string lookedAtName() const;
+    struct LookedAt {
+        std::string name;
+        bool enemy = false;
+        int health = 0;
+    };
+
+    LookedAt lookedAt() const;
     std::string droppableName() const;
     bool pickupWeapon(bool swap);
 

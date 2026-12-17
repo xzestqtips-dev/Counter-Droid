@@ -9,7 +9,7 @@ const char* message(Result r) {
     case Result::NoMoney: return "You have insufficient funds!";
     case Result::WrongTeam: return "Your team cannot buy that item.";
     case Result::AlreadyOwned: return "You already have that item.";
-    case Result::AmmoFull: return "You cannot carry any more ammo.";
+    case Result::AmmoFull: return "You cannot carry any more!";
     case Result::NoWeapon: return "You have no weapon for that ammo.";
     case Result::NotInBase: return "You can only buy in your base.";
     case Result::BuyTimeOver: return "The buy time has expired.";

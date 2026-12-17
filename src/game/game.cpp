@@ -2848,7 +2848,7 @@ void Game::syncTeamScore() {
 void Game::applyRoundEnd(int winner) {
     static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
     banner_ =
-        winner >= 0 ? std::string(teamName[winner]) + " win the round" : std::string("Round draw");
+        winner >= 0 ? std::string(teamName[winner]) + " Win!" : std::string("Round Draw!");
     if (!dead_) {
         lastLoadout_ = snapshotLoadout();
         loadoutDirty_ = true;
@@ -3450,9 +3450,9 @@ void Game::pickupTick(bool use) {
     }
 }
 
-std::string Game::lookedAtName() const {
+Game::LookedAt Game::lookedAt() const {
     if (dead_ || !map()) {
-        return std::string();
+        return {};
     }
     const float d = 3.14159265f / 180.f, cp = std::cos(player_.pitch * d),
                 sp = std::sin(player_.pitch * d);
@@ -3464,8 +3464,12 @@ std::string Game::lookedAtName() const {
     const bool got = traceRay(a, b, h);
     shooter_ = -1;
     if (!got || h.entity <= 0 || h.entity >= kTargetBase) {
-        return std::string();
+        return {};
     }
     const bot::Bot* bt = bots_.byId(h.entity);
-    return bt && bt->alive ? bt->name : std::string();
+    if (!bt || !bt->alive) {
+        return {};
+    }
+    return {bt->name, freeForAll() || bt->ct != ct_,
+            bt->remote ? int(bt->net.health) : bt->health};
 }

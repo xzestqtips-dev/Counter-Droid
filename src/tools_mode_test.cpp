@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
         run(g, 0.05f);
         check(g.phase() == gm::Phase::RoundEnd && g.teamWins(false) == 1 && g.teamWins(true) == 0,
               "CT wiped: T win the round");
-        check(contains(g.banner(), "Terrorists win the round"), "banner announces the winner");
+        check(contains(g.banner(), "Terrorists Win!"), "banner announces the winner");
         run(g, 2.2f);
         check(g.phase() == gm::Phase::Freeze && g.roundNumber() == 2, "next round starts");
         check(g.aliveCount(false) == 5 && g.aliveCount(true) == 5, "the dead are back for round 2");
@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
             }
         }
         run(g, 0.05f);
-        check(g.teamWins(true) == 1 && contains(g.banner(), "Counter-Terrorists win the round"),
+        check(g.teamWins(true) == 1 && contains(g.banner(), "Counter-Terrorists Win!"),
               "CT player: CT win the round");
     }
     {
@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
               "VIP: you can kill the VIP");
         run(g, 0.1f);
         check(g.phase() == gm::Phase::RoundEnd && g.teamWins(false) == 1 &&
-                  contains(g.banner(), "Terrorists win"),
+                  contains(g.banner(), "Terrorists Win!"),
               "VIP: killing the VIP wins the round for the Ts");
         run(g, 2.3f);
         check(g.phase() == gm::Phase::Freeze && g.roundNumber() == 2 && g.vipId() >= 0 &&

@@ -112,6 +112,9 @@ private:
     KillFeed killFeed_;
     RedScreen red_;
     GameHud hud_;
+    std::string notice_;
+    float noticeT_ = 0.f;
+    bool couldShop_ = false;
     SDL_Texture* scope_[4] = {};
     BuyMenu buyMenu_;
     void runBuy(const std::string& cmd);
