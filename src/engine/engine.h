@@ -18,6 +18,7 @@
 #include "render/main_menu.h"
 #include "render/gpu_world.h"
 #include "render/damage_indicator.h"
+#include "render/kill_feed.h"
 #include "render/red_screen.h"
 #include "render/game_hud.h"
 #include "render/chat.h"
@@ -108,6 +109,7 @@ private:
     bool selfWasDead_ = false;
     int playerModel_ = 0;
     DamageIndicator pain_;
+    KillFeed killFeed_;
     RedScreen red_;
     GameHud hud_;
     SDL_Texture* scope_[4] = {};

@@ -103,6 +103,7 @@ bool Engine::init(int w, int h, const char* title) {
     buyMenu_.init(renderer_, assets);
     vgui::init(renderer_, assets);
     pain_.init(renderer_, assets);
+    killFeed_.init(renderer_, assets);
     red_.init(renderer_);
     hud_.init(renderer_, assets);
     {
@@ -1569,11 +1570,7 @@ void Engine::frame() {
             !(ev.killerYou || ev.victimYou)) {
             continue;
         }
-        killCount_ += 1;
-        const SDL_Color col = ev.killerYou   ? SDL_Color{255, 235, 140, 255}
-                              : ev.victimYou ? SDL_Color{255, 120, 100, 255}
-                                             : SDL_Color{230, 230, 230, 255};
-        chat_.add(killmsg::make(ev.killer, ev.victim, ev.weapon, ev.headshot, killCount_), col);
+        killFeed_.add(ev.killer, ev.victim, ev.weapon, ev.headshot, ev.killerCt, ev.victimCt);
     }
     {
         const cs::Id pri = game_.arsenal().inSlot(cs::Slot::Primary),
@@ -1767,14 +1764,6 @@ void Engine::frame() {
             char b[96];
             const bool teamHud = !gm::isFfa(cf.mode);
             if (teamHud) {
-                if (cf.mode == gm::Mode::TeamDeathmatch) {
-                    std::snprintf(b, sizeof b, "Team Deathmatch - first to %d   T %d  -  %d CT",
-                                  cf.fragLimit, game_.teamWins(false), game_.teamWins(true));
-                } else {
-                    std::snprintf(b, sizeof b, "T %d  -  %d CT", game_.teamWins(false),
-                                  game_.teamWins(true));
-                }
-                centered(b, 50.f, 255, 235, 140);
                 if (cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze &&
                     game_.banner().empty()) {
                     std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(),
@@ -2077,6 +2066,9 @@ void Engine::frame() {
         }
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
+    if (inGame_ && !showMenu_) {
+        killFeed_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
+    }
     if (!showMenu_) {
         vgui::draw(w, h, game_);
     }
@@ -3029,6 +3021,7 @@ void Engine::shutdown() {
     }
     gpu_.shutdown();
     buyMenu_.shutdown();
+    killFeed_.shutdown();
     vgui::shutdown();
     pain_.shutdown();
     red_.shutdown();
