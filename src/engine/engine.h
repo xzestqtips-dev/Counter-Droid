@@ -22,6 +22,7 @@
 #include "render/red_screen.h"
 #include "render/game_hud.h"
 #include "render/chat.h"
+#include "render/crosshair.h"
 #include "net/net.h"
 #include "audio/audio.h"
 #include "audio/voice.h"
@@ -116,6 +117,7 @@ private:
     float noticeT_ = 0.f;
     bool couldShop_ = false;
     SDL_Texture* scope_[4] = {};
+    ui::CrosshairSprite crossSpr_;
     BuyMenu buyMenu_;
     void runBuy(const std::string& cmd);
     void toggleBuy();

@@ -100,6 +100,9 @@ bool Engine::init(int w, int h, const char* title) {
         SDL_SetWindowRelativeMouseMode(window_, true);
         mouseCaptured_ = true;
     }
+    if (!crossSpr_.load(renderer_, assets)) {
+        SDL_Log("crosshair: sprites/crosshairs.spr not found, using the drawn crosshair");
+    }
     buyMenu_.init(renderer_, assets);
     vgui::init(renderer_, assets);
     pain_.init(renderer_, assets);
@@ -425,6 +428,10 @@ void Engine::runMenu(MainMenu::Action a) {
                                before.stretch != settings_.stretch;
         settings_.crossColor = before.crossColor;
         settings_.crossSize = before.crossSize;
+        settings_.crossDynamic = before.crossDynamic;
+        settings_.crossTranslucent = before.crossTranslucent;
+        settings_.crossAuto = before.crossAuto;
+        settings_.crossObserver = before.crossObserver;
         settings_.fov = before.fov;
         settings_.name = before.name;
         game_.setPlayerName(settings_.name);
@@ -784,6 +791,14 @@ void Engine::loadSettings() {
             settings_.crossColor = std::clamp(iv, 0, ui::kNumCrossColors - 1);
         } else if (k == "crossSize") {
             settings_.crossSize = std::clamp(iv + 1, 0, ui::kNumCrossSizes - 1);
+        } else if (k == "crossDynamic") {
+            settings_.crossDynamic = iv != 0;
+        } else if (k == "crossTranslucent") {
+            settings_.crossTranslucent = iv != 0;
+        } else if (k == "crossObserver") {
+            settings_.crossObserver = iv != 0;
+        } else if (k == "crossAuto") {
+            settings_.crossAuto = iv != 0;
         } else if (k == "crossSizeV2") {
             settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
         } else if (k == "fov") {
@@ -862,7 +877,11 @@ void Engine::saveSettings() const {
     const MenuSettings& s = settings_;
     std::string t =
         "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) +
-        "\ncrossSizeV2=" + std::to_string(s.crossSize) + "\nfov=" + std::to_string(s.fov) +
+        "\ncrossSizeV2=" + std::to_string(s.crossSize) +
+        "\ncrossDynamic=" + std::to_string(s.crossDynamic ? 1 : 0) +
+        "\ncrossTranslucent=" + std::to_string(s.crossTranslucent ? 1 : 0) +
+        "\ncrossAuto=" + std::to_string(s.crossAuto ? 1 : 0) +
+        "\ncrossObserver=" + std::to_string(s.crossObserver ? 1 : 0) + "\nfov=" + std::to_string(s.fov) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) +
         "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nvoiceEnable=" + std::to_string(s.voiceEnable ? 1 : 0) +
@@ -2053,9 +2072,32 @@ void Engine::frame() {
         const PlayerState& cp = game_.player();
         crossDyn.update(game_.arsenal().current(), game_.arsenal().shotsFired(), cp.onGround,
                         cp.ducking, std::hypot(cp.velocity[0], cp.velocity[1]), crossDt);
-        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 480.f),
-                          settings_.crossColor, settings_.crossSize, crossDyn.cur,
-                          crossDyn.length());
+        const float crossScale = std::max(1.f, float(h) / 480.f);
+        const int crossSize = settings_.crossAuto ? ui::autoCrossSize(w) : settings_.crossSize;
+        const int crossAlpha = settings_.crossTranslucent ? ui::kCrossTranslucentAlpha : 255;
+        const Game::LookedAt aimed = game_.lookedAt();
+        const bool onEnemy = aimed.enemy && !aimed.name.empty();
+        // cl_dynamiccrosshair 1: the spread crosshair (red over an enemy); 0: the sprite, which
+        // switches to the weapon's autoaim cell over an enemy
+        if (settings_.crossDynamic ||
+            !crossSpr_.draw(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor, crossSize,
+                            game_.arsenal().current(), onEnemy, crossAlpha)) {
+            ui::drawCrosshair(renderer_, w * .5f, h * .5f, crossScale,
+                              onEnemy ? 1 : settings_.crossColor, crossSize, crossDyn.cur,
+                              crossDyn.length(), crossAlpha);
+        }
+    }
+    // cl_observercrosshair: the crosshair while watching a living player in first person
+    if (inGame_ && !showMenu_ && settings_.crossObserver && fpb && fpb->alive && fpFov > 40) {
+        const float crossScale = std::max(1.f, float(h) / 480.f);
+        const int crossSize = settings_.crossAuto ? ui::autoCrossSize(w) : settings_.crossSize;
+        const int crossAlpha = settings_.crossTranslucent ? ui::kCrossTranslucentAlpha : 255;
+        if (settings_.crossDynamic ||
+            !crossSpr_.draw(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor, crossSize,
+                            cs::Id::None, false, crossAlpha)) {
+            ui::drawCrosshair(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor,
+                              crossSize, 4.f, 5.f, crossAlpha);
+        }
     }
     if (inGame_ && !showMenu_) {
         const float fl = game_.flashAmount(), sm = game_.smokeAmount();

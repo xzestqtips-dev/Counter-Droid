@@ -1,0 +1,266 @@
+diff --git a/src/engine/engine.cpp b/src/engine/engine.cpp
+index 3df4aa5..fac7900 100644
+--- a/src/engine/engine.cpp
++++ b/src/engine/engine.cpp
+@@ -100,6 +100,9 @@ bool Engine::init(int w, int h, const char* title) {
+         SDL_SetWindowRelativeMouseMode(window_, true);
+         mouseCaptured_ = true;
+     }
++    if (!crossSpr_.load(renderer_, assets)) {
++        SDL_Log("crosshair: sprites/crosshairs.spr not found, using the drawn crosshair");
++    }
+     buyMenu_.init(renderer_, assets);
+     vgui::init(renderer_, assets);
+     pain_.init(renderer_, assets);
+@@ -425,6 +428,10 @@ void Engine::runMenu(MainMenu::Action a) {
+                                before.stretch != settings_.stretch;
+         settings_.crossColor = before.crossColor;
+         settings_.crossSize = before.crossSize;
++        settings_.crossDynamic = before.crossDynamic;
++        settings_.crossTranslucent = before.crossTranslucent;
++        settings_.crossAuto = before.crossAuto;
++        settings_.crossObserver = before.crossObserver;
+         settings_.fov = before.fov;
+         settings_.name = before.name;
+         game_.setPlayerName(settings_.name);
+@@ -784,6 +791,14 @@ void Engine::loadSettings() {
+             settings_.crossColor = std::clamp(iv, 0, ui::kNumCrossColors - 1);
+         } else if (k == "crossSize") {
+             settings_.crossSize = std::clamp(iv + 1, 0, ui::kNumCrossSizes - 1);
++        } else if (k == "crossDynamic") {
++            settings_.crossDynamic = iv != 0;
++        } else if (k == "crossTranslucent") {
++            settings_.crossTranslucent = iv != 0;
++        } else if (k == "crossObserver") {
++            settings_.crossObserver = iv != 0;
++        } else if (k == "crossAuto") {
++            settings_.crossAuto = iv != 0;
+         } else if (k == "crossSizeV2") {
+             settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
+         } else if (k == "fov") {
+@@ -862,7 +877,11 @@ void Engine::saveSettings() const {
+     const MenuSettings& s = settings_;
+     std::string t =
+         "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) +
+-        "\ncrossSizeV2=" + std::to_string(s.crossSize) + "\nfov=" + std::to_string(s.fov) +
++        "\ncrossSizeV2=" + std::to_string(s.crossSize) +
++        "\ncrossDynamic=" + std::to_string(s.crossDynamic ? 1 : 0) +
++        "\ncrossTranslucent=" + std::to_string(s.crossTranslucent ? 1 : 0) +
++        "\ncrossAuto=" + std::to_string(s.crossAuto ? 1 : 0) +
++        "\ncrossObserver=" + std::to_string(s.crossObserver ? 1 : 0) + "\nfov=" + std::to_string(s.fov) +
+         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) +
+         "\nvolMusic=" + std::to_string(s.volMusic) +
+         "\nvoiceEnable=" + std::to_string(s.voiceEnable ? 1 : 0) +
+@@ -2053,9 +2072,32 @@ void Engine::frame() {
+         const PlayerState& cp = game_.player();
+         crossDyn.update(game_.arsenal().current(), game_.arsenal().shotsFired(), cp.onGround,
+                         cp.ducking, std::hypot(cp.velocity[0], cp.velocity[1]), crossDt);
+-        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 480.f),
+-                          settings_.crossColor, settings_.crossSize, crossDyn.cur,
+-                          crossDyn.length());
++        const float crossScale = std::max(1.f, float(h) / 480.f);
++        const int crossSize = settings_.crossAuto ? ui::autoCrossSize(w) : settings_.crossSize;
++        const int crossAlpha = settings_.crossTranslucent ? ui::kCrossTranslucentAlpha : 255;
++        const Game::LookedAt aimed = game_.lookedAt();
++        const bool onEnemy = aimed.enemy && !aimed.name.empty();
++        // cl_dynamiccrosshair 1: the spread crosshair (red over an enemy); 0: the sprite, which
++        // switches to the weapon's autoaim cell over an enemy
++        if (settings_.crossDynamic ||
++            !crossSpr_.draw(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor, crossSize,
++                            game_.arsenal().current(), onEnemy, crossAlpha)) {
++            ui::drawCrosshair(renderer_, w * .5f, h * .5f, crossScale,
++                              onEnemy ? 1 : settings_.crossColor, crossSize, crossDyn.cur,
++                              crossDyn.length(), crossAlpha);
++        }
++    }
++    // cl_observercrosshair: the crosshair while watching a living player in first person
++    if (inGame_ && !showMenu_ && settings_.crossObserver && fpb && fpb->alive && fpFov > 40) {
++        const float crossScale = std::max(1.f, float(h) / 480.f);
++        const int crossSize = settings_.crossAuto ? ui::autoCrossSize(w) : settings_.crossSize;
++        const int crossAlpha = settings_.crossTranslucent ? ui::kCrossTranslucentAlpha : 255;
++        if (settings_.crossDynamic ||
++            !crossSpr_.draw(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor, crossSize,
++                            cs::Id::None, false, crossAlpha)) {
++            ui::drawCrosshair(renderer_, w * .5f, h * .5f, crossScale, settings_.crossColor,
++                              crossSize, 4.f, 5.f, crossAlpha);
++        }
+     }
+     if (inGame_ && !showMenu_) {
+         const float fl = game_.flashAmount(), sm = game_.smokeAmount();
+diff --git a/src/engine/engine.h b/src/engine/engine.h
+index 0d63d2a..9ac8eab 100644
+--- a/src/engine/engine.h
++++ b/src/engine/engine.h
+@@ -22,6 +22,7 @@
+ #include "render/red_screen.h"
+ #include "render/game_hud.h"
+ #include "render/chat.h"
++#include "render/crosshair.h"
+ #include "net/net.h"
+ #include "audio/audio.h"
+ #include "audio/voice.h"
+@@ -116,6 +117,7 @@ private:
+     float noticeT_ = 0.f;
+     bool couldShop_ = false;
+     SDL_Texture* scope_[4] = {};
++    ui::CrosshairSprite crossSpr_;
+     BuyMenu buyMenu_;
+     void runBuy(const std::string& cmd);
+     void toggleBuy();
+diff --git a/src/render/crosshair.h b/src/render/crosshair.h
+index 51b6afa..c8f53ec 100644
+--- a/src/render/crosshair.h
++++ b/src/render/crosshair.h
+@@ -4,12 +4,22 @@
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
++#include <map>
++#include <sstream>
++#include <string>
++#include <vector>
+ #include "game/weapons.h"
++#include "platform/gamefs.h"
++#include "render/sprite.h"
+ #include "render/ui_settings.h"
+ 
+ namespace ui {
++// cl_crosshair_translucent alpha, and cl_crosshair_size "auto": pick the size from the screen width.
++constexpr int kCrossTranslucentAlpha = 150;
++inline int autoCrossSize(int screenW) { return screenW < 640 ? 1 : screenW < 1024 ? 2 : 3; }
++
+ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int color, int size,
+-                          float gapUnits = 4.f, float lenUnits = 5.f) {
++                          float gapUnits = 4.f, float lenUnits = 5.f, int alpha = 255) {
+     color = std::clamp(color, 0, kNumCrossColors - 1);
+     size = std::clamp(size, 0, kNumCrossSizes - 1);
+     // Touch screens are dense: keep arms at least 2 px thick and 3 px long (sizes stay distinct) so
+@@ -32,17 +42,112 @@ inline void drawCrosshair(SDL_Renderer* r, float cx, float cy, float scale, int
+     SDL_SetRenderScale(r, 1.f, 1.f);
+     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+     // dark outline so it stays visible on bright walls (dust, sky)
+-    SDL_SetRenderDrawColor(r, 0, 0, 0, 140);
++    SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(140 * alpha / 255));
+     for (const SDL_FRect& a : arms(1.f)) {
+         SDL_RenderFillRect(r, &a);
+     }
+-    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
++    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, Uint8(std::clamp(alpha, 0, 255)));
+     for (const SDL_FRect& a : arms(0.f)) {
+         SDL_RenderFillRect(r, &a);
+     }
+     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+ }
+ 
++// The original CS 1.6 crosshair: a cell of sprites/crosshairs.spr, tinted with the chosen colour.
++// Each weapon's sprites/weapon_<name>.txt names its cell ("crosshair 640 crosshairs 24 0 24 24")
++// and the cell shown over an enemy ("autoaim 640 crosshairs 0 72 24 24"); the defaults below are
++// what every stock CS 1.6 weapon uses.
++struct CrosshairSprite {
++    struct Cell {
++        float x = 24.f, y = 0.f, w = 24.f, h = 24.f;         // crosshair
++        float ax = 0.f, ay = 72.f, aw = 24.f, ah = 24.f;     // autoaim (enemy under the crosshair)
++    };
++    SDL_Texture* tex = nullptr;
++    std::string assets;
++    std::map<int, Cell> cells;
++
++    bool load(SDL_Renderer* r, const std::string& assetDir) {
++        assets = assetDir;
++        spr::Sprite s;
++        std::string err;
++        if (!s.load(assets + "sprites/crosshairs.spr", &err) || s.frames.empty()) {
++            return false;
++        }
++        const spr::Frame& f = s.frames[0];
++        std::vector<uint8_t> px = f.rgba;
++        for (size_t i = 0; i + 3 < px.size(); i += 4) { // keep only the shape, so colour-mod tints it
++            px[i] = px[i + 1] = px[i + 2] = 255;
++        }
++        tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, f.w, f.h);
++        if (!tex) {
++            return false;
++        }
++        SDL_UpdateTexture(tex, nullptr, px.data(), f.w * 4);
++        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
++        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
++        return true;
++    }
++
++    // Reads the crosshair/autoaim lines of sprites/weapon_<name>.txt (once per weapon).
++    const Cell& cell(cs::Id id) {
++        auto it = cells.find(int(id));
++        if (it != cells.end()) {
++            return it->second;
++        }
++        Cell c;
++        std::string n = cs::name(id);
++        if (n == "mp5") {
++            n = "mp5navy";
++        } else if (n == "smoke") {
++            n = "smokegrenade";
++        }
++        size_t len = 0;
++        if (void* d = gfs::load((assets + "sprites/weapon_" + n + ".txt").c_str(), &len)) {
++            std::istringstream in(std::string(static_cast<const char*>(d), len));
++            SDL_free(d);
++            std::string row;
++            while (std::getline(in, row)) {
++                std::istringstream ls(row);
++                std::string key, sheet;
++                int res = 0;
++                float x, y, w, h;
++                if (!(ls >> key >> res >> sheet >> x >> y >> w >> h) || res != 640 ||
++                    sheet != "crosshairs") {
++                    continue;
++                }
++                if (key == "crosshair") {
++                    c.x = x, c.y = y, c.w = w, c.h = h;
++                } else if (key == "autoaim") {
++                    c.ax = x, c.ay = y, c.aw = w, c.ah = h;
++                }
++            }
++        }
++        return cells.emplace(int(id), c).first->second;
++    }
++
++    bool draw(SDL_Renderer* r, float cx, float cy, float scale, int color, int size, cs::Id weapon,
++              bool onEnemy = false, int alpha = 255) {
++        if (!tex) {
++            return false;
++        }
++        color = std::clamp(color, 0, kNumCrossColors - 1);
++        size = std::clamp(size, 0, kNumCrossSizes - 1);
++        const Cell& c = cell(weapon);
++        const SDL_FRect src = onEnemy ? SDL_FRect{c.ax, c.ay, c.aw, c.ah}
++                                      : SDL_FRect{c.x, c.y, c.w, c.h};
++        const CrossColor& col = kCrossColors[color];
++        const float d = std::max(6.f, std::floor(src.w * scale * float(kCrossLen[size]) /
++                                                     float(kCrossLen[2]) +
++                                                 .5f));
++        const SDL_FRect dst{std::floor(cx - d * .5f), std::floor(cy - d * .5f), d, d};
++        SDL_SetRenderScale(r, 1.f, 1.f);
++        SDL_SetTextureColorMod(tex, col.r, col.g, col.b);
++        SDL_SetTextureAlphaMod(tex, Uint8(std::clamp(alpha, 0, 255)));
++        SDL_RenderTexture(r, tex, &src, &dst);
++        return true;
++    }
++};
++
+ struct CrosshairDyn {
+     float cur = 0.f, base = 4.f;
+     int lastShots = 0;
+diff --git a/src/render/main_menu.h b/src/render/main_menu.h
+index 9a31e3b..ec0b0d8 100644
+--- a/src/render/main_menu.h
++++ b/src/render/main_menu.h
+@@ -18,6 +18,9 @@ struct MenuSettings {
+ 
+     std::string name = "Player";
+     int crossColor = 0, crossSize = 2;
++    // cl_dynamiccrosshair / cl_crosshair_translucent / cl_crosshair_size auto (saved in config.cfg)
++    bool crossDynamic = false, crossTranslucent = false, crossAuto = false,
++        crossObserver = true; // cl_observercrosshair
+     int fov = 0; // index into ui::kFovs
+     int volMaster = 8, volFx = 10, volMusic = 6;
+     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;
