@@ -39,6 +39,7 @@ struct MenuSettings {
 
 class MainMenu {
 public:
+    void showTeamPage();   // built-in team page, used when the CS team menu is not installed
     enum class Action {
         None,
         Resume,
@@ -48,6 +49,7 @@ public:
         MainMenu,
         Quit,
         ToggleTeam,
+        VguiTeam,
         ToggleFullscreen,
         ToggleDebug,
         ToggleKillFlash,

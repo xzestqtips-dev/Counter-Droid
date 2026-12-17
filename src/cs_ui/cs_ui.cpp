@@ -233,7 +233,10 @@ static Widget makeWidget(const Context& ctx, const KV& e, float pw, float ph) {
     w.local.y = parseCoord(e.str("ypos", "0"), ph, false);
     w.visible = e.num("visible", 1) != 0;
     w.enabled = e.num("enabled", 1) != 0;
-    w.text = ctx.loc.Resolve(e.str("labelText"));
+    std::string label;   // Classmenu files repeat labelText (empty first): the last non-empty one counts
+    for (const KV& k : e.kids)
+        if (lower(k.key) == "labeltext" && !k.value.empty()) label = k.value;
+    w.text = ctx.loc.Resolve(label);
     for (size_t i = 0; i + 1 < w.text.size(); i++) if (w.text[i] == '&') {
         if (isdigit((unsigned char)w.text[i + 1])) w.hotkey = w.text[i + 1];
         w.text.erase(i, 1); if (w.hotkey && i + 1 < w.text.size() && w.text[i + 1] != ' ') w.text.insert(i + 1, " "); break; }
@@ -278,6 +281,8 @@ bool Page::Load(Context& ctx, const std::string& resPath, const std::string& tea
         if (&e == rootKV || !e.section) continue;
         std::string t = e.str("ControlName");
         if (t == "Menu" || t == "BuildModeDialog" || e.num("visible", 1) == 0) continue;
+        const std::string cm = lower(e.str("command"));   // not in this game: VIP, spectate, 5th class
+        if (cm == "jointeam 3" || cm == "jointeam 6" || cm == "joinclass 5") continue;
         root_.kids.push_back(makeWidget(ctx, e, root_.local.w, root_.local.h));
     }
     return true;
@@ -296,8 +301,8 @@ bool Page::LoadBackground(Context& ctx) {
 }
 
 bool Page::LoadGameMenu(Context& ctx, bool inGame, bool singlePlayer, bool uppercase) {
-    ctx_ = &ctx; menuMode_ = true; Reset(); bg_.clear();
-    if (!inGame) LoadBackground(ctx);                        // in-game (ESC) menu: the running game shows behind it
+    ctx_ = &ctx; menuMode_ = true; Reset();
+    LoadBackground(ctx);
     std::string txt; KV file;
     if (!ReadFile(ctx.root + "resource/GameMenu.res", txt) || !ParseKV(txt, file) || file.kids.empty()) return false;
     std::vector<const KV*> items;
@@ -845,7 +850,7 @@ bool Page::LoadOptions(Context& ctx) {
     ctx_ = &ctx; menuMode_ = false; Reset(); changedOnly_ = true;
     dialogFrame(ctx, root_, "OptionsDialog", {90, 90, 460, 300}, T(ctx, "GameUI_Options", "Options"),
                 {T(ctx, "GameUI_Mouse", "Mouse"), T(ctx, "GameUI_Audio", "Audio"), T(ctx, "GameUI_Video", "Video"),
-                 T(ctx, "GameUI_Voice", "Voice"), T(ctx, "GameUI_Multiplayer", "Multiplayer")},
+                 T(ctx, "GameUI_Voice", "Voice"), T(ctx, "GameUI_AdvancedNoEllipsis", "Advanced")},
                 {{T(ctx, "GameUI_OK", "OK"), "dlg_ok"}, {T(ctx, "GameUI_Cancel", "Cancel"), "vguicancel"},
                  {T(ctx, "GameUI_Apply", "Apply"), "dlg_apply"}});
     Dlg d{ctx, root_, 28, 200, 235, 195};
@@ -869,17 +874,14 @@ bool Page::LoadOptions(Context& ctx) {
     d.check(T(ctx, "GameUI_EnableVoice", "Enable voice in this game"), "voice_enable", "1", "0", "1");
     d.slider(T(ctx, "GameUI_ReceiveVolume", "Receive Volume"), "voice_scale", 0, 1, 0.05f, "1", true);
     d.slider(T(ctx, "GameUI_MicrophoneVolume", "Microphone Volume"), "voice_micvolume", 0, 1, 0.05f, "1", true);
-    next(4);   // Multiplayer (name + crosshair; the real "Lock" tab is the content lock and is not used)
-    d.pitch = 26;
-    d.text(T(ctx, "GameUI_PlayerName", "Player name"), "name", "Player", 31);
+    next(4);   // Advanced
     d.header(T(ctx, "GameUI_CrosshairDescription", "Crosshair appearance"));
-    d.combo("Color", "cl_crosshair_color", {{"Green", "50 250 50"}, {"Red", "250 50 50"}, {"Blue", "50 50 250"},
-            {"Yellow", "250 250 50"}, {"Light blue", "50 250 250"}}, "50 250 50");
     d.combo("Size", "cl_crosshair_size", {{T(ctx, "GameUI_Auto", "Auto-size"), "auto"}, {T(ctx, "GameUI_Small", "Small"), "small"},
             {T(ctx, "GameUI_Medium", "Medium"), "medium"}, {T(ctx, "GameUI_Large", "Large"), "large"}}, "auto");
+    d.combo("Color", "cl_crosshair_color", {{"Green", "50 250 50"}, {"Red", "250 50 50"}, {"Blue", "50 50 250"},
+            {"Yellow", "250 250 50"}, {"Light blue", "50 250 250"}}, "50 250 50");
     d.check(T(ctx, "GameUI_Translucent", "Translucent"), "cl_crosshair_translucent", "1", "0", "0");
     d.check(T(ctx, "GameUI_CrosshairDynamic", "Dynamic"), "cl_dynamiccrosshair", "1", "0", "1");
-    d.text(T(ctx, "GameUI_AdminPassword", "Admin/VIP password"), "_pw", "", 32, false, true);
     SetTab(0);
     return true;
 }
@@ -915,16 +917,11 @@ bool Page::LoadCreateGame(Context& ctx, const std::vector<std::string>& maps,
 
 // ---------------- main menu + dialogs ----------------
 bool MainMenu::Init(Context& ctx, bool inGame, bool singlePlayer, bool uppercase) {
-    ctx_ = &ctx; dialog_.reset(); inGame_ = inGame;
+    ctx_ = &ctx; dialog_.reset();
     return main_.LoadGameMenu(ctx, inGame, singlePlayer, uppercase);
 }
 void MainMenu::Layout(int w, int h) { sw_ = w; sh_ = h; main_.Layout(w, h); if (dialog_) dialog_->Layout(w, h); }
-bool MainMenu::Back() {
-    if (!dialog_) return false;
-    dialog_.reset(); return true;
-}
 void MainMenu::Draw(Renderer& r) const {
-    if (inGame_) r.FillRect({0, 0, (float)sw_, (float)sh_}, Color{0, 0, 0, 110});   // ESC menu: game stays visible, slightly dimmed
     main_.Draw(r);
     if (!dialog_) return;
     r.FillRect({0, 0, (float)sw_, (float)sh_}, Color{0, 0, 0, 150});     // dim the menu behind the dialog
@@ -947,8 +944,6 @@ bool MainMenu::Pointer(float x, float y, bool pressed, const std::function<void(
             if (l == "openoptionsdialog") dialog_->LoadOptions(*ctx_);
             else dialog_->LoadCreateGame(*ctx_, maps_, modes_);
             dialog_->Layout(sw_, sh_);
-        } else if (inGame_ && a.kind == Action::Engine && l == "resumegame") {
-            if (onAction) { Action c = a; c.kind = Action::Close; onAction(c); }      // host hides the ESC menu
         } else if (onAction) onAction(a);
     });
 }

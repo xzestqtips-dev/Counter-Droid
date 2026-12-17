@@ -197,10 +197,6 @@ public:
     bool Pointer(float x, float y, bool pressed, const std::function<void(const Action&)>& onAction);
     bool DialogOpen() const { return dialog_ != nullptr; }
     void CloseDialog() { dialog_.reset(); }
-    // ESC / back button: closes the open dialog and returns true. false = no dialog was open, so the host decides
-    // (in-game: hide the ESC menu = resume; main menu: usually nothing).
-    bool Back();
-    bool InGame() const { return inGame_; }
     // text input / wheel go to the open dialog
     bool WantsText() const { return dialog_ && dialog_->WantsText(); }
     bool Text(const std::string& s) { return dialog_ && dialog_->Text(s); }
@@ -215,7 +211,6 @@ private:
     std::vector<std::string> maps_;
     std::vector<std::pair<std::string, std::string>> modes_;
     int sw_ = 0, sh_ = 0;
-    bool inGame_ = false;
 };
 
 // In-game VGUI menus: team menu -> class menu, and the buy menu (MainBuyMenu -> BuyRifles... ), from the real .res files.

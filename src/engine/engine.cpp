@@ -1,3 +1,4 @@
+#include "render/vgui_menu.h"
 #include "stb_image.h"
 #include "platform/gamefs.h"
 #include "engine/engine.h"
@@ -97,6 +98,7 @@ bool Engine::init(int w, int h, const char* title) {
         mouseCaptured_ = true;
     }
     buyMenu_.init(renderer_, assets);
+    vgui::init(renderer_, assets);
     pain_.init(renderer_, assets);
     red_.init(renderer_);
     hud_.init(renderer_, assets);
@@ -254,6 +256,37 @@ void Engine::runBuy(const std::string& cmd) {
         buyMenu_.setToast(eco::message(r), false);
 }
 
+void Engine::toggleBuy() {
+    if (vgui::isOpen()) {
+        vgui::close();
+        return;
+    }
+    int w, h;
+    SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+    if (!buyMenu_.isOpen() && vgui::openBuy(game_, w, h))
+        return;
+    loadMenuTheme(assets_);
+    buyMenu_.toggle();
+}
+
+void Engine::runVgui(const vgui::Result& r) {
+    if (!r.buy.empty())
+        runBuy(r.buy);
+    if (r.team == 1 || r.team == 2 || r.team == 5) {
+        settings_.ct = r.team == 5 ? SDL_rand(2) != 0 : r.team == 2;
+        game_.switchTeam(settings_.ct);
+    }
+    if (r.model >= 1 && r.model <= 4)
+        settings_.model = r.model - 1;
+    else if (r.model == 6) // auto select
+        settings_.model = SDL_rand(4);
+    if (r.team || r.model) {
+        playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
+        game_.setPlayerModel(playerModel_);
+        net_.setLocal(settings_.ct, playerModel_);
+    }
+}
+
 void Engine::runMenu(MainMenu::Action a) {
     using A = MainMenu::Action;
     switch (a) {
@@ -407,6 +440,14 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::TestMic:
         voice_.setTest(!voice_.testing());
         break;
+    case A::VguiTeam: {
+        int w, h;
+        SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+        if (vgui::openTeam(w, h))
+            showMenu_ = false;
+        else
+            mainMenu_.showTeamPage();
+    } break;
     case A::ToggleTeam:
         settings_.ct = !settings_.ct;
         break;
@@ -921,6 +962,38 @@ void Engine::padMenuKey(SDL_Scancode sc) {
 }
 
 void Engine::event(const SDL_Event& e) {
+    if (vgui::isOpen() && !showMenu_) {
+        SDL_Event c = e;
+        SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+        int w, h;
+        SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+        switch (e.type) {
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+            if (e.type == SDL_EVENT_FINGER_UP)
+                touch_.event(e); // release the game button that opened the menu
+            runVgui(vgui::pointer(e.tfinger.x * w, e.tfinger.y * h, e.type != SDL_EVENT_FINGER_UP));
+            return;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT)
+                runVgui(vgui::pointer(c.button.x, c.button.y, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN));
+            return;
+        case SDL_EVENT_MOUSE_MOTION:
+            if (e.motion.which != SDL_TOUCH_MOUSEID)
+                runVgui(vgui::pointer(c.motion.x, c.motion.y, (e.motion.state & SDL_BUTTON_LMASK) != 0));
+            return;
+        case SDL_EVENT_KEY_DOWN:
+            if (bindHit(e, ui::bBuy))
+                vgui::close();
+            else if (!e.key.repeat)
+                runVgui(vgui::key(e.key.scancode));
+            return;
+        default:
+            break;
+        }
+    }
     if (showMenu_ || buyMenu_.isOpen()) {
         const bool buy = !showMenu_ && buyMenu_.isOpen();
         auto arrow = [](int b) {
@@ -1096,8 +1169,7 @@ void Engine::event(const SDL_Event& e) {
     }
     if (bindHit(e, ui::bBuy)) {
         if (buyMenu_.isOpen() || game_.canShop()) {
-            loadMenuTheme(assets_);
-            buyMenu_.toggle();
+            toggleBuy();
         }
     } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && buyMenu_.isOpen())
         runBuy(buyMenu_.onKey(e.key.scancode, game_));
@@ -1333,7 +1405,7 @@ void Engine::frame() {
             chat_.add(line);
     }
     joinUpdate();
-    const bool freeCursor = buyMenu_.isOpen() || showMenu_ || chat_.isOpen();
+    const bool freeCursor = vgui::isOpen() || buyMenu_.isOpen() || showMenu_ || chat_.isOpen();
     if (freeCursor != menuWasOpen_) {
         menuWasOpen_ = freeCursor;
         if (mouseCaptured_)
@@ -1461,6 +1533,8 @@ void Engine::frame() {
     }
     if (buyMenu_.isOpen() && !game_.canShop())
         buyMenu_.close();
+    if (game_.dead() || !inGame_ || (vgui::isBuyOpen() && !game_.canShop()))
+        vgui::close();
     touch_.setSuppressed(inGame_ && game_.dead());
     touch_.setVisible("shop", game_.canShop());
     touch_.setVisible("pickup", game_.weaponInReach());
@@ -1470,8 +1544,7 @@ void Engine::frame() {
     for (const std::string& c : cmds) {
         if (c == "buy") {
             if (buyMenu_.isOpen() || game_.canShop()) {
-                loadMenuTheme(assets_);
-                buyMenu_.toggle();
+                toggleBuy();
             }
         } else if (c == "menu" || c == "cancelselect") {
             loadMenuTheme(assets_);
@@ -1929,6 +2002,8 @@ void Engine::frame() {
                       eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
+    if (!showMenu_)
+        vgui::draw(w, h, game_);
     buyMenu_.draw(renderer_, w, h, game_, float(dt > 0.25 ? 0.25 : dt));
     if (inGame_ && !showMenu_ && !buyMenu_.isOpen() &&
         (touch_.scoresHeld() || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB])) {
@@ -2810,6 +2885,7 @@ void Engine::shutdown() {
         SDL_DestroyTexture(worldTex_);
     gpu_.shutdown();
     buyMenu_.shutdown();
+    vgui::shutdown();
     pain_.shutdown();
     red_.shutdown();
     if (previewTex_)

@@ -383,11 +383,7 @@ MainMenu::Action MainMenu::activate(int row, bool tap) {
             sel_ = mapCur_;
             return Action::None;
         case pTeam:
-            fromPause_ = true;
-            modelDirect_ = false;
-            page_ = kTeam;
-            sel_ = pickCt_ ? 1 : 0;
-            return Action::None;
+            return Action::VguiTeam;
         case pModel:
             fromPause_ = modelDirect_ = true;
             page_ = kModel;
@@ -820,6 +816,13 @@ void MainMenu::loadBackground(SDL_Renderer* r, const std::string& assets) {
             SDL_SetTextureScaleMode(bg_, SDL_SCALEMODE_LINEAR);
     }
     SDL_DestroySurface(all);
+}
+
+void MainMenu::showTeamPage() {
+    fromPause_ = true;
+    modelDirect_ = false;
+    page_ = kTeam;
+    sel_ = pickCt_ ? 1 : 0;
 }
 
 void MainMenu::loadResources(const std::string& assets) {

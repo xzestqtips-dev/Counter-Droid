@@ -14,6 +14,7 @@
 #include "render/player_view.h"
 #include "render/puff.h"
 #include "render/buy_menu.h"
+#include "render/vgui_menu.h"
 #include "render/main_menu.h"
 #include "render/gpu_world.h"
 #include "render/damage_indicator.h"
@@ -112,6 +113,8 @@ private:
     SDL_Texture* scope_[4] = {};
     BuyMenu buyMenu_;
     void runBuy(const std::string& cmd);
+    void toggleBuy();
+    void runVgui(const vgui::Result& r);
     bool mouseCaptured_ = false, menuWasOpen_ = false;
     audio::Audio audio_;
     audio::Voice voice_;

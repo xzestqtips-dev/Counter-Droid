@@ -74,6 +74,8 @@ add_library(game_core STATIC
   src/render/wad.cpp
   src/render/decal.cpp
   src/render/buy_menu.cpp
+  src/render/vgui_menu.cpp
+  src/cs_ui/cs_ui.cpp
   src/render/main_menu.cpp
   src/render/retro_ui.cpp
   src/render/player_view.cpp

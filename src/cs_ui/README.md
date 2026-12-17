@@ -1,6 +1,6 @@
 # cs_ui – real CS 1.6 menus from the original .res files
 
-In Counter-Droid this folder lives at `src/cs_ui/`. To use it: `add_subdirectory(src/cs_ui)` and link `cs_ui` (it is not wired into the build yet).
+Drop `cs_ui/` into Counter-Droid, `add_subdirectory(cs_ui)`, link `cs_ui`.
 Copy the real `resource/` folder into your assets as `cstrike/resource/`
 (Android: call `csui::SetReadFn()` with an SDL_LoadFile wrapper, since assets are not plain files).
 
@@ -40,7 +40,7 @@ CS 1.6 builds these in GameUI.dll (no .res files), so `cs_ui` builds them in cod
 CheckButton, Slider (drag), ComboBox (tap to open, drag/wheel to scroll long lists), TextEntry, tabs.
 ```cpp
 ctx.cvarGet = [](const std::string& name) { return myConsole.GetCvarString(name); };   // fills the controls
-page.LoadOptions(ctx);                                         // Mouse / Audio / Video / Voice / Multiplayer
+page.LoadOptions(ctx);                                         // Mouse / Audio / Video / Voice / Advanced
 page.LoadCreateGame(ctx, {"de_dust2", "de_inferno"}, {{"Classic", "classic"}, {"Deathmatch", "dm"}});
 page.Layout(w, h);
 // touch: Pointer(x, y, true) on touch-down AND on every move, Pointer(x, y, false) on release
@@ -52,11 +52,7 @@ Buttons fire `Action::Submit` (`a.cmd` = `"apply"`, `"ok"` or `"start"`, `a.valu
 `hostname map gamemode maxplayers sv_password bot_quota bot_difficulty bot_join_team bot_quota_mode bot_knives_only`
 (`map` is `random` for "< Random Map >"; `gamemode` only exists if you pass modes). Send each pair with `cvar value`.
 Cvar names and ranges are in `LoadOptions` / `LoadCreateGame` in `cs_ui.cpp`; change them there if your engine differs.
-Multiplayer tab: `name` (31 chars), crosshair (`cl_crosshair_color`, `cl_crosshair_size`, `cl_crosshair_translucent`,
-`cl_dynamiccrosshair`) and `_pw` (Admin/VIP password, masked). It replaces the old "Advanced" tab: in the real GameUI the
-tab called Advanced/"Lock" is the content lock, so it is not built.
-Not included: the Keyboard tab (touch device) and the Lock tab. Cvar names are best guesses: check them against your engine.
-Synthetic test root (no real game files needed): `testdata/` (ClientScheme.res, GameMenu.res, strings). `test_dialogs` and `test_esc` run on it.
+Not included: the Keyboard tab (touch device) and the Multiplayer/Lock tabs.
 Test without the game: `g++ -std=c++17 cs_ui.cpp test_dialogs.cpp -o td && ./td <root>` (needs only ClientScheme.res + strings).
 Preview: `preview <root> options|creategame <w> <h> [tab] [open]`.
 
@@ -70,17 +66,6 @@ csui::MainMenu menu;  menu.Init(ctx);  menu.SetMaps({"de_dust2", "de_inferno"});
 NEW GAME and OPTIONS open the Create Server and Options dialogs (modal, menu dimmed behind). Cancel / OK closes them.
 Your `onAction` only sees what the menu can't handle: Engine commands (`Quit`, `OpenServerBrowser`...) and
 `Submit` from the dialogs (`cmd` apply/ok/start + cvar values). Test: `g++ -std=c++17 cs_ui.cpp test_menu.cpp -o tm && ./tm <root>`.
-
-## In-game ESC menu (MainMenu with `inGame = true`)
-```cpp
-csui::MainMenu esc;  esc.Init(ctx, /*inGame=*/true);  esc.SetMaps(maps);  esc.Layout(w, h);
-// while the ESC menu is visible: esc.Draw(r) over the running game; input like the main menu
-// ESC pressed:  if (!esc.Back()) hideEscMenu();      // Back() closes an open dialog first, then you resume
-```
-Same GameMenu.res as the main menu, but the `OnlyInGame` items (RESUME GAME, DISCONNECT, PLAYER LIST) are shown, there is no
-tiled background (the game stays visible, dimmed a little) and the dialogs work as before. `RESUME GAME` reaches your `onAction`
-as `Action::Close` (`cmd == "ResumeGame"`): hide the menu. `Disconnect`, `OpenPlayerListDialog`, `Quit`, `OpenServerBrowser`...
-arrive as normal `Engine` actions. Test: `g++ -std=c++17 cs_ui.cpp test_esc.cpp -o te && ./te testdata`.
 
 ## InGameMenus: team, class and buy menus
 ```cpp
