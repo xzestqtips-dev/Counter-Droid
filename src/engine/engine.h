@@ -136,6 +136,8 @@ private:
     BrassView brassView_;
     wr::Camera worldCam_{};
     bool worldCamOk_ = false;
+    // Picture rectangle on screen when the 3D view is letterboxed/pillarboxed (outW_ = 0: full screen).
+    int outX_ = 0, outY_ = 0, outW_ = 0, outH_ = 0;
     float vmLight_[3] = {1.f, 1.f, 1.f};
     puff::Sprites puffSpr_;
     pv::PlayerView playerView_;

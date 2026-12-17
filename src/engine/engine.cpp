@@ -1794,10 +1794,21 @@ void Engine::frame() {
     int w, h;
     SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
     const PlayerState& p = game_.player();
+    outW_ = 0;
     if (game_.map()) {
         drawWorld(w, h);
     } else {
         drawTopDown(w, h);
+    }
+    // With "Stretch" off the picture sits inside black bars: keep the viewmodel, HUD, crosshair and
+    // every other in-game layer inside it instead of spilling over the bars.
+    const bool boxed = inGame_ && !showMenu_ && outW_ > 0 && (outW_ != w || outH_ != h);
+    if (boxed) {
+        const SDL_Rect vp{outX_, outY_, outW_, outH_}, clip{0, 0, outW_, outH_};
+        SDL_SetRenderViewport(renderer_, &vp);
+        SDL_SetRenderClipRect(renderer_, &clip);
+        w = outW_;
+        h = outH_;
     }
     if (inGame_ && !showMenu_) {
         const float hx =
@@ -2191,6 +2202,10 @@ void Engine::frame() {
         chat_.draw(renderer_, w, h);
         drawSpeakers(w, h);
     }
+    if (boxed) {
+        SDL_SetRenderClipRect(renderer_, nullptr);
+        SDL_SetRenderViewport(renderer_, nullptr);
+    }
     SDL_RenderPresent(renderer_);
 }
 
@@ -2238,6 +2253,7 @@ void Engine::drawWorld(int w, int h) {
         }
     }
     gpu_.setOutputOrigin(ox, oy);
+    outX_ = ox, outY_ = oy, outW_ = ow, outH_ = oh;
     const PlayerState& p = game_.player();
     const cs::Vec3 punch = game_.viewPunch();
     wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()},
