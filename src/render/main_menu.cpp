@@ -42,7 +42,15 @@ std::string tr(const std::string& t) {
                                          {"Resolution", "Resolution"},
                                          {"DisplayMode", "Aspect ratio"},
                                          {"Windowed", "Windowed"},
-                                         {"StretchAspect", "Stretch to fill"}};
+                                         {"StretchAspect", "Stretch to fill"},
+                                         {"EnableVoice", "Enable voice in this game"},
+                                         {"BoostMicrophone", "Boost microphone gain"},
+                                         {"TestMicrophone", "Test microphone"},
+                                         {"VoiceTransmitVolume", "Voice transmit volume"},
+                                         {"VoiceReceiveVolume", "Voice receive volume"},
+                                         {"VoiceOverdrive", "Voice overdrive"},
+                                         {"PushToTalk", "Push to talk"},
+                                         {"MicSensitivity", "Mic sensitivity"}};
     if (t.empty() || t[0] != '#')
         return t;
     const std::string k = t.substr(t.find('_') == std::string::npos ? 1 : t.find('_', 1) + 1);
@@ -110,12 +118,13 @@ const OptItem kOptKeys[] = {
     {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0},
     {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0},
     {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0},
-    {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}};
+    {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0}, {"Keys", "", okAction, 0},
+    {"Keys", "", okAction, 0}};
 static_assert(sizeof kOptKeys / sizeof kOptKeys[0] == ui::kNumBinds + 1,
               "one row per binding + Use Defaults");
 constexpr int kTabKeys = 1;
 inline int layoutOf(int tab) {
-    return tab == 0 ? 0 : tab == 2 ? 1 : tab == 3 ? 2 : -1;
+    return tab == 0 ? 0 : tab == 2 ? 1 : tab == 3 ? 2 : tab == 7 ? 3 : -1;
 }
 const OptItem kOptGame[] = {{"Game", "Team", okAction, int(A_::ToggleTeam)},
                             {"Game", "Kill messages", okAction, int(A_::ToggleDebug)},
@@ -127,6 +136,37 @@ const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::Touc
 const OptItem kOptAudio[] = {{"Volume", "Master volume", okSlider, int(S_::VolMaster)},
                              {"Volume", "Sound effects", okSlider, int(S_::VolFx)},
                              {"Volume", "Music", okSlider, int(S_::VolMusic)}};
+// Voice page: labels are the fieldNames in OptionsSubVoice.res (in its tabPosition order).
+// PushToTalk and MicSens are not in the original page; loadResources() adds their controls.
+const OptItem kOptVoice[] = {{"res", "voice_modenable", okValue, int(S_::VoiceEnable)},
+                             {"res", "#GameUI_MicrophoneVolume", okSlider, int(S_::MicVol)},
+                             {"res", "VoiceReceive", okSlider, int(S_::VolVoice)},
+                             {"res", "TestMicrophone", okAction, int(A_::TestMic)},
+                             {"res", "VoiceOverdrive", okSlider, int(S_::Overdrive)},
+                             {"res", "MicBoost", okValue, int(S_::MicBoost)},
+                             {"res", "PushToTalk", okValue, int(S_::VoicePtt)},
+                             {"res", "MicSens", okSlider, int(S_::MicSens)}};
+constexpr int kTabVoice = 7;
+int sliderValue(const MenuSettings& s, int id) {
+    switch (S_(id)) {
+    case S_::VolMaster:
+        return s.volMaster;
+    case S_::VolFx:
+        return s.volFx;
+    case S_::VolMusic:
+        return s.volMusic;
+    case S_::VolVoice:
+        return s.volVoice;
+    case S_::MicVol:
+        return s.micVol;
+    case S_::Overdrive:
+        return s.overdrive;
+    case S_::MicSens:
+        return s.micSens;
+    default:
+        return 0;
+    }
+}
 #define TAB(a)                                                                                     \
     n = int(sizeof a / sizeof a[0]);                                                               \
     return a
@@ -144,6 +184,8 @@ const OptItem* optItems(int tab, int& n) {
         TAB(kOptGame);
     case 5:
         TAB(kOptTouch);
+    case kTabVoice:
+        TAB(kOptVoice);
     default:
         TAB(kOptAudio);
     }
@@ -151,8 +193,8 @@ const OptItem* optItems(int tab, int& n) {
 #undef TAB
 }
 
-const char* const kOptTabNames[7] = {"Multiplayer", "Keyboard", "Mouse", "Video",
-                                     "Advanced",    "Touch",    "Audio"};
+const char* const kOptTabNames[8] = {"Multiplayer", "Keyboard", "Mouse", "Video",
+                                     "Advanced",    "Touch",    "Audio", "Voice"};
 const char* const kTeamNames[2] = {"Terrorists", "Counter-Terrorists"};
 const char* const kModelNames[2][4] = {
     {"Phoenix Connexion", "Elite Crew", "Arctic Avengers", "Guerilla Warfare"},
@@ -705,11 +747,21 @@ MainMenu::Action MainMenu::onTap(float px, float py) {
     for (size_t i = 0; i < rows_.size(); ++i)
         if (hit(rows_[i], px, py)) {
             setSel(int(i));
-            if (page_ == kOptions && optTab_ == 3 && int(i) >= kOptTabs &&
+            if (page_ == kOptions && optTab_ != kTabKeys && int(i) >= kOptTabs &&
                 int(i) < kOptTabs + optItemCount()) {
                 int cnt;
                 const OptItem& it = optItems(optTab_, cnt)[int(i) - kOptTabs];
-                if (it.id == int(Setting::Gamma) || it.id == int(Setting::Brightness)) {
+                const Track& tr_ = i < track_.size() ? track_[i] : Track{};
+                if (it.kind == okSlider && tr_.w > 0 && px >= tr_.hit0 && px <= tr_.hit1) {
+                    setting_ = Setting(it.id);
+                    settingDirOut_ = 1;
+                    settingAbs_ = int(std::clamp((px - tr_.x) / tr_.w, 0.f, 1.f) *
+                                          float(ui::kMaxVolume) +
+                                      .5f);
+                    return Action::CycleSetting;
+                }
+                if (optTab_ == 3 &&
+                    (it.id == int(Setting::Gamma) || it.id == int(Setting::Brightness))) {
                     const SDL_FRect& q = rows_[i];
                     const float f = std::clamp((px - (q.x + q.w * .04f)) / (q.w * .92f), 0.f, 1.f);
                     setting_ = Setting(it.id);
@@ -782,10 +834,36 @@ void MainMenu::loadResources(const std::string& assets) {
         if (id >= 0)
             menu_.push_back({tr(n.str("label")), id, n.num("OnlyInGame") != 0});
     }
-    static const char* const files[3] = {"OptionsSubMultiplayer.res", "OptionsSubMouse.res",
-                                         "OptionsSubVideo.res"};
-    for (int i = 0; i < 3; ++i)
+    static const char* const files[4] = {"OptionsSubMultiplayer.res", "OptionsSubMouse.res",
+                                         "OptionsSubVideo.res", "OptionsSubVoice.res"};
+    for (int i = 0; i < 4; ++i)
         layout_[i] = res::load(dir + files[i]);
+    {
+        // Push to talk and Mic sensitivity go into the space the Miles label leaves free.
+        auto ctl = [](const char* key, std::initializer_list<std::pair<const char*, const char*>> kv) {
+            res::Node n;
+            n.key = key;
+            for (const auto& p : kv) {
+                res::Node k;
+                k.key = p.first;
+                k.value = p.second;
+                n.kids.push_back(k);
+            }
+            return n;
+        };
+        std::vector<res::Node>& v = layout_[3].kids;
+        v.push_back(ctl("PushToTalk", {{"ControlName", "CheckButton"},
+                                       {"fieldName", "PushToTalk"},
+                                       {"xpos", "33"}, {"ypos", "240"}, {"wide", "250"}, {"tall", "28"},
+                                       {"labelText", "#GameUI_PushToTalk"}}));
+        v.push_back(ctl("MicSensLabel", {{"ControlName", "Label"},
+                                         {"fieldName", "MicSensLabel"},
+                                         {"xpos", "246"}, {"ypos", "206"}, {"wide", "180"}, {"tall", "16"},
+                                         {"labelText", "#GameUI_MicSensitivity"}}));
+        v.push_back(ctl("MicSens", {{"ControlName", "CCvarSlider"},
+                                    {"fieldName", "MicSens"},
+                                    {"xpos", "246"}, {"ypos", "222"}, {"wide", "160"}, {"tall", "34"}}));
+    }
 }
 
 void MainMenu::draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings& s) {
@@ -1049,8 +1127,16 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
     const float tabH = 13 * V, bodyTop = cy + tabH, bodyH = 112 * V + 10 * V;
     float tx = wx + pad + 2 * V;
     float selX = 0, selW = 0;
+    float tabPad = 5 * V;
+    {
+        float sum = 0;
+        for (int t = 0; t < kOptTabs; ++t)
+            sum += textW(kOptTabNames[t], fs);
+        const float avail = ww - 2 * pad - 4 * V - float(kOptTabs - 1) * V * .5f;
+        tabPad = std::clamp((avail - sum) / float(kOptTabs), 1.5f * V, 5 * V);
+    }
     for (int t = 0; t < kOptTabs; ++t) {
-        const float tw = textW(kOptTabNames[t], fs) + 5 * V, on = t == optTab_;
+        const float tw = textW(kOptTabNames[t], fs) + tabPad, on = t == optTab_;
         const SDL_FRect rc{tx, on ? cy - V : cy + V, tw, on ? tabH + V : tabH - V};
         rows_.push_back(rc);
         box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), on ? kWin : kBar, true);
@@ -1072,6 +1158,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
     const OptItem* it = optItems(optTab_, n);
     const float gx = wx + pad + 4 * V, gw = ww - 2 * pad - 8 * V, rowH = 17 * V;
     float y = bodyTop + 8 * V;
+    track_.assign(size_t(kOptTabs + n + 3), Track{});
     if (layoutOf(optTab_) >= 0) {
         rows_.resize(size_t(kOptTabs + n), SDL_FRect{0, 0, 0, 0});
         const float k = std::min((ww - 2 * pad - 2 * V) / 512.f, bodyH / 300.f);
@@ -1092,10 +1179,21 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
             if (type == "Label") {
                 static const char* const shown[] = {
                     "#GameUI_PlayerName", "#GameUI_CrosshairDescription",
-                    "#GameUI_MouseSensitivity", "#GameUI_Resolution", "#GameUI_DisplayMode"};
+                    "#GameUI_MouseSensitivity", "#GameUI_Resolution", "#GameUI_DisplayMode",
+                    "#GameUI_VoiceTransmitVolume", "#GameUI_VoiceReceiveVolume",
+                    "#GameUI_VoiceOverdrive", "#GameUI_MicSensitivity"};
                 for (const char* t : shown)
                     if (c.str("labelText") == t)
                         text(r, tr(t), rc.x, ty, ts, kOrange);
+                continue;
+            }
+            if (type == "ImagePanel" && name == "MicMeter" && c.key == "MicMeter") {
+                // The original draws mic_meter_dead/live images; draw the same bars.
+                const int bars = std::max(1, c.num("barCount")), lit = int(s.micLevel * float(bars) + .5f);
+                const float pitch = rc.w / float(bars);
+                for (int b = 0; b < bars; ++b)
+                    fill(r, rc.x + float(b) * pitch, rc.y, std::max(1.f, pitch - std::max(1.f, k)),
+                         rc.h, s.micTest && b < lit ? kOrange : SDL_Color{60, 64, 52, 255});
                 continue;
             }
             if (idx < 0)
@@ -1106,7 +1204,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
             if (it[idx].kind == okName)
                 val = editing_ ? edit_ + ((int(t_ * 2.f) & 1) ? " " : "_") : s.name;
             else if (it[idx].kind == okAction)
-                val = s.fullscreen ? "" : "X";
+                val = id == int(Action::TestMic) ? "" : s.fullscreen ? "" : "X";
             else
                 switch (Setting(id)) {
                 case Setting::CrossColor:
@@ -1133,6 +1231,15 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 case Setting::RawInput:
                     val = s.rawInput ? "X" : "";
                     break;
+                case Setting::VoiceEnable:
+                    val = s.voiceEnable ? "X" : "";
+                    break;
+                case Setting::MicBoost:
+                    val = s.micBoost ? "X" : "";
+                    break;
+                case Setting::VoicePtt:
+                    val = s.voicePtt ? "X" : "";
+                    break;
                 case Setting::MouseSens: {
                     char sb[16];
                     std::snprintf(sb, sizeof sb, "< %.2fx >", double(ui::sensScale(s.mouseSens)));
@@ -1142,9 +1249,12 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 default:
                     break;
                 }
-            if (type == "CCvarSlider") {
-                const int lv =
-                    std::clamp(id == int(Setting::Gamma) ? s.gamma : s.bright, 0, ui::kLevels - 1);
+            if (type == "CCvarSlider" || it[idx].kind == okSlider) {
+                const bool lvl = id == int(Setting::Gamma) || id == int(Setting::Brightness);
+                const int maxv = lvl ? ui::kLevels - 1 : ui::kMaxVolume;
+                const int lv = lvl ? std::clamp(id == int(Setting::Gamma) ? s.gamma : s.bright, 0,
+                                                ui::kLevels - 1)
+                                   : std::clamp(sliderValue(s, id), 0, ui::kMaxVolume);
                 auto cap = [](std::string t) {
                     for (size_t q = 1; q < t.size(); ++q)
                         t[q] = char(std::tolower((unsigned char)t[q]));
@@ -1152,17 +1262,24 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 };
                 if (on)
                     box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), kSel, true);
-                text(r, tr("#GameUI_" + name), rc.x + 4 * k, rc.y + 3 * k, ts,
-                     on ? kBright : kOrange);
+                if (lvl)
+                    text(r, tr("#GameUI_" + name), rc.x + 4 * k, rc.y + 3 * k, ts,
+                         on ? kBright : kOrange);
                 const float tkx = rc.x + 6 * k, tkw = rc.w - 12 * k, th = std::max(2.f, 3 * k),
-                            tky = rc.y + rc.h * .48f;
+                            tky = rc.y + rc.h * (lvl ? .48f : .66f);
                 box(r, tkx, tky, tkw, th, 1, kInset, false);
                 const float kw = std::max(3.f, 5 * k),
-                            kx = tkx + (tkw - kw) * float(lv) / float(ui::kLevels - 1);
+                            kx = tkx + (tkw - kw) * float(lv) / float(maxv);
                 box(r, kx, tky - 4 * k, kw, th + 8 * k, 1, on ? kBright : kBar, true);
-                text(r, cap(tr(c.str("leftText"))), tkx, rc.y + rc.h - 9.f * float(ts), ts, kDim);
-                text(r, cap(tr(c.str("rightText"))), tkx + tkw, rc.y + rc.h - 9.f * float(ts), ts,
-                     kDim, 2);
+                if (lvl) {
+                    text(r, cap(tr(c.str("leftText"))), tkx, rc.y + rc.h - 9.f * float(ts), ts,
+                         kDim);
+                    text(r, cap(tr(c.str("rightText"))), tkx + tkw, rc.y + rc.h - 9.f * float(ts),
+                         ts, kDim, 2);
+                } else
+                    text(r, std::to_string(lv * 10) + "%", tkx + tkw, rc.y + k, ts,
+                         on ? kBright : kDim, 2);
+                track_[size_t(kOptTabs + idx)] = {tkx, tkw - kw, rc.x, rc.x + rc.w};
                 continue;
             }
             if (type.find("CheckButton") != std::string::npos) {
@@ -1172,6 +1289,10 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 box(r, rc.x + 2 * k, by, b, b, std::max(1.f, k), kWellDark, false);
                 text(r, val, rc.x + 2 * k + b * .5f, ty, ts, kBright, 1);
                 text(r, tr(c.str("labelText")), rc.x + b + 8 * k, ty, ts, on ? kBright : kOrange);
+            } else if (type == "Button") {
+                box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), on ? kSel : kBar, true);
+                text(r, s.micTest ? "Stop test" : tr(c.str("labelText")), rc.x + rc.w * .5f, ty, ts,
+                     on ? kBright : kOrange, 1);
             } else {
                 box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, V / 2), on ? kSel : kWellDark, false);
                 text(r, val, rc.x + rc.w * .5f, ty, ts, on ? kBright : kDim, 1);
@@ -1273,10 +1394,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 if (it[k].kind == okName)
                     val = editing_ ? edit_ + ((int(t_ * 2.f) & 1) ? " " : "_") : s.name;
                 else if (it[k].kind == okSlider) {
-                    const int v = std::clamp(id == int(Setting::VolMaster) ? s.volMaster
-                                             : id == int(Setting::VolFx)   ? s.volFx
-                                                                           : s.volMusic,
-                                             0, ui::kMaxVolume);
+                    const int v = std::clamp(sliderValue(s, id), 0, ui::kMaxVolume);
                     const float tkx = fx + 3 * V, tkw = fw - 30 * V, tky = fy + fh * .5f - V;
                     box(r, tkx, tky, tkw, 2 * V, 1, kInset, false);
                     fill(r, tkx + 1, tky + 1,
@@ -1286,6 +1404,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                         3 * V, fh - 4 * V, 1, on ? kBright : kBar, true);
                     text(r, std::to_string(v * 10) + "%", fx + fw - 3 * V, fy + (fh - 8 * V) / 2,
                          fs, on ? kBright : kDim, 2);
+                    track_[size_t(row)] = {tkx, tkw - 3 * V, fx, fx + fw};
                     continue;
                 } else if (it[k].kind == okValue) {
                     arrows = true;
@@ -1328,9 +1447,28 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                         val = ui::kDifficultyNames[std::clamp(s.botSkill, 0,
                                                               ui::kNumDifficulties - 1)];
                         break;
+                    case Setting::VoiceEnable:
+                        val = s.voiceEnable ? "On" : "Off";
+                        break;
+                    case Setting::MicBoost:
+                        val = s.micBoost ? "On (x3)" : "Off";
+                        break;
+                    case Setting::VoicePtt:
+                        val = s.voicePtt ? "Push to talk" : "Open mic";
+                        break;
                     default:
                         break;
                     }
+                } else if (id == int(Action::TestMic)) {
+                    const int bars = 19, lit = int(s.micLevel * float(bars) + .5f);
+                    const float bw = (fw - 6 * V) / float(bars);
+                    for (int b = 0; b < bars; ++b)
+                        fill(r, fx + 3 * V + float(b) * bw, fy + 2 * V, std::max(1.f, bw - V),
+                             fh - 4 * V,
+                             s.micTest && b < lit ? kOrange : SDL_Color{60, 64, 52, 255});
+                    if (!s.micTest)
+                        text(r, "Click to test", fx + fw * .5f, fy + (fh - 8 * V) / 2, fs, kDim, 1);
+                    continue;
                 } else {
                     arrows = true;
                     switch (Action(id)) {

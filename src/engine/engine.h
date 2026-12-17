@@ -99,7 +99,9 @@ private:
     bool mouseCaptured_ = false, menuWasOpen_ = false;
     audio::Audio audio_;
     audio::Voice voice_;
-    bool voiceKey_ = false;
+    float duck_ = 1.f;
+    void applyVoice();
+    void applyVolumes();
     void voiceUpdate(const float ear[3]);
     void drawSpeakers(int w, int h);
     uint32_t sndRng_ = 0xA11D10C5u;

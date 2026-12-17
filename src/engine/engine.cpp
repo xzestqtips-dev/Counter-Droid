@@ -135,7 +135,7 @@ bool Engine::init(int w, int h, const char* title) {
     if (audio_.init(assets)) {
         audio_.precacheDirLater("weapons/");
         audio_.precacheDirLater("player/");
-        audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume);
+        applyVolumes();
     }
     {
         const char* senv = std::getenv("CS16_SKY");
@@ -186,6 +186,7 @@ bool Engine::init(int w, int h, const char* title) {
     refreshNative();
     applyVideo();
     applyLook();
+    applyVoice();
     game_.setPlayerName(settings_.name);
     gpu_.setSky(&sky_);
     gpu_.setDecalTextures(&decalTex_);
@@ -369,6 +370,13 @@ void Engine::runMenu(MainMenu::Action a) {
         settings_.volMaster = before.volMaster;
         settings_.volFx = before.volFx;
         settings_.volMusic = before.volMusic;
+        settings_.voiceEnable = before.voiceEnable;
+        settings_.voicePtt = before.voicePtt;
+        settings_.micBoost = before.micBoost;
+        settings_.volVoice = before.volVoice;
+        settings_.micVol = before.micVol;
+        settings_.micSens = before.micSens;
+        settings_.overdrive = before.overdrive;
         settings_.ct = before.ct;
         settings_.killScope = before.killScope;
         settings_.botSkill = before.botSkill;
@@ -392,6 +400,9 @@ void Engine::runMenu(MainMenu::Action a) {
             applyVideo();
         break;
     }
+    case A::TestMic:
+        voice_.setTest(!voice_.testing());
+        break;
     case A::ToggleTeam:
         settings_.ct = !settings_.ct;
         break;
@@ -479,6 +490,11 @@ void Engine::runMenu(MainMenu::Action a) {
         auto step = [d](int v, int n) {
             return (v + d + n) % n;
         };
+        // Volume-style sliders: a tap sets the value, the arrow keys wrap around.
+        auto slide = [&](int v) {
+            const int a = mainMenu_.settingAbs();
+            return a >= 0 ? std::clamp(a, 0, ui::kMaxVolume) : step(v, ui::kMaxVolume + 1);
+        };
         switch (mainMenu_.setting()) {
         case MainMenu::Setting::CrossColor:
             settings_.crossColor = step(settings_.crossColor, ui::kNumCrossColors);
@@ -487,13 +503,34 @@ void Engine::runMenu(MainMenu::Action a) {
             settings_.crossSize = step(settings_.crossSize, ui::kNumCrossSizes);
             break;
         case MainMenu::Setting::VolMaster:
-            settings_.volMaster = step(settings_.volMaster, ui::kMaxVolume + 1);
+            settings_.volMaster = slide(settings_.volMaster);
             break;
         case MainMenu::Setting::VolFx:
-            settings_.volFx = step(settings_.volFx, ui::kMaxVolume + 1);
+            settings_.volFx = slide(settings_.volFx);
             break;
         case MainMenu::Setting::VolMusic:
-            settings_.volMusic = step(settings_.volMusic, ui::kMaxVolume + 1);
+            settings_.volMusic = slide(settings_.volMusic);
+            break;
+        case MainMenu::Setting::VolVoice:
+            settings_.volVoice = slide(settings_.volVoice);
+            break;
+        case MainMenu::Setting::MicVol:
+            settings_.micVol = slide(settings_.micVol);
+            break;
+        case MainMenu::Setting::MicSens:
+            settings_.micSens = slide(settings_.micSens);
+            break;
+        case MainMenu::Setting::Overdrive:
+            settings_.overdrive = slide(settings_.overdrive);
+            break;
+        case MainMenu::Setting::VoiceEnable:
+            settings_.voiceEnable = !settings_.voiceEnable;
+            break;
+        case MainMenu::Setting::MicBoost:
+            settings_.micBoost = !settings_.micBoost;
+            break;
+        case MainMenu::Setting::VoicePtt:
+            settings_.voicePtt = !settings_.voicePtt;
             break;
         case MainMenu::Setting::Resolution: {
             refreshNative();
@@ -591,8 +628,10 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::None:
         break;
     }
-    if (a != A::None)
+    if (a != A::None) {
+        applyVoice();
         saveSettings();
+    }
 }
 
 void Engine::refreshNative() {
@@ -656,6 +695,24 @@ void Engine::applyLook() {
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, settings_.rawInput ? "0" : "1");
 }
 
+void Engine::applyVoice() {
+    voice_.setEnabled(settings_.voiceEnable);
+    voice_.configure(settings_.voicePtt ? audio::Voice::kPushToTalk : audio::Voice::kToggle,
+                     ui::micGate(settings_.micSens),
+                     ui::micGain(settings_.micVol, settings_.micBoost));
+}
+
+// Effects are turned down while someone is talking, by "Voice overdrive" (0 = off).
+void Engine::applyVolumes() {
+    const float k = float(settings_.overdrive) / float(ui::kMaxVolume);
+    const bool talking = settings_.voiceEnable && (voice_.anyTalking() || voice_.selfTalking());
+    duck_ += ((talking ? 1.f - 0.85f * k : 1.f) - duck_) * 0.2f;
+    constexpr int kStep = 1000;
+    audio_.setVolumes(settings_.volMaster * kStep / ui::kMaxVolume,
+                      int(float(settings_.volFx * kStep / ui::kMaxVolume) * duck_),
+                      settings_.volMusic, kStep);
+}
+
 void Engine::loadSettings() {
     char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
     if (!dir)
@@ -696,6 +753,20 @@ void Engine::loadSettings() {
             settings_.volFx = std::clamp(iv, 0, ui::kMaxVolume);
         else if (k == "volMusic")
             settings_.volMusic = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "voiceEnable")
+            settings_.voiceEnable = iv != 0;
+        else if (k == "voiceMode")
+            settings_.voicePtt = iv != 0;
+        else if (k == "volVoice")
+            settings_.volVoice = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "micVol")
+            settings_.micVol = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "micBoost")
+            settings_.micBoost = iv != 0;
+        else if (k == "micSens")
+            settings_.micSens = std::clamp(iv, 0, ui::kMaxVolume);
+        else if (k == "overdrive")
+            settings_.overdrive = std::clamp(iv, 0, ui::kMaxVolume);
         else if (k == "resW")
             loadResW_ = iv;
         else if (k == "resH") {
@@ -751,6 +822,11 @@ void Engine::saveSettings() const {
         "\ncrossSizeV2=" + std::to_string(s.crossSize) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) +
         "\nvolMusic=" + std::to_string(s.volMusic) +
+        "\nvoiceEnable=" + std::to_string(s.voiceEnable ? 1 : 0) +
+        "\nvoiceMode=" + std::to_string(s.voicePtt ? 1 : 0) +
+        "\nvolVoice=" + std::to_string(s.volVoice) + "\nmicVol=" + std::to_string(s.micVol) +
+        "\nmicBoost=" + std::to_string(s.micBoost ? 1 : 0) +
+        "\nmicSens=" + std::to_string(s.micSens) + "\noverdrive=" + std::to_string(s.overdrive) +
         "\nresW=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].w) +
         "\nresH=" + std::to_string(ui::kRes[std::clamp(s.res, 0, ui::kNumRes - 1)].h) +
         "\naspectMode=" + std::to_string(s.aspect) + "\nstretch=" + std::to_string(s.stretch) +
@@ -1189,17 +1265,22 @@ void Engine::drawSpectatorUi(int w, int h) {
 }
 
 void Engine::voiceUpdate(const float ear[3]) {
-    const bool key = !chat_.isOpen() && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_V];
-    if (key && !voiceKey_)
-        voice_.toggle();
-    voiceKey_ = key;
+    if (voice_.testing()) // the mic test only runs on the Options > Voice page
+        voice_.setTest(false);
+    const int vk = settings_.keys[ui::bVoice];
+    const bool key = !chat_.isOpen() && vk > 0 && vk < SDL_SCANCODE_COUNT &&
+                     SDL_GetKeyboardState(nullptr)[vk];
+    voice_.key(key);
     const std::string frame = voice_.capture();
     if (!frame.empty())
         net_.sendVoice(frame);
-    const float master = float(settings_.volMaster) / float(ui::kMaxVolume);
+    const float master = float(settings_.volMaster) / float(ui::kMaxVolume) *
+                         float(settings_.volVoice) / float(ui::kMaxVolume);
     int from;
     std::string data;
-    while (net_.popVoice(from, data))
+    while (net_.popVoice(from, data)) {
+        if (!settings_.voiceEnable)
+            continue;
         for (const Net::Player& p : net_.players()) {
             if (p.id != from || !p.hasState)
                 continue;
@@ -1209,6 +1290,7 @@ void Engine::voiceUpdate(const float ear[3]) {
             const float dx = p.st.o[0] - ear[0], dy = p.st.o[1] - ear[1], dz = p.st.o[2] - ear[2];
             voice_.play(from, data, std::sqrt(dx * dx + dy * dy + dz * dz), master);
         }
+    }
 }
 
 void Engine::drawSpeakers(int w, int h) {
@@ -1290,6 +1372,14 @@ void Engine::frame() {
             if (!st.empty())
                 mainMenu_.setStatus(st);
         }
+        if (voice_.testing()) {
+            if (mainMenu_.onVoicePage())
+                voice_.capture(); // drives the level meter; nothing is sent
+            else
+                voice_.setTest(false);
+        }
+        settings_.micTest = voice_.testing();
+        settings_.micLevel = voice_.testLevel();
         mainMenu_.setInGame(inGame_);
         mainMenu_.setNetInfo(inGame_ ? net_.pauseInfo() : std::string());
         mainMenu_.setDroppable(inGame_ ? game_.droppableName() : std::string());
@@ -1424,7 +1514,7 @@ void Engine::frame() {
             viewModel_.feed(ev, ar);
         }
         viewModel_.update(float(dt > 0.25 ? 0.25 : dt));
-        audio_.setVolumes(settings_.volMaster, settings_.volFx, settings_.volMusic, ui::kMaxVolume);
+        applyVolumes();
         specMute_ = std::max(0.f, specMute_ - float(dt > 0.25 ? 0.25 : dt));
         for (const ViewModel::Snd& s : viewModel_.takeSounds()) {
             if (!fpb)

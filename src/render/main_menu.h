@@ -25,8 +25,16 @@ struct MenuSettings {
     int keys[ui::kNumBinds] = {SDL_SCANCODE_W,      SDL_SCANCODE_S,     SDL_SCANCODE_A,
                                SDL_SCANCODE_D,      SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL,
                                SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E,     SDL_SCANCODE_B,
-                               SDL_SCANCODE_G,      SDL_SCANCODE_T};
+                               SDL_SCANCODE_G,      SDL_SCANCODE_T,
+                               SDL_SCANCODE_V};
     int res = ui::kDefaultRes, aspect = 0, stretch = 1;
+    // Voice page (multiplayer only). volVoice = receive volume, micVol = transmit volume.
+    bool voiceEnable = true, voicePtt = false, micBoost = false;
+    int volVoice = ui::kMaxVolume, micVol = ui::kDefaultMicVol, micSens = ui::kDefaultMicSens,
+        overdrive = 0;
+    // Live, not saved: set by the engine for the mic test meter.
+    bool micTest = false;
+    float micLevel = 0.f;
 };
 
 class MainMenu {
@@ -61,7 +69,8 @@ public:
         OptionsApply,
         OptionsCancel,
         BindKey,
-        BindDefaults
+        BindDefaults,
+        TestMic
     };
     enum class Setting {
         CrossColor,
@@ -78,7 +87,14 @@ public:
         RawInput,
         BotSkill,
         Gamma,
-        Brightness
+        Brightness,
+        VoiceEnable,
+        VolVoice,
+        MicVol,
+        MicBoost,
+        Overdrive,
+        VoicePtt,
+        MicSens
     };
     void setInGame(bool g) { inGame_ = g; }
     void loadResources(const std::string& assets);
@@ -111,6 +127,8 @@ public:
     Setting setting() const { return setting_; }
     int settingDir() const { return settingDirOut_; }
     int settingAbs() const { return settingAbs_; }
+    // True while the Options > Voice page is showing (the mic test only runs there).
+    bool onVoicePage() const { return page_ == kOptions && optTab_ == 7; }
 
     int bindIndex() const { return bindIdxOut_; }
     int bindScancode() const { return bindKeyOut_; }
@@ -166,7 +184,11 @@ private:
     int modeNextRow() const { return 5 + modeOptCount(); }
     int optIdx_ = 0, optDir_ = 1, optDirOut_ = 1;
 
-    static constexpr int kOptTabs = 7;
+    static constexpr int kOptTabs = 8;
+    struct Track {
+        float x = 0, w = 0, hit0 = 0, hit1 = 0; // slider track start/usable width, tap area
+    };
+    std::vector<Track> track_;
     int settingAbs_ = -1, bindIdxOut_ = 0, bindKeyOut_ = 0, capIdx_ = 0, keyScroll_ = 0;
     bool capturing_ = false;
     int optTab_ = 0, optItemCount() const;
@@ -193,7 +215,7 @@ private:
         bool onlyInGame;
     };
     std::vector<GameItem> menu_;
-    res::Node layout_[3];
+    res::Node layout_[4];
     std::vector<int> mainIds() const;
     std::vector<SDL_FRect> rows_;
     int rowCount() const;

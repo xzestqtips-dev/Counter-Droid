@@ -287,6 +287,14 @@ Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, free
 - *Sound*: master / effects / music volume (0-100 %). Stored only: the game has no audio yet.
 - *Video*: resolution (Native, 640x480 ... 1920x1080; windowed = window size, fullscreen = closest display mode), aspect ratio (Normal 4:3 / Widescreen) and Stretch 4:3
   (Normal only: stretch the 4:3 picture over the window, or off = centred with black bars), plus Fullscreen. Resolution does nothing on Android.
+- *Voice* (Options > Voice, multiplayer only; see `src/audio/voice.h`): laid out by the original `resource/OptionsSubVoice.res` (loaded like the Multiplayer / Mouse / Video pages), proximity voice chat at 8 kHz mono mu-law in 20 ms frames, relayed by the host. The voice key is rebindable under Keyboard > Voice chat (default V). Sliders move in 10 % steps; tapping a slider sets it directly.
+  - *Enable voice in this game*: off = nothing is sent or played.
+  - *Voice transmit volume* (50 % = unchanged) and *Boost microphone gain* (x3): the level of what you send.
+  - *Voice receive volume*: other players' voices, multiplied with the master volume.
+  - *Voice overdrive*: how far sound effects are turned down while someone is talking (0 = off). Music has no audio yet.
+  - Added to the original page (drawn in the space its Miles label leaves free): *Push to talk* (off = the key toggles the mic and a noise gate decides what is sent; on = send only while the key is held, mic stays open 1.5 s after release) and *Mic sensitivity* (the open-mic gate, default 50 %; ignored in push to talk).
+  - *Test microphone*: keeps the mic open and drives the 19-bar level meter; nothing is sent. Stops when you leave the page.
+  - The touch `voicerecord` command still latches the mic on/off. Config keys: `voiceEnable`, `voiceMode` (1 = push to talk), `volVoice`, `micVol`, `micBoost`, `micSens`, `overdrive`, plus `key11` for the voice key.
 
 ## Dropped weapons
 A dying player / bot drops its primary weapon (no primary: its pistol); the clip and reserve ammo stay on the weapon.

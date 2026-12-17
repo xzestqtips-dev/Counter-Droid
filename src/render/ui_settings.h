@@ -78,12 +78,24 @@ inline float levelValue(int i) {
     return 0.6f + 0.1f * float(i < 0 ? 0 : i >= kLevels ? kLevels - 1 : i);
 }
 
-enum Bind { bFwd, bBack, bLeft, bRight, bJump, bDuck, bWalk, bUse, bBuy, bDrop, bChat, kNumBinds };
+enum Bind { bFwd, bBack, bLeft, bRight, bJump, bDuck, bWalk, bUse, bBuy, bDrop, bChat, bVoice, kNumBinds };
 constexpr const char* kBindNames[kNumBinds] = {
     "Move forward", "Move back",     "Move left", "Move right",  "Jump", "Duck",
-    "Walk",         "Use / pick up", "Buy menu",  "Drop weapon", "Chat"};
+    "Walk",         "Use / pick up", "Buy menu",  "Drop weapon", "Chat",
+    "Voice chat"};
 
 constexpr int kMaxVolume = 10;
+// Voice page values are 0..kMaxVolume steps (10 % each).
+constexpr int kDefaultMicVol = 5, kDefaultMicSens = 5;
+// Transmit volume: 50 % = unchanged. Boost multiplies on top.
+inline float micGain(int vol, bool boost) {
+    return float(vol < 0 ? 0 : vol > kMaxVolume ? kMaxVolume : vol) / float(kDefaultMicVol) *
+           (boost ? 3.f : 1.f);
+}
+// Open-mic noise gate (16-bit peak): higher sensitivity = lower gate; 50 % = 775.
+inline int micGate(int sens) {
+    return 150 + 125 * (kMaxVolume - (sens < 0 ? 0 : sens > kMaxVolume ? kMaxVolume : sens));
+}
 constexpr int kMaxNameLen = 15;
 
 inline std::string sanitizeName(const std::string& in) {

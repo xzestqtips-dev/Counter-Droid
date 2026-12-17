@@ -16,34 +16,90 @@ public:
 
     ~Voice() { shutdown(); }
 
-    bool micOn() const { return on_; }
+    enum Mode { kToggle = 0, kPushToTalk = 1 };
+
+    // gate: open-mic noise gate (peak, 16-bit); gain: multiplier on what is sent.
+    void configure(int mode, int gate, float gain) {
+        mode_ = mode == kPushToTalk ? kPushToTalk : kToggle;
+        gate_ = gate;
+        gain_ = gain;
+        if (mode_ != kPushToTalk)
+            hold_ = false;
+    }
+    void setEnabled(bool on) {
+        enabled_ = on;
+        if (!on) {
+            latched_ = hold_ = false;
+            graceUntil_ = 0;
+        }
+    }
+
+    bool micOn() const { return enabled_ && (latched_ || hold_); }
     bool selfTalking() const { return SDL_GetTicks() < selfUntil_; }
     bool talking(int id) const {
         auto it = peers_.find(id);
         return it != peers_.end() && SDL_GetTicks() < it->second.until;
     }
-
-    void toggle() {
-        on_ = !on_;
-        if (!on_) {
-            closeMic();
-            return;
-        }
-#ifdef __ANDROID__
-        perm_ = 0;
-        if (!SDL_RequestAndroidPermission("android.permission.RECORD_AUDIO", &Voice::granted, this))
-            on_ = false;
-#else
-        perm_ = 1;
-#endif
+    bool anyTalking() const {
+        const Uint64 now = SDL_GetTicks();
+        for (const auto& kv : peers_)
+            if (now < kv.second.until)
+                return true;
+        return false;
     }
+
+    // The touch "voicerecord" command: latch the mic on or off.
+    void toggle() {
+        if (!enabled_)
+            return;
+        latched_ = !latched_;
+        if (latched_)
+            requestMic();
+        else
+            closeIfIdle();
+    }
+
+    // Call every frame with the state of the voice key.
+    void key(bool down) {
+        if (enabled_) {
+            if (mode_ == kPushToTalk) {
+                if (down && !keyDown_) {
+                    hold_ = true;
+                    requestMic();
+                } else if (!down && keyDown_ && hold_) {
+                    hold_ = false;
+                    graceUntil_ = SDL_GetTicks() + 1500; // mic stays open a moment after release
+                }
+            } else if (down && !keyDown_)
+                toggle();
+        }
+        keyDown_ = down;
+    }
+
+    // "Test microphone": keeps the mic open and measures its level, sending nothing.
+    void setTest(bool on) {
+        testing_ = on;
+        level_ = 0.f;
+        if (on)
+            requestMic();
+        else
+            closeIfIdle();
+    }
+    bool testing() const { return testing_; }
+    float testLevel() const { return level_; }
 
     // Returns one encoded frame to send, or an empty string.
     std::string capture() {
-        if (!on_ || perm_ == 0)
+        const Uint64 now = SDL_GetTicks();
+        const bool sending = enabled_ && (latched_ || hold_);
+        if (!sending && !testing_ && now >= graceUntil_) {
+            closeMic();
+            return {};
+        }
+        if (perm_ == 0)
             return {};
         if (perm_ < 0 || (!mic_ && !openMic())) {
-            on_ = false;
+            latched_ = hold_ = testing_ = false;
             return {};
         }
         short pcm[kFrame];
@@ -51,10 +107,15 @@ public:
             SDL_GetAudioStreamData(mic_, pcm, sizeof pcm) != int(sizeof pcm))
             return {};
         int peak = 0;
-        for (short s : pcm)
+        for (short& s : pcm) {
+            s = short(std::clamp(int(float(s) * gain_), -32768, 32767));
             peak = std::max(peak, std::abs(int(s)));
-        if (peak > 900) // noise gate, with a short tail so words are not clipped
-            selfUntil_ = SDL_GetTicks() + 350;
+        }
+        level_ = std::max(std::min(1.f, float(peak) / 16000.f), level_ * 0.8f);
+        if (!sending) // test or grace period after letting go: drain, send nothing
+            return {};
+        if (hold_ || peak > gate_) // push-to-talk sends everything; open mic uses the gate
+            selfUntil_ = now + 350; // short tail so words are not clipped
         if (!selfTalking())
             return {};
         std::string out(kFrame, '\0');
@@ -87,7 +148,7 @@ public:
     }
 
     void shutdown() {
-        on_ = false;
+        latched_ = hold_ = testing_ = false;
         closeMic();
         for (auto& kv : peers_)
             if (kv.second.out)
@@ -102,9 +163,28 @@ private:
     };
     SDL_AudioStream* mic_ = nullptr;
     std::map<int, Peer> peers_;
-    bool on_ = false;
+    int mode_ = kToggle, gate_ = 775;
+    float gain_ = 1.f, level_ = 0.f;
+    bool enabled_ = true, latched_ = false, hold_ = false, keyDown_ = false, testing_ = false;
     std::atomic<int> perm_{0};
-    Uint64 selfUntil_ = 0;
+    Uint64 selfUntil_ = 0, graceUntil_ = 0;
+
+    void requestMic() {
+#ifdef __ANDROID__
+        if (perm_ == 1)
+            return;
+        perm_ = 0;
+        if (!SDL_RequestAndroidPermission("android.permission.RECORD_AUDIO", &Voice::granted,
+                                          this))
+            perm_ = -1;
+#else
+        perm_ = 1;
+#endif
+    }
+    void closeIfIdle() {
+        if (!latched_ && !hold_ && !testing_ && SDL_GetTicks() >= graceUntil_)
+            closeMic();
+    }
 
     static void SDLCALL granted(void* ud, const char*, bool ok) {
         static_cast<Voice*>(ud)->perm_ = ok ? 1 : -1;
@@ -125,6 +205,7 @@ private:
             SDL_DestroyAudioStream(mic_);
         mic_ = nullptr;
         selfUntil_ = 0;
+        level_ = 0.f;
     }
     static unsigned char encode(short s) {
         int v = s;
