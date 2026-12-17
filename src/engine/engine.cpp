@@ -804,7 +804,7 @@ void Engine::loadSettings() {
             settings_.bright = std::clamp(iv, 0, ui::kLevels - 1);
         else if (k.rfind("key", 0) == 0 && k.size() > 3 && std::isdigit((unsigned char)k[3])) {
             const int bi = std::atoi(k.c_str() + 3);
-            if (bi >= 0 && bi < ui::kNumBinds && iv >= 0 && iv < SDL_SCANCODE_COUNT)
+            if (bi >= 0 && bi < ui::kNumBinds && bind::valid(iv))
                 settings_.keys[bi] = iv;
         }
     }
@@ -1021,8 +1021,7 @@ void Engine::event(const SDL_Event& e) {
             e.type == SDL_EVENT_FINGER_MOTION)
             return;
     } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {
-        bool openIt =
-            e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && keyIs(e.key.scancode, ui::bChat);
+        bool openIt = bindHit(e, ui::bChat);
         if (e.type == SDL_EVENT_FINGER_DOWN) {
             int rw, rh;
             SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
@@ -1044,6 +1043,17 @@ void Engine::event(const SDL_Event& e) {
     if (showMenu_) {
         int rw, rh;
         SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
+        if (mainMenu_.capturing()) { // Options > Keys: mouse buttons and the wheel can be bound too
+            int code = 0;
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID)
+                code = bind::fromButton(e.button.button);
+            else if (e.type == SDL_EVENT_MOUSE_WHEEL)
+                code = bind::fromWheel(e.wheel);
+            if (code) {
+                runMenu(mainMenu_.onBindCode(code));
+                return;
+            }
+        }
         if (e.type == SDL_EVENT_TEXT_INPUT) {
             mainMenu_.onText(e.text.text);
             return;
@@ -1080,17 +1090,15 @@ void Engine::event(const SDL_Event& e) {
         showMenu_ = true;
         return;
     }
-    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-        if (keyIs(e.key.scancode, ui::bBuy)) {
-            if (buyMenu_.isOpen() || game_.canShop()) {
-                loadMenuTheme(assets_);
-                buyMenu_.toggle();
-            }
-        } else if (buyMenu_.isOpen())
-            runBuy(buyMenu_.onKey(e.key.scancode, game_));
-        if (keyIs(e.key.scancode, ui::bDrop) && inGame_ && !buyMenu_.isOpen())
-            game_.onCommand("drop");
-    }
+    if (bindHit(e, ui::bBuy)) {
+        if (buyMenu_.isOpen() || game_.canShop()) {
+            loadMenuTheme(assets_);
+            buyMenu_.toggle();
+        }
+    } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && buyMenu_.isOpen())
+        runBuy(buyMenu_.onKey(e.key.scancode, game_));
+    if (bindHit(e, ui::bDrop) && inGame_ && !buyMenu_.isOpen())
+        game_.onCommand("drop");
     if (buyMenu_.isOpen()) {
         int rw, rh;
         SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
@@ -1268,8 +1276,7 @@ void Engine::voiceUpdate(const float ear[3]) {
     if (voice_.testing()) // the mic test only runs on the Options > Voice page
         voice_.setTest(false);
     const int vk = settings_.keys[ui::bVoice];
-    const bool key = !chat_.isOpen() && vk > 0 && vk < SDL_SCANCODE_COUNT &&
-                     SDL_GetKeyboardState(nullptr)[vk];
+    const bool key = !chat_.isOpen() && bind::down(vk);
     voice_.key(key);
     const std::string frame = voice_.capture();
     if (!frame.empty())

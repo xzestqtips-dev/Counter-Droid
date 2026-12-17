@@ -132,6 +132,8 @@ public:
 
     int bindIndex() const { return bindIdxOut_; }
     int bindScancode() const { return bindKeyOut_; }
+    bool capturing() const { return capturing_; }
+    Action onBindCode(int code);
 
     void beginEdit(const std::string& cur) {
         editing_ = true;

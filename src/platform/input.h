@@ -1,5 +1,6 @@
 #pragma once
 #include <SDL3/SDL.h>
+#include "platform/bindcodes.h"
 #include <string>
 #include <vector>
 
@@ -31,8 +32,12 @@ public:
     }
 
     void setBinds(const int* keys, int n) {
-        for (int i = 0; i < n && i < kBinds; ++i)
+        leftBound_ = false;
+        for (int i = 0; i < n && i < kBinds; ++i) {
             bind_[i] = keys[i];
+            if (keys[i] == bind::kMouseLeft)
+                leftBound_ = true;
+        }
     }
     UserCmd sample(float dt = 0.01f);
 
@@ -52,12 +57,25 @@ private:
     bool pbtn_[SDL_GAMEPAD_BUTTON_COUNT] = {};
     std::vector<std::string> cmds_;
     bool keys_[SDL_SCANCODE_COUNT] = {};
-    static constexpr int kBinds = 8;
+    static constexpr int kBinds = 16;
     int bind_[kBinds] = {SDL_SCANCODE_W,      SDL_SCANCODE_S,     SDL_SCANCODE_A,
                          SDL_SCANCODE_D,      SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL,
                          SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E};
+    bool leftBound_ = false;
+    bool mouse_[8] = {};
+    float wheelUp_ = 0.f, wheelDn_ = 0.f;
+    static constexpr float kWheelHold = 0.06f;
     bool held(int b) const {
-        return bind_[b] > 0 && bind_[b] < SDL_SCANCODE_COUNT && keys_[bind_[b]];
+        const int c = bind_[b];
+        if (c > 0 && c < SDL_SCANCODE_COUNT)
+            return keys_[c];
+        if (c >= bind::kMouseLeft && c <= bind::kMouseX2)
+            return mouse_[c - 1000];
+        if (c == bind::kWheelUp)
+            return wheelUp_ > 0.f;
+        if (c == bind::kWheelDown)
+            return wheelDn_ > 0.f;
+        return false;
     }
     float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0;
     bool fire_ = false;

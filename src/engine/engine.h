@@ -55,6 +55,22 @@ private:
     bool keyIs(SDL_Scancode sc, int bind) const {
         return sc != SDL_SCANCODE_UNKNOWN && int(sc) == settings_.keys[bind];
     }
+    // True when this event is the press of the key / mouse button / wheel notch bound to `bind`.
+    bool bindHit(const SDL_Event& e, int bind) const {
+        const int code = settings_.keys[bind];
+        if (code <= 0)
+            return false;
+        switch (e.type) {
+        case SDL_EVENT_KEY_DOWN:
+            return !e.key.repeat && int(e.key.scancode) == code;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            return ::bind::fromButton(e.button.button) == code;
+        case SDL_EVENT_MOUSE_WHEEL:
+            return ::bind::fromWheel(e.wheel) == code;
+        default:
+            return false;
+        }
+    }
     void skyStep(int faces);
     std::string skyName_, skyDir_;
     int skyNext_ = 6;

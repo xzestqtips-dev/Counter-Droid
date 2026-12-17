@@ -37,7 +37,17 @@ void Input::handleEvent(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (e.button.button == SDL_BUTTON_LEFT)
             fire_ = e.button.down;
+        if (e.button.button < 8)
+            mouse_[e.button.button] = e.button.down;
         break;
+    case SDL_EVENT_MOUSE_WHEEL: {
+        const int w = bind::fromWheel(e.wheel);
+        if (w == bind::kWheelUp)
+            wheelUp_ = kWheelHold;
+        else if (w == bind::kWheelDown)
+            wheelDn_ = kWheelHold;
+        break;
+    }
     case SDL_EVENT_GAMEPAD_ADDED:
         openPad(e.gdevice.which);
         break;
@@ -127,7 +137,9 @@ UserCmd Input::sample(float dt) {
     c.duck = held(5);
     c.use = held(7);
     c.walk = held(6) || (bind_[6] == SDL_SCANCODE_LSHIFT && keys_[SDL_SCANCODE_RSHIFT]);
-    c.fire = fire_;
+    c.fire = fire_ && !leftBound_;
+    wheelUp_ = std::max(0.f, wheelUp_ - dt);
+    wheelDn_ = std::max(0.f, wheelDn_ - dt);
     if (pad_) {
         c.forwardmove = std::max(-1.f, std::min(1.f, c.forwardmove - ly));
         c.sidemove = std::max(-1.f, std::min(1.f, c.sidemove + lx));

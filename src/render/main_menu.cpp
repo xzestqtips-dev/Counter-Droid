@@ -1,5 +1,6 @@
 #include "render/main_menu.h"
 #include "platform/gamefs.h"
+#include "platform/bindcodes.h"
 #include "render/retro_ui.h"
 #include "render/crosshair.h"
 #include "stb_image.h"
@@ -599,6 +600,15 @@ void MainMenu::onText(const char* t) {
         if (c >= 32 && c < 127 && c != '=' && c != ';' && int(edit_.size()) < ui::kMaxNameLen)
             edit_ += char(c);
     }
+}
+
+MainMenu::Action MainMenu::onBindCode(int code) {
+    if (!capturing_ || code <= 0)
+        return Action::None;
+    capturing_ = false;
+    bindIdxOut_ = capIdx_;
+    bindKeyOut_ = code;
+    return Action::BindKey;
 }
 
 MainMenu::Action MainMenu::onKey(SDL_Scancode sc) {
@@ -1333,7 +1343,7 @@ void MainMenu::drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSetti
                 fill(r, rc.x, rc.y, rc.w, rc.h, kSel);
             const float ty = rc.y + (rc.h - 8 * V) / 2;
             text(r, ui::kBindNames[idx], rc.x + 4 * V, ty, fs, on ? kBright : kOrange);
-            std::string kn = s.keys[idx] > 0 ? SDL_GetScancodeName(SDL_Scancode(s.keys[idx])) : "";
+            std::string kn = s.keys[idx] > 0 ? bind::name(s.keys[idx]) : "";
             for (char& ch : kn)
                 ch = char(std::toupper((unsigned char)ch));
             if (wait)
