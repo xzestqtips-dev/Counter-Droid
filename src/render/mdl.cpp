@@ -256,6 +256,54 @@ bool Model::load(const std::string& path, std::string* err, const FileReader& rd
     return loadFromMemory(std::move(data), path, err, reader);
 }
 
+// Masked ("{") textures store transparent pixels as a palette colour (usually pure blue). Bilinear
+// filtering and mipmaps blend that colour into the edge of the cut-out, which shows up as a blue
+// fringe on custom skins. Give every transparent pixel the colour of its nearest opaque neighbours
+// (alpha stays 0, so the cut-out itself does not change).
+static void bleedMasked(std::vector<uint8_t>& px, int w, int h) {
+    std::vector<uint8_t> have((size_t)w * h);
+    bool anyOpaque = false, anyClear = false;
+    for (size_t i = 0; i < have.size(); ++i) {
+        have[i] = px[i * 4 + 3] != 0;
+        (have[i] ? anyOpaque : anyClear) = true;
+    }
+    if (!anyOpaque || !anyClear)
+        return;
+    for (int pass = 0; pass < 6; ++pass) {
+        std::vector<uint8_t> out = px, nhave = have;
+        bool any = false;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                if (have[(size_t)y * w + x])
+                    continue;
+                int r = 0, g = 0, bl = 0, n = 0;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int xx = x + dx, yy = y + dy;
+                        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !have[(size_t)yy * w + xx])
+                            continue;
+                        const uint8_t* c = &px[((size_t)yy * w + xx) * 4];
+                        r += c[0];
+                        g += c[1];
+                        bl += c[2];
+                        ++n;
+                    }
+                if (!n)
+                    continue;
+                uint8_t* o = &out[((size_t)y * w + x) * 4];
+                o[0] = uint8_t(r / n);
+                o[1] = uint8_t(g / n);
+                o[2] = uint8_t(bl / n);
+                nhave[(size_t)y * w + x] = 1;
+                any = true;
+            }
+        px.swap(out);
+        have.swap(nhave);
+        if (!any)
+            break;
+    }
+}
+
 bool Model::parseTextures(const Buf& b, std::string* err) {
     Hdr h;
     if (!rd(b, 0, h))
@@ -266,11 +314,19 @@ bool Model::parseTextures(const Buf& b, std::string* err) {
     for (int i = 0; i < h.numtex; ++i) {
         TexD t;
         rd(b, h.texindex + (long long)i * sizeof(TexD), t);
-        if (t.width <= 0 || t.height <= 0 || t.width > 4096 || t.height > 4096)
-            return fail(err, "bad texture size");
+        const bool sizeOk = t.width > 0 && t.height > 0 && t.width <= 4096 && t.height <= 4096;
+        if (!sizeOk || !inRange(b, t.index, (long long)t.width * t.height + 768, 1)) {
+            // One broken texture must not drop the whole model (and every other texture with
+            // it): keep the slot so the skin references stay valid, with a flat grey stand-in.
+            Texture bad;
+            bad.name = cstr(t.name, 64);
+            bad.width = bad.height = 1;
+            bad.flags = 0;
+            bad.rgba = {128, 128, 128, 255};
+            textures_.push_back(std::move(bad));
+            continue;
+        }
         size_t px = (size_t)t.width * t.height;
-        if (!inRange(b, t.index, (long long)px + 768, 1))
-            return fail(err, "texture data out of range");
         Texture o;
         o.name = cstr(t.name, 64);
         o.width = t.width;
@@ -286,6 +342,8 @@ bool Model::parseTextures(const Buf& b, std::string* err) {
             o.rgba[k * 4 + 2] = c[2];
             o.rgba[k * 4 + 3] = ((t.flags & NF_MASKED) && idx[k] == 255) ? 0 : 255;
         }
+        if (t.flags & NF_MASKED)
+            bleedMasked(o.rgba, o.width, o.height);
         retro::applyNoResize(o.rgba);
         textures_.push_back(std::move(o));
     }
@@ -350,11 +408,15 @@ bool Model::loadFromMemory(std::vector<uint8_t> data, const std::string& basePat
         if (!parseTextures(data, err))
             return false;
     } else {
+        // Custom skins ship the texture file as modelT.mdl, modelt.mdl, modelT.MDL ...; the
+        // filesystem here is case sensitive, so try the usual spellings.
         Buf tb;
-        if (reader(base + "T.mdl", tb)) {
-            if (!parseTextures(tb, err))
-                return false;
-        }
+        bool haveTex = false;
+        for (const char* suffix : {"T.mdl", "t.mdl", "T.MDL", "t.MDL"})
+            if ((haveTex = reader(base + suffix, tb)))
+                break;
+        if (haveTex && !parseTextures(tb, err))
+            return false;
     }
 
     if (h.numattach > 0 && h.numattach < 256 &&
