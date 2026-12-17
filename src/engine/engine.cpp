@@ -205,10 +205,14 @@ void Engine::skyStep(int faces) {
     while (faces-- > 0 && skyNext_ < 6) {
         const int i = skyNext_++;
         size_t n = 0;
-        void* data =
-            gfs::load((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
+        // CS 1.6 layout first: gfx/env/<name><face>.png (desft.png, desbk.png ...). The old
+        // sky/<name>/<face>.png location still works.
+        void* data = gfs::load(
+            (skyDir_ + "gfx/env/" + skyName_ + faceName[i] + ".png").c_str(), &n);
+        if (!data)
+            data = gfs::load((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
         if (!data) {
-            SDL_Log("sky: missing %s/%s.png", skyName_.c_str(), faceName[i]);
+            SDL_Log("sky: missing gfx/env/%s%s.png", skyName_.c_str(), faceName[i]);
             skyNext_ = 6;
         } else {
             const bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));

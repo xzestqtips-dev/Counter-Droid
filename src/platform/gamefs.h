@@ -58,7 +58,7 @@ inline void init(const std::string& assetsRoot) {
         SDL_Log("game folder: unavailable, using packed assets only");
         return;
     }
-    for (const char* sub : {"models", "models/player", "sound", "sprites", "touch", "resource"})
+    for (const char* sub : {"models", "models/player", "sound", "sprites", "touch", "resource", "gfx/env"})
         SDL_CreateDirectory((d + sub).c_str());
     SDL_PathInfo pi;
     if (!SDL_GetPathInfo((d + "README.txt").c_str(), &pi)) {
@@ -77,6 +77,7 @@ inline void init(const std::string& assetsRoot) {
             "  touch/touch_presets/my_touch.cfg  touch layout\n"
             "  resource/background/bg_new-0.tga  menu background\n"
             "  decals.wad                        bullet decals\n"
+            "  gfx/env/desft.png (+bk lf rt up dn) skybox faces: <name><ft|bk|lf|rt|up|dn>.png\n"
             "  maps/de_dust2.glb (.cfg .lm)      map files\n";
         SDL_SaveFile((d + "README.txt").c_str(), kReadme, sizeof(kReadme) - 1);
     }
