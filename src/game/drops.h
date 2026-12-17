@@ -10,6 +10,7 @@ struct WeaponDrop {
     float yaw = 0, spin = 0;
     float pitch = 0;
     bool thrown = false;
+    bool c4 = false;
     bool resting = false;
     bool noMagnet = false;
     bool byPlayer = false;

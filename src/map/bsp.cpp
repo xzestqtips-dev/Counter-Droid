@@ -300,6 +300,10 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
             }
             out.spawns.push_back(Spawn{{o[0], o[1], o[2] - 34.f}, yaw, cls == "info_player_start"});
         }
+        if (cls == "info_bomb_target") {
+            out.bombSites.push_back({{o[0] - 200.f, o[1] - 200.f, o[2] - 64.f},
+                                     {o[0] + 200.f, o[1] + 200.f, o[2] + 96.f}});
+        }
         if (mdl.size() < 2 || mdl[0] != '*') {
             continue;
         }
@@ -312,7 +316,9 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
             box.mn[a] = get<float>(f, ofs[14] + m * 64 + size_t(a) * 4) + o[a];
             box.mx[a] = get<float>(f, ofs[14] + m * 64 + 12 + size_t(a) * 4) + o[a];
         }
-        if (cls == "func_ladder") {
+        if (cls == "func_bomb_target") {
+            out.bombSites.push_back(box);
+        } else if (cls == "func_ladder") {
             out.ladders.push_back(box);
         } else if (cls == "func_water") {
             out.water.push_back(box);

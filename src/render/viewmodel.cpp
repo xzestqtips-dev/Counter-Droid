@@ -109,6 +109,31 @@ void ViewModel::unload() {
     flashLight_ = 0.f;
 }
 
+void ViewModel::showC4() {
+    if (c4_) {
+        return;
+    }
+    auto it = cache_.find(-1);
+    if (it == cache_.end()) {
+        auto e = std::make_unique<Entry>();
+        std::string err;
+        e->ok = e->model.load(dir_ + "v_c4.mdl", &err);
+        if (!e->ok) {
+            SDL_Log("viewmodel: v_c4: %s", err.c_str());
+        }
+        it = cache_.emplace(-1, std::move(e)).first;
+    }
+    c4_ = true;
+    id_ = cs::Id::None;
+    cur_ = it->second->ok ? it->second.get() : nullptr;
+    seq_ = -1;
+    evFrame_ = -1.f;
+    flash_ = Flash();
+    ejectQueue_.clear();
+    idle_ = false;
+    play({"pressbutton", "draw", "idle1"});
+}
+
 ViewModel::Entry* ViewModel::entryFor(cs::Id id) {
     auto it = cache_.find(int(id));
     if (it != cache_.end()) {
@@ -161,6 +186,7 @@ void ViewModel::playDraw() {
 }
 
 void ViewModel::setWeapon(cs::Id id) {
+    c4_ = false;
     id_ = id;
     cur_ = id == cs::Id::None ? nullptr : entryFor(id);
     if (cur_ && !cur_->ok) {

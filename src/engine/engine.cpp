@@ -1609,6 +1609,11 @@ void Engine::frame() {
         }
         couldShop_ = shop;
     }
+    for (std::string& n : game_.takeNotices()) {
+        notice_ = std::move(n);
+        noticeT_ = 3.f;
+    }
+    touch_.setVisible("bomb", inGame_ && (game_.canPlant() || game_.canDefuse()));
     touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
     for (std::string& c : input_.takeCommands()) {
@@ -1672,10 +1677,14 @@ void Engine::frame() {
             viewModel_.feed(sev, fpb->arsenal);
         } else {
             specFpPrev_ = -1;
-            if (ar.current() != viewModel_.weapon()) {
-                viewModel_.setWeapon(ar.current());
+            if (game_.bomb().actor == kActorPlayer && game_.youCarryBomb()) {
+                viewModel_.showC4();
+            } else {
+                if (ar.current() != viewModel_.weapon() || viewModel_.showingC4()) {
+                    viewModel_.setWeapon(ar.current());
+                }
+                viewModel_.feed(ev, ar);
             }
-            viewModel_.feed(ev, ar);
         }
         viewModel_.update(float(dt > 0.25 ? 0.25 : dt));
         applyVolumes();
@@ -1929,7 +1938,23 @@ void Engine::frame() {
                 }
             }
         }
-        if (noticeT_ > 0.f && !game_.dead()) {
+        if (game_.youCarryBomb()) {
+            const bool there = game_.canPlant();
+            centered(there ? "C4 - hold PLANT / USE" : "C4", H - 62.f, there ? 255 : 255,
+                     there ? 90 : 200, 60);
+        } else if (game_.canDefuse()) {
+            centered("Hold DEFUSE / USE", H - 62.f, 120, 170, 255);
+        }
+        if (game_.bomb().actor == kActorPlayer && game_.bombProgress() > 0.f) {
+            const SDL_FRect box{W * 0.5f - 60.f, H * 0.55f, 120.f, 6.f};
+            const SDL_FRect fill{box.x, box.y, box.w * game_.bombProgress(), box.h};
+            SDL_SetRenderDrawColor(renderer_, 255, 200, 60, 255);
+            SDL_RenderFillRect(renderer_, &fill);
+            SDL_RenderRect(renderer_, &box);
+            centered(game_.youCarryBomb() ? "Planting..." : "Defusing...", H * 0.55f - 12.f, 255,
+                     235, 140);
+        }
+        if (noticeT_ > 0.f) {
             centered(notice_, H * 0.70f, 255, 235, 140);
         }
         if (game_.dead()) {
@@ -1963,6 +1988,7 @@ void Engine::frame() {
     if (worldCamOk_ && game_.map() && !gpu_.ready() && inGame_) {
         dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.drops(), &worldFb_);
         dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.nadeBodies(), &worldFb_);
+        dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.bombBody(), &worldFb_);
     }
     if (worldCamOk_ && game_.map() && !gpu_.ready()) {
         brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);
@@ -2211,6 +2237,7 @@ void Engine::drawWorld(int w, int h) {
         if (inGame_) {
             dropView_.collect(game_.map(), cam, game_.drops(), meshItems_);
             dropView_.collect(game_.map(), cam, game_.nadeBodies(), meshItems_);
+            dropView_.collect(game_.map(), cam, game_.bombBody(), meshItems_);
         }
         gpu_.setMap(game_.map());
         {

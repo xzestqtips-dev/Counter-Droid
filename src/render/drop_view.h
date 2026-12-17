@@ -30,7 +30,7 @@ private:
         float halfH = 0;
     };
 
-    Kind& kind(cs::Id id);
+    Kind& kind(int id);
     void makeTextures(Kind& k);
     static void axes(const WeaponDrop& d, float ax[3][3]);
     void origin(const WeaponDrop& d, const float ax[3][3], float o[3]);

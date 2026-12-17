@@ -70,6 +70,11 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
                     }
                     (k == "water" ? water_ : ladders_).push_back(v);
                 }
+            } else if (k == "bombsite") {
+                float a[6];
+                if (ls >> a[0] >> a[1] >> a[2] >> a[3] >> a[4] >> a[5]) {
+                    bombSites_.push_back({{a[0], a[1], a[2]}, {a[3], a[4], a[5]}});
+                }
             } else if (k == "nav") {
                 if (ls >> navScale_ >> navOff_[0] >> navOff_[1] >> navOff_[2]) {
                     rd(dir + name + ".nav", navData_);
@@ -161,6 +166,7 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
         if (spawns_.empty()) {
             spawns_ = std::move(b.spawns); // spawn lines in the .cfg win
         }
+        bombSites_.insert(bombSites_.end(), b.bombSites.begin(), b.bombSites.end());
         water_.insert(water_.end(), b.water.begin(), b.water.end());
         ladders_.insert(ladders_.end(), b.ladders.begin(), b.ladders.end());
         if (navData_.empty()) {

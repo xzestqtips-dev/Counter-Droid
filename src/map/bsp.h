@@ -8,7 +8,7 @@ struct BspMap {
     std::vector<Tri> tris;
     std::vector<Texture> textures;
     std::vector<Spawn> spawns;
-    std::vector<Map::Volume> water, ladders;
+    std::vector<Map::Volume> water, ladders, bombSites;
     std::vector<TriLM> frames;
     std::vector<uint8_t> light; // empty when the map was compiled without lighting
     int missing = 0;

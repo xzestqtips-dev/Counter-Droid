@@ -428,6 +428,121 @@ int main(int argc, char** argv) {
         check(!g.modeActive() && !g.freeForAll() && g.bots().size() == 4,
               "newGame = old practice setup, modes off");
     }
+    {
+        // bombsites: floor centre of each, found through the nav graph
+        gm::Config c = cl;
+        c.roundTime = 115.f;
+        c.freezeTime = 0.f;
+        c.winRounds = 16;
+        c.maxRounds = 30;
+        using BS = Game::BombState;
+        float spot[2][3] = {};
+        {
+            Game g;
+            g.init(assets, mapName, false);
+            g.startMatch(c, false, 1);
+            check(g.bombMode(), "bomb: Classic on a map with sites");
+            check(g.bomb().state == BS::Carried, "bomb: a Terrorist carries it");
+            for (int i = 0; i < 2; ++i) {
+                const auto& v = g.map()->bombSites()[size_t(i)];
+                const float mid[3] = {(v.mn[0] + v.mx[0]) * .5f, (v.mn[1] + v.mx[1]) * .5f, 100.f};
+                const int n = g.nav().nearest(mid, 600.f);
+                check(n >= 0 && g.bombSiteAt(g.nav().node(n).p) == i,
+                      "bomb: the site has walkable floor in it");
+                if (n >= 0) {
+                    for (int k = 0; k < 3; ++k) {
+                        spot[i][k] = g.nav().node(n).p[k];
+                    }
+                    std::printf("site %d floor %.0f %.0f %.0f\n", i, spot[i][0], spot[i][1],
+                                spot[i][2]);
+                }
+            }
+        }
+        // bots only: you are dead, they play it out
+        int planted = 0, exploded = 0, defused = 0;
+        {
+            Game g;
+            g.init(assets, mapName, false);
+            g.startMatch(c, false, 2);
+            g.hurt(1000, false);
+            BS last = BS::None;
+            for (int i = 0; i < 100 * 900 && g.phase() != gm::Phase::MatchEnd; ++i) {
+                g.tick(UserCmd{}, 0.01f);
+                const BS now = g.bomb().state;
+                if (now != last) {
+                    planted += now == BS::Planted;
+                    exploded += now == BS::Exploded;
+                    defused += now == BS::Defused;
+                    last = now;
+                }
+                if (!g.dead()) {
+                    g.hurt(1000, false);
+                }
+            }
+            std::printf("bots: %d rounds, planted %d, exploded %d, defused %d\n", g.roundNumber(),
+                        planted, exploded, defused);
+        }
+        check(planted > 0, "bomb: bots plant it");
+        // you plant and defuse
+        for (int ct = 0; ct < 2; ++ct) {
+            Game g;
+            g.init(assets, mapName, false);
+            g.startMatch(c, false, 1);
+            for (int tries = 0; tries < 60 && !g.youCarryBomb(); ++tries) {
+                g.startMatch(c, false, 1);
+            }
+            run(g, 0.1f);
+            g.teleportPlayer(spot[0][0], spot[0][1], spot[0][2] + 40.f, 0.f, 0.f);
+            run(g, 1.f);
+            UserCmd use;
+            use.use = true;
+            run(g, 2.f, use);
+            check(g.youCarryBomb() && g.bombProgress() > 0.5f, "bomb: planting takes time");
+            run(g, 1.2f, use);
+            check(g.bomb().state == BS::Planted, "bomb: you plant it");
+            if (!ct) {
+                // somewhere no bot can reach, so nobody defuses it
+                const float sky[3] = {spot[0][0], spot[0][1], spot[0][2] + 3000.f};
+                g.forcePlant(sky);
+                run(g, 44.f);
+                check(g.bomb().state == BS::Planted && g.phase() == gm::Phase::Live,
+                      "bomb: round goes on while it ticks");
+                run(g, 1.5f);
+                check(g.bomb().state == BS::Exploded && g.teamWins(false) == 1 &&
+                          contains(g.banner(), "Target Successfully Bombed!"),
+                      "bomb: it explodes and the Ts win");
+                for (int i = 0; i < 2; ++i) {
+                    Game e;
+                    e.init(assets, mapName, false);
+                    e.startMatch(c, true, 1);
+                    run(e, 0.1f);
+                    e.forcePlant(spot[i]);
+                    killSide(e, false);
+                    bool done = false;
+                    for (int k = 0; k < 440 && !done; ++k) {
+                        run(e, 0.1f);
+                        done = e.bomb().state == BS::Defused;
+                    }
+                    check(done, "bomb: CT bots go and defuse it");
+                }
+            } else {
+                Game d;
+                d.init(assets, mapName, false);
+                d.startMatch(c, true, 1);
+                run(d, 0.1f);
+                d.forcePlant(spot[1]);
+                killSide(d, false);
+                d.teleportPlayer(spot[1][0], spot[1][1], spot[1][2] + 40.f, 0.f, 0.f);
+                run(d, 0.5f);
+                run(d, 9.f, use);
+                check(d.bomb().state == BS::Planted, "bomb: defusing without a kit takes 10 s");
+                run(d, 1.5f, use);
+                check(d.bomb().state == BS::Defused && d.teamWins(true) == 1 &&
+                          contains(d.banner(), "Bomb has been defused!"),
+                      "bomb: you defuse it and the CTs win");
+            }
+        }
+    }
     std::printf(g_fail ? "%d check(s) FAILED\n" : "all checks passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -40,6 +40,8 @@ public:
     void setGpu(gw::GpuWorld* g) { gpu_ = g; }
 
     cs::Id weapon() const { return id_; }
+    void showC4(); // planting; setWeapon() puts the gun back
+    bool showingC4() const { return c4_; }
 
     void setWeapon(cs::Id id);
 
@@ -140,6 +142,7 @@ private:
     std::map<int, std::unique_ptr<Entry>> cache_;
     Entry* cur_ = nullptr;
     cs::Id id_ = cs::Id::None;
+    bool c4_ = false;
     int seq_ = -1;
     float frame_ = 0;
     bool idle_ = true, silenced_ = false, shotgunTail_ = false, leftNext_ = true;

@@ -34,15 +34,15 @@ void DropView::unload() {
     kinds_.clear();
 }
 
-DropView::Kind& DropView::kind(cs::Id id) {
-    Kind& k = kinds_[int(id)];
+DropView::Kind& DropView::kind(int id) {
+    Kind& k = kinds_[id];
     if (k.tried) {
         return k;
     }
     k.tried = true;
     mdl::Model m;
     std::string err;
-    const std::string path = dir_ + "w_" + cs::name(id) + ".mdl";
+    const std::string path = dir_ + "w_" + (id < 0 ? "c4" : cs::name(cs::Id(id))) + ".mdl";
     if (!m.load(path, &err)) {
         SDL_Log("drop: cannot load %s (%s)", path.c_str(), err.c_str());
         return k;
@@ -110,7 +110,7 @@ void DropView::axes(const WeaponDrop& d, float ax[3][3]) {
 
 void DropView::origin(const WeaponDrop& d, const float ax[3][3], float o[3]) {
     if (d.thrown) {
-        const float h = kind(d.id).halfH;
+        const float h = kind(d.c4 ? -1 : int(d.id)).halfH;
         for (int i = 0; i < 3; ++i) {
             o[i] = d.pos[i] - ax[2][i] * h;
         }
@@ -136,7 +136,7 @@ void DropView::collect(const map::Map* m, const wr::Camera& cam,
         if (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 3000.f * 3000.f) {
             continue;
         }
-        Kind& k = kind(d.id);
+        Kind& k = kind(d.c4 ? -1 : int(d.id));
         if (!k.ok) {
             continue;
         }
@@ -180,7 +180,7 @@ void DropView::draw(SDL_Renderer* r, int w, int h, const map::Map* m, const wr::
 
     std::vector<Item> items;
     for (const WeaponDrop& d : drops) {
-        Kind& k = kind(d.id);
+        Kind& k = kind(d.c4 ? -1 : int(d.id));
         if (!k.ok) {
             continue;
         }
@@ -213,7 +213,7 @@ void DropView::draw(SDL_Renderer* r, int w, int h, const map::Map* m, const wr::
     std::vector<SDL_Vertex> run;
     for (const Item& it : items) {
         const WeaponDrop& d = *it.d;
-        Kind& k = kind(d.id);
+        Kind& k = kind(d.c4 ? -1 : int(d.id));
         makeTextures(k);
         float ax[3][3];
         axes(d, ax);

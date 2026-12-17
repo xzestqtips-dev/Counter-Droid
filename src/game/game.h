@@ -176,6 +176,29 @@ public:
 
     const std::string& banner() const { return banner_; }
 
+    enum class BombState { None, Carried, Dropped, Planted, Defused, Exploded };
+    struct Bomb {
+        BombState state = BombState::None;
+        int carrier = -1, actor = -1, target = 0;
+        float pos[3] = {0, 0, 0};
+        float timer = 0, progress = 0, need = 0, beepT = 0;
+    };
+
+    bool bombMode() const;
+    const Bomb& bomb() const { return bomb_; }
+    int bombSiteAt(const float p[3]) const;
+    bool youCarryBomb() const;
+    bool canPlant() const;
+    bool canDefuse() const;
+    float bombProgress() const;
+    void forcePlant(const float origin[3]) { plantBomb(-1, origin); } // tests
+    std::vector<WeaponDrop> bombBody() const;
+    std::vector<std::string> takeNotices() {
+        std::vector<std::string> v;
+        v.swap(notices_);
+        return v;
+    }
+
     struct Standing {
         std::string name;
         int kills, deaths;
@@ -742,6 +765,15 @@ private:
     void lmsFinish(const std::string& text) { endMatch(text); }
 
     void modeTick(float dt);
+    void resetBomb();
+    void bombTick(float dt, bool use);
+    void bombOrders();
+    void setBombPos(const float origin[3]);
+    void plantBomb(int actor, const float origin[3]);
+    void explodeBomb();
+    Bomb bomb_;
+    bool bombWin_ = false;
+    std::vector<std::string> notices_;
     void beginRound();
     void finishRound(int winner);
     void endMatch(const std::string& text);

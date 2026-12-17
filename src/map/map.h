@@ -68,6 +68,8 @@ public:
         float mn[3], mx[3];
     };
 
+    const std::vector<Volume>& bombSites() const { return bombSites_; }
+
     const std::vector<Volume>& waterVolumes() const { return water_; }
 
     const std::vector<Volume>& ladderVolumes() const { return ladders_; }
@@ -105,6 +107,7 @@ private:
     std::vector<Tri> tris_;
     std::vector<Texture> textures_;
     std::vector<Spawn> spawns_;
+    std::vector<Volume> bombSites_;
     std::vector<Volume> water_, ladders_;
     float mins_[3] = {}, maxs_[3] = {}, scale_ = 36.f;
     uint8_t sky_[3] = {150, 170, 196};

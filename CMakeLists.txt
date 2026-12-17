@@ -52,6 +52,7 @@ add_library(game_core STATIC
   src/game/weapons.cpp
   src/game/grenades.cpp
   src/game/economy.cpp
+  src/game/bomb.cpp
   src/game/brass.cpp
   src/game/nav.cpp
   src/game/bot.cpp

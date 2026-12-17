@@ -158,6 +158,13 @@ public:
     void respawn(const float origin[3], float yaw);
     bool knivesOnly = false;
 
+    // Bomb orders: go to orderPos and stay within orderRadius of it (fighting still comes first).
+    bool hasOrder = false;
+    float orderPos[3] = {0, 0, 0}, orderRadius = 0;
+    float orderMark[2] = {0, 0};
+    double orderMarkAt = 0, unstickUntil = 0;
+    int unstickTries = 0;
+
     int vipTarget = -1;
     bool vipGuard = false, vipSelf = false;
     void makeVip();

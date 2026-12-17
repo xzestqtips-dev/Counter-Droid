@@ -913,6 +913,12 @@ void Game::bots_afterTick(float dt) {
 
 void Game::tick(const UserCmd& cmdIn, float dt) {
     UserCmd cmd = cmdIn;
+    const bool useHeld = cmd.use && !dead_ && !inputLocked();
+    if (useHeld && (canPlant() || canDefuse())) {
+        // planting and defusing root you to the spot
+        cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
+        cmd.jump = cmd.fire = cmd.attack2 = cmd.reload = cmd.use = false;
+    }
     if (dead_ || inputLocked()) {
         cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
         cmd.jump = cmd.fire = cmd.attack2 = cmd.reload = cmd.use = false;
@@ -985,6 +991,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         }
     }
     bots_afterTick(dt);
+    bombTick(dt, useHeld);
     modeTick(dt);
     netRoundEmit(dt);
     for (KillMsg& m : feed_) {
@@ -1355,6 +1362,7 @@ void Game::newRound() {
 }
 
 void Game::newGame(bool ct, int bots, int botSkill) {
+    bomb_ = Bomb();
     active_ = false;
     banner_.clear();
     bots_.setFreeForAll(false);
@@ -2721,7 +2729,7 @@ void Game::beginRound() {
     ++round_;
     drops_.clear();
     lastWinner_ = -1;
-    swapSpawns_ = classic() && ((round_ - 1) & 1) != 0;
+    swapSpawns_ = classic() && !bombMode() && ((round_ - 1) & 1) != 0;
     phase_ = gm::Phase::Freeze;
     phaseT_ = cfg_.freezeTime;
     banner_.clear();
@@ -2774,6 +2782,7 @@ void Game::beginRound() {
     if (cfg_.mode == gm::Mode::LastManStanding) {
         lmsAlivePrev_ = lmsAlive();
     }
+    resetBomb();
 }
 
 void Game::pickVip() {
@@ -2853,9 +2862,9 @@ void Game::applyRoundEnd(int winner) {
         lastLoadout_ = snapshotLoadout();
         loadoutDirty_ = true;
     }
-    eco_.onRoundEnd(winner == (ct_ ? 1 : 0));
+    eco_.onRoundEnd(winner == (ct_ ? 1 : 0), bombWin_);
     for (const auto& b : bots_.bots()) {
-        b->eco.onRoundEnd(winner == (b->ct ? 1 : 0));
+        b->eco.onRoundEnd(winner == (b->ct ? 1 : 0), bombWin_);
     }
 }
 
@@ -3059,7 +3068,14 @@ void Game::modeTick(float dt) {
             break;
         }
         const int t = aliveCount(false), c = aliveCount(true);
-        if (t == 0 && c == 0) {
+        if (bomb_.state == BombState::Planted) {
+            // a planted bomb keeps the round going without any Terrorist left
+            if (c == 0) {
+                finishRound(0);
+            }
+        } else if (bombMode() && t > 0 && c > 0 && phaseT_ <= 0.f) {
+            finishRound(1);
+        } else if (t == 0 && c == 0) {
             finishRound(-1);
         } else if (t == 0) {
             finishRound(1);

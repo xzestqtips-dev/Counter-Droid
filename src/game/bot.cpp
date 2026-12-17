@@ -1152,7 +1152,52 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     jumpCool_ -= dt;
     retryT_ -= dt;
 
-    if (combat_ && !chasing_ && now - lastSeenT_ < 6.0 && lastSeenT_ > 0) {
+    const bool ordered = hasOrder && now - lastSeenT_ > 1.5;
+    if (ordered) {
+        holdUntil_ = 0;
+        spotGoal_ = false;
+        chasing_ = false;
+        if (std::hypot(orderPos[0] - origin[0], orderPos[1] - origin[1]) < orderRadius &&
+            std::fabs(orderPos[2] - origin[2]) < 100.f) {
+            path_.clear();
+            moving_ = false;
+            stuckT_ = 0;
+            lookAt(yaw + 25.f, 0.f, 0.4f, 90.f, dt);
+            c.yaw = yaw;
+            c.pitch = pitch;
+            return c;
+        }
+        // Wedged on a ramp edge or a teammate: back off sideways with a hop, then path again.
+        if (now - orderMarkAt > 2.0) {
+            if (now - orderMarkAt < 2.5 &&
+                std::hypot(origin[0] - orderMark[0], origin[1] - orderMark[1]) < 24.f) {
+                unstickUntil = now + 0.5;
+                ++unstickTries;
+                path_.clear();
+                retryT_ = 0;
+            }
+            orderMark[0] = origin[0];
+            orderMark[1] = origin[1];
+            orderMarkAt = now;
+        }
+        if (now < unstickUntil) {
+            c.forwardmove = -0.6f;
+            c.sidemove = unstickTries % 2 ? 1.f : -1.f;
+            c.jump = onGround && now < unstickUntil - 0.3;
+            c.yaw = yaw;
+            c.pitch = pitch;
+            return c;
+        }
+        const int goal = nav_->nearest(orderPos, 400.f);
+        if (goal >= 0 && (path_.empty() || pathIdx_ >= path_.size() || path_.back() != goal) &&
+            retryT_ <= 0.f) {
+            if (!newGoalTo(goal)) {
+                retryT_ = 1.f;
+            }
+        }
+    }
+
+    if (!ordered && combat_ && !chasing_ && now - lastSeenT_ < 6.0 && lastSeenT_ > 0) {
         chasing_ = true;
         const int n = nav_->nearest(lastSeen_, 200.f);
         if (n >= 0 && crowd(lastSeen_, 250.f) < 2) {
@@ -1160,7 +1205,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         }
     }
 
-    else if (combat_ && intel_ && intel_->spotter != id && intel_->at > chasedIntel_ &&
+    else if (!ordered && combat_ && intel_ && intel_->spotter != id && intel_->at > chasedIntel_ &&
              now - intel_->at < 8.0 && now - lastSeenT_ > 2.0) {
         chasedIntel_ = intel_->at;
         if (rnd() & 1u) {
@@ -1176,7 +1221,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
             }
         }
     }
-    if (hasLoot && now >= lootAt_) {
+    if (!ordered && hasLoot && now >= lootAt_) {
         lootAt_ = now + 3.0;
         holdUntil_ = 0;
         const int n = nav_->nearest(loot, 80.f);
@@ -1185,7 +1230,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         }
     }
 
-    if (followHuman && others_ && !ffa && now - lastSeenT_ > 2.0) {
+    if (!ordered && followHuman && others_ && !ffa && now - lastSeenT_ > 2.0) {
         constexpr float kLeash = 2200.f;
         for (const Contact& o : *others_) {
             if (o.id != kActorPlayer || !o.alive || o.ct != ct) {
