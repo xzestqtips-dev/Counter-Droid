@@ -442,11 +442,9 @@ void TouchControls::draw(SDL_Renderer* r) const {
                     SDL_RenderTexture(r, wi->second, nullptr, &ir);
                 }
             }
-        } else if (b.name == "pickup" || b.name == "bomb" || b.cmd == "+lookleft" || b.cmd == "+lookright") {
+        } else if (b.name == "pickup" || b.cmd == "+lookleft" || b.cmd == "+lookright") {
             const char* label =
-                b.name == "pickup" ? "Pick Weapon"
-                : b.name == "bomb" ? "PLANT / DEFUSE"
-                                   : (b.cmd == "+lookleft" ? "<" : ">");
+                b.name == "pickup" ? "Pick Weapon" : (b.cmd == "+lookleft" ? "<" : ">");
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0, 0, 0, on ? 170 : 110);
             SDL_RenderFillRect(r, &d);

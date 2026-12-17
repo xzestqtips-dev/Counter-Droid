@@ -913,8 +913,12 @@ void Game::bots_afterTick(float dt) {
 
 void Game::tick(const UserCmd& cmdIn, float dt) {
     UserCmd cmd = cmdIn;
-    const bool useHeld = cmd.use && !dead_ && !inputLocked();
-    if (useHeld && (canPlant() || canDefuse())) {
+    // Hold fire to plant and scope to defuse (use does either).
+    const bool alive = !dead_ && !inputLocked();
+    const bool planting = alive && (cmd.fire || cmd.use) && canPlant();
+    const bool defusing = alive && (cmd.attack2 || cmd.use) && canDefuse();
+    const bool useHeld = planting || defusing;
+    if (useHeld) {
         // planting and defusing root you to the spot
         cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
         cmd.jump = cmd.fire = cmd.attack2 = cmd.reload = cmd.use = false;

@@ -494,11 +494,12 @@ int main(int argc, char** argv) {
             run(g, 0.1f);
             g.teleportPlayer(spot[0][0], spot[0][1], spot[0][2] + 40.f, 0.f, 0.f);
             run(g, 1.f);
-            UserCmd use;
-            use.use = true;
-            run(g, 2.f, use);
+            UserCmd use, plant;
+            use.attack2 = true; // scope defuses
+            plant.fire = true;
+            run(g, 2.f, plant);
             check(g.youCarryBomb() && g.bombProgress() > 0.5f, "bomb: planting takes time");
-            run(g, 1.2f, use);
+            run(g, 1.2f, plant);
             check(g.bomb().state == BS::Planted, "bomb: you plant it");
             if (!ct) {
                 // somewhere no bot can reach, so nobody defuses it

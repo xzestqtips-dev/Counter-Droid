@@ -1613,7 +1613,6 @@ void Engine::frame() {
         notice_ = std::move(n);
         noticeT_ = 3.f;
     }
-    touch_.setVisible("bomb", inGame_ && (game_.canPlant() || game_.canDefuse()));
     touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
     for (std::string& c : input_.takeCommands()) {
@@ -1940,10 +1939,10 @@ void Engine::frame() {
         }
         if (game_.youCarryBomb()) {
             const bool there = game_.canPlant();
-            centered(there ? "C4 - hold PLANT / USE" : "C4", H - 62.f, there ? 255 : 255,
+            centered(there ? "C4 - hold FIRE to plant" : "C4", H - 62.f, there ? 255 : 255,
                      there ? 90 : 200, 60);
         } else if (game_.canDefuse()) {
-            centered("Hold DEFUSE / USE", H - 62.f, 120, 170, 255);
+            centered("Hold SCOPE to defuse", H - 62.f, 120, 170, 255);
         }
         if (game_.bomb().actor == kActorPlayer && game_.bombProgress() > 0.f) {
             const SDL_FRect box{W * 0.5f - 60.f, H * 0.55f, 120.f, 6.f};
