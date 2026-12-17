@@ -3,6 +3,7 @@
 #include <cctype>
 #include "map/map.h"
 #include "map/glb.h"
+#include "map/bsp.h"
 #include "stb_image.h"
 #include "render/retro_tex.h"
 #include <cmath>
@@ -143,6 +144,41 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
     }
     if (!(scale_ > 0.f && scale_ < 1e5f)) {
         scale_ = 36.f;
+    }
+
+    std::vector<uint8_t> bspFile;
+    if (rd && rd(dir + name + ".bsp", bspFile)) {
+        BspMap b;
+        if (!loadBsp(bspFile, dir, rd, b, err)) {
+            return false;
+        }
+        scale_ = 1.f; // already in GoldSrc units
+        tris_ = std::move(b.tris);
+        textures_ = std::move(b.textures);
+        lm_ = std::move(b.frames);
+        lmRgb_ = std::move(b.light);
+        missing_ = b.missing;
+        if (spawns_.empty()) {
+            spawns_ = std::move(b.spawns); // spawn lines in the .cfg win
+        }
+        water_.insert(water_.end(), b.water.begin(), b.water.end());
+        ladders_.insert(ladders_.end(), b.ladders.begin(), b.ladders.end());
+        if (navData_.empty()) {
+            rd(dir + name + ".nav", navData_);
+        }
+        for (int i = 0; i < 3; ++i) {
+            mins_[i] = 1e30f;
+            maxs_[i] = -1e30f;
+        }
+        for (const Tri& t : tris_) {
+            for (int v = 0; v < 3; ++v) {
+                for (int i = 0; i < 3; ++i) {
+                    mins_[i] = std::fmin(mins_[i], t.p[v][i]);
+                    maxs_[i] = std::fmax(maxs_[i], t.p[v][i]);
+                }
+            }
+        }
+        return true;
     }
 
     glb::Model g;

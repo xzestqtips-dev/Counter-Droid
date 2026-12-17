@@ -83,6 +83,7 @@ add_library(game_core STATIC
   src/map/glb.cpp
   src/map/map.cpp
   src/map/lightmap.cpp
+  src/map/bsp.cpp
   ${CS16_PM_SRC})
 target_include_directories(game_core PUBLIC src extern/cs16/include extern/cs16/pm_shared extern/stb)
 # pm_shared (GoldSrc) uses Windows string functions; compat header is force-included.
@@ -93,7 +94,7 @@ target_compile_options(game_core PRIVATE -O3)
 # The baked lightmap (.lm) is only valid if the luxel layout comes out identical on every CPU. Fused multiply-add (the default on
 # Android/arm64) changes a few triangle extents by one luxel, the .lm is then rejected as stale and the world falls back to flat
 # shading (no shadows). Keep this geometry code strictly IEEE so the desktop bake and the phone runtime agree.
-set_source_files_properties(src/map/map.cpp src/map/lightmap.cpp src/map/glb.cpp src/map/json.cpp
+set_source_files_properties(src/map/map.cpp src/map/lightmap.cpp src/map/glb.cpp src/map/json.cpp src/map/bsp.cpp
                             PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 
 # Headless movement self-test (desktop): ./build/pm_test

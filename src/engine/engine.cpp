@@ -2276,7 +2276,7 @@ void Engine::drawWorld(int w, int h) {
 
 static SDL_EnumerationResult collectMapFile(void* ud, const char*, const char* fname) {
     const std::string f = fname ? fname : "";
-    if (f.size() > 4 && f.compare(f.size() - 4, 4, ".glb") == 0) {
+    if (f.size() > 4 && (f.compare(f.size() - 4, 4, ".glb") == 0 || f.compare(f.size() - 4, 4, ".bsp") == 0)) {
         static_cast<std::vector<std::string>*>(ud)->push_back(f.substr(0, f.size() - 4));
     }
     return SDL_ENUM_CONTINUE;
