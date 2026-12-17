@@ -11,11 +11,11 @@ namespace wsnd {
 
 struct Row {
     cs::Id id;
-    const char *fire[3];
-    const char *alt[3];
+    const char* fire[3];
+    const char* alt[3];
 };
 
-inline const Row *rows(int &n) {
+inline const Row* rows(int& n) {
     using cs::Id;
     static const Row t[] = {
         {Id::P228, {"p228-1"}, {}},
@@ -48,7 +48,7 @@ inline const Row *rows(int &n) {
     return t;
 }
 
-inline uint32_t next(uint32_t &s) {
+inline uint32_t next(uint32_t& s) {
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
@@ -58,18 +58,18 @@ inline uint32_t next(uint32_t &s) {
 constexpr float kAttnNorm = 0.8f, kDryFireVol = 0.8f, kZoomVol = 0.2f;
 constexpr float kWeaponVol = 0.45f;
 
-inline float firePitch(uint32_t &rng) {
+inline float firePitch(uint32_t& rng) {
     return float(94 + next(rng) % 16u) / 100.f;
 }
 
-inline std::string fireSound(cs::Id id, bool altState, uint32_t &rng) {
+inline std::string fireSound(cs::Id id, bool altState, uint32_t& rng) {
     int n;
-    const Row *t = rows(n);
+    const Row* t = rows(n);
     for (int i = 0; i < n; ++i) {
         if (t[i].id != id) {
             continue;
         }
-        const char *const *list = (altState && t[i].alt[0]) ? t[i].alt : t[i].fire;
+        const char* const* list = (altState && t[i].alt[0]) ? t[i].alt : t[i].fire;
         int c = 0;
         while (c < 3 && list[c]) {
             ++c;
@@ -85,22 +85,22 @@ inline std::string fireSound(cs::Id id, bool altState, uint32_t &rng) {
 inline std::vector<std::string> allNames() {
     std::vector<std::string> out;
     int n;
-    const Row *t = rows(n);
+    const Row* t = rows(n);
     for (int i = 0; i < n; ++i) {
-        for (const auto *l : {&t[i].fire, &t[i].alt}) {
+        for (const auto* l : {&t[i].fire, &t[i].alt}) {
             for (int c = 0; c < 3 && (*l)[c]; ++c) {
                 out.push_back(std::string("weapons/") + (*l)[c] + ".wav");
             }
         }
     }
-    for (const char *e : {"dryfire_pistol", "dryfire_rifle", "zoom"}) {
+    for (const char* e : {"dryfire_pistol", "dryfire_rifle", "zoom"}) {
         out.push_back(std::string("weapons/") + e + ".wav");
     }
     return out;
 }
 
-inline void
-playPlayerEvents(audio::Audio &a, const cs::Events &ev, const cs::Arsenal &ar, uint32_t &rng) {
+inline void playPlayerEvents(audio::Audio& a, const cs::Events& ev, const cs::Arsenal& ar,
+                             uint32_t& rng) {
     for (cs::Sfx s : ev.sfx) {
         switch (s) {
         case cs::Sfx::Fire:
@@ -116,11 +116,8 @@ playPlayerEvents(audio::Audio &a, const cs::Events &ev, const cs::Arsenal &ar, u
                                                                   : "weapons/dryfire_rifle.wav",
                    kDryFireVol * kWeaponVol);
             break;
-        case cs::Sfx::Zoom:
-            a.play("weapons/zoom.wav", kZoomVol);
-            break;
-        default:
-            break;
+        case cs::Sfx::Zoom: a.play("weapons/zoom.wav", kZoomVol); break;
+        default: break;
         }
     }
 }

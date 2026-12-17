@@ -10,8 +10,8 @@
 #include "render/wad.h"
 #include "render/world_raster.h"
 
-static bool readFile(const std::string &p, std::vector<uint8_t> &out) {
-    FILE *f = std::fopen(p.c_str(), "rb");
+static bool readFile(const std::string& p, std::vector<uint8_t>& out) {
+    FILE* f = std::fopen(p.c_str(), "rb");
     if (!f) {
         return false;
     }
@@ -26,19 +26,15 @@ static bool readFile(const std::string &p, std::vector<uint8_t> &out) {
 
 static int g_fail = 0;
 
-static void check(bool ok, const char *what) {
+static void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) {
         ++g_fail;
     }
 }
 
-static int diffCount(const wr::Framebuffer &a,
-                     const wr::Framebuffer &b,
-                     int *bx0 = nullptr,
-                     int *by0 = nullptr,
-                     int *bx1 = nullptr,
-                     int *by1 = nullptr) {
+static int diffCount(const wr::Framebuffer& a, const wr::Framebuffer& b, int* bx0 = nullptr,
+                     int* by0 = nullptr, int* bx1 = nullptr, int* by1 = nullptr) {
     int n = 0, x0 = a.w, y0 = a.h, x1 = -1, y1 = -1;
     for (int y = 0; y < a.h; ++y) {
         for (int x = 0; x < a.w; ++x) {
@@ -60,7 +56,7 @@ static int diffCount(const wr::Framebuffer &a,
     return n;
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: decal_test <assets dir/> [out.ppm]\n");
         return 2;
@@ -95,13 +91,8 @@ int main(int argc, char **argv) {
     {
         int ok = 0, total = 0;
         uint32_t rng = 1;
-        for (size_t cut : {size_t(0),
-                           size_t(3),
-                           size_t(11),
-                           size_t(12),
-                           bytes.size() / 2,
-                           bytes.size() - 1,
-                           bytes.size() - 33}) {
+        for (size_t cut : {size_t(0), size_t(3), size_t(11), size_t(12), bytes.size() / 2,
+                           bytes.size() - 1, bytes.size() - 33}) {
             std::vector<uint8_t> b(bytes.begin(), bytes.begin() + long(cut));
             wad::Archive a;
             ++total;
@@ -147,7 +138,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     PmWorld w;
-    for (const map::Tri &t : m.tris()) {
+    for (const map::Tri& t : m.tris()) {
         if (t.solid) {
             w.mesh.add(t.p[0], t.p[1], t.p[2]);
         }
@@ -156,7 +147,7 @@ int main(int argc, char **argv) {
 
     float hitPos[3] = {}, hitN[3] = {};
     bool found = false;
-    for (const map::Spawn &sp : m.spawns()) {
+    for (const map::Spawn& sp : m.spawns()) {
         float fl0[3] = {sp.origin[0], sp.origin[1], sp.origin[2]},
               fl1[3] = {fl0[0], fl0[1], fl0[2] - 4096}, zero[3] = {0, 0, 0};
         const SweepResult fr = sweepWorld(w, fl0, fl1, zero, zero);
@@ -186,13 +177,8 @@ int main(int argc, char **argv) {
     if (!found) {
         return 1;
     }
-    std::printf("wall hit at %.1f %.1f %.1f normal %.2f %.2f %.2f\n",
-                hitPos[0],
-                hitPos[1],
-                hitPos[2],
-                hitN[0],
-                hitN[1],
-                hitN[2]);
+    std::printf("wall hit at %.1f %.1f %.1f normal %.2f %.2f %.2f\n", hitPos[0], hitPos[1],
+                hitPos[2], hitN[0], hitN[1], hitN[2]);
 
     wr::Framebuffer base, with, behind0, behind1;
     const int W = 640, H = 360;
@@ -291,11 +277,10 @@ int main(int argc, char **argv) {
                      baseMs = std::chrono::duration<double, std::milli>(t2 - t1).count() / 20;
         std::printf("worst case, 300 decals stacked point-blank: %.2f ms/frame vs %.2f ms without "
                     "(desktop, 640x360)\n",
-                    withMs,
-                    baseMs);
+                    withMs, baseMs);
 
         std::vector<decal::Instance> far = many;
-        for (decal::Instance &d : far) {
+        for (decal::Instance& d : far) {
             for (int i = 0; i < 3; ++i) {
                 d.pos[i] += (d.pos[i] - hitPos[i]) * 3.f;
             }
@@ -315,9 +300,7 @@ int main(int argc, char **argv) {
         const double farWith = std::chrono::duration<double, std::milli>(t4 - t3).count() / 20,
                      farBase = std::chrono::duration<double, std::milli>(t5 - t4).count() / 20;
         std::printf("typical, 300 decals from 150 units: +%.2f ms/frame (%.2f vs %.2f)\n",
-                    farWith - farBase,
-                    farWith,
-                    farBase);
+                    farWith - farBase, farWith, farBase);
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
         (void)farWith;
         (void)farBase;
@@ -343,7 +326,7 @@ int main(int argc, char **argv) {
             wr::Framebuffer f5;
             f5.resize(W, H);
             wr::render(m, camAt(70.f), f5, nullptr, &burst, &dt);
-            if (FILE *o = std::fopen(argv[2], "wb")) {
+            if (FILE* o = std::fopen(argv[2], "wb")) {
                 std::fprintf(o, "P6 %d %d 255\n", f5.w, f5.h);
                 for (uint32_t c : f5.px) {
                     unsigned char rgb[3] = {uint8_t(c), uint8_t(c >> 8), uint8_t(c >> 16)};
@@ -376,16 +359,14 @@ int main(int argc, char **argv) {
         check(rounds >= 4 && n6 >= rounds && n6 <= 2 * rounds,
               "a burst at a wall leaves one decal per surface hit (1-2 per round)");
         bool onSurface = true, unit = true;
-        for (const decal::Instance &d : g.decals()) {
+        for (const decal::Instance& d : g.decals()) {
             const float nl = std::sqrt(d.n[0] * d.n[0] + d.n[1] * d.n[1] + d.n[2] * d.n[2]);
             if (std::fabs(nl - 1.f) > 1e-3f) {
                 unit = false;
             }
-            const float a[3] = {d.pos[0] + d.n[0] * 2.f,
-                                d.pos[1] + d.n[1] * 2.f,
+            const float a[3] = {d.pos[0] + d.n[0] * 2.f, d.pos[1] + d.n[1] * 2.f,
                                 d.pos[2] + d.n[2] * 2.f},
-                        b[3] = {d.pos[0] - d.n[0] * 2.f,
-                                d.pos[1] - d.n[1] * 2.f,
+                        b[3] = {d.pos[0] - d.n[0] * 2.f, d.pos[1] - d.n[1] * 2.f,
                                 d.pos[2] - d.n[2] * 2.f},
                         zz[3] = {0, 0, 0};
             const SweepResult r = sweepWorld(g.world(), a, b, zz, zz);
@@ -395,7 +376,7 @@ int main(int argc, char **argv) {
         }
         check(unit, "decal normals are unit length");
         check(onSurface, "every decal sits on a map surface");
-        static const char *kGuns[] = {"m249", "m4a1", "ak47", "galil", "famas", "mp5"};
+        static const char* kGuns[] = {"m249", "m4a1", "ak47", "galil", "famas", "mp5"};
         int gi = 0;
         g.onCommand(std::string("give ") + kGuns[gi]);
         g.arsenal().select(cs::idFromName(kGuns[gi]));
@@ -412,8 +393,8 @@ int main(int argc, char **argv) {
             }
             g.tick(c, 0.01f);
         }
-        std::printf(
-            "after sustained fire: %zu decals (cap %d)\n", g.decals().size(), decal::kMaxInstances);
+        std::printf("after sustained fire: %zu decals (cap %d)\n", g.decals().size(),
+                    decal::kMaxInstances);
         check(g.decals().size() == size_t(decal::kMaxInstances),
               "decal count is capped at kMaxInstances");
         g.clearDecals();
@@ -444,7 +425,7 @@ int main(int argc, char **argv) {
             g.tick(fire, 0.01f);
         }
         g.updateEffects(0.15f);
-        const auto &pl = g.player();
+        const auto& pl = g.player();
         wr::Camera pc{{pl.origin[0], pl.origin[1], pl.origin[2] + g.viewHeight()}, 0, yaw, 0, 90};
         wr::Framebuffer a0, a1;
         a0.resize(640, 360);
@@ -453,7 +434,7 @@ int main(int argc, char **argv) {
         wr::render(*g.map(), pc, a1, nullptr, nullptr, nullptr, &g.puffs(), &ps);
         check(a0.px != a1.px, "a puff is visible after a shot");
         if (argc > 2) {
-            FILE *o = std::fopen("puff.ppm", "wb");
+            FILE* o = std::fopen("puff.ppm", "wb");
             std::fprintf(o, "P6 640 360 255\n");
             for (uint32_t c : a1.px) {
                 std::fwrite(&c, 1, 3, o);
@@ -477,7 +458,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 150; ++i) {
             g.tick(idle, 0.01f);
         }
-        const auto &pl = g.player();
+        const auto& pl = g.player();
         const float k = 0.0174532925f, fx = std::cos(yaw * k), fy = std::sin(yaw * k);
         const float eye[3] = {pl.origin[0], pl.origin[1], pl.origin[2] + g.viewHeight()};
         const float far3[3] = {eye[0] + fx * 600.f, eye[1] + fy * 600.f, eye[2]}, zz[3] = {0, 0, 0};
@@ -501,17 +482,15 @@ int main(int argc, char **argv) {
         }
         int blood = 0, holes = 0;
         bool onSurface = true, behind = true;
-        for (const decal::Instance &d : g.decals()) {
+        for (const decal::Instance& d : g.decals()) {
             if (d.variant < decal::kGunshotVariants) {
                 ++holes;
                 continue;
             }
             ++blood;
-            const float a[3] = {d.pos[0] + d.n[0] * 2.f,
-                                d.pos[1] + d.n[1] * 2.f,
+            const float a[3] = {d.pos[0] + d.n[0] * 2.f, d.pos[1] + d.n[1] * 2.f,
                                 d.pos[2] + d.n[2] * 2.f},
-                        b[3] = {d.pos[0] - d.n[0] * 2.f,
-                                d.pos[1] - d.n[1] * 2.f,
+                        b[3] = {d.pos[0] - d.n[0] * 2.f, d.pos[1] - d.n[1] * 2.f,
                                 d.pos[2] - d.n[2] * 2.f};
             const SweepResult r = sweepWorld(g.world(), a, b, zz, zz);
             if (!r.hit || std::fabs(r.fraction - 0.5f) > 0.1f) {
@@ -523,9 +502,7 @@ int main(int argc, char **argv) {
             }
         }
         std::printf("%zu shots at the target -> %d blood decals, %d bullet holes\n",
-                    g.shotLog().size(),
-                    blood,
-                    holes);
+                    g.shotLog().size(), blood, holes);
         check(blood > 0, "hitting a body leaves blood decals on the world behind it");
         check(onSurface, "every blood decal sits on a map surface");
         check(behind, "blood is stamped behind the victim, along the bullet's direction");
@@ -539,7 +516,7 @@ int main(int argc, char **argv) {
             wr::render(*g.map(), bc, b1, nullptr, &g.decals(), &bt);
             check(b0.px != b1.px, "blood decals are visible on the wall");
             if (argc > 2) {
-                FILE *o = std::fopen("blood.ppm", "wb");
+                FILE* o = std::fopen("blood.ppm", "wb");
                 std::fprintf(o, "P6 640 360 255\n");
                 for (uint32_t c : b1.px) {
                     unsigned char rgb[3] = {uint8_t(c), uint8_t(c >> 8), uint8_t(c >> 16)};
@@ -564,7 +541,7 @@ int main(int argc, char **argv) {
             g2.tick(f2, 0.01f);
         }
         int b2 = 0;
-        for (const decal::Instance &d : g2.decals()) {
+        for (const decal::Instance& d : g2.decals()) {
             if (d.variant >= decal::kGunshotVariants) {
                 ++b2;
             }

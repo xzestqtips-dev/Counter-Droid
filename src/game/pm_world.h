@@ -25,17 +25,15 @@ struct TriCollider {
         gw = gh = 0;
     }
 
-    void add(const float *a, const float *b, const float *c, char surf = 'C');
+    void add(const float* a, const float* b, const float* c, char surf = 'C');
 
     char surfaceBelow(float x, float y, float zTop, float zBottom) const;
 
-    char surfaceNear(const float *p, float tol) const;
+    char surfaceNear(const float* p, float tol) const;
     void build();
 
-    bool empty() const {
-        return tris.empty();
-    }
-    template <class F> void query(float x0, float y0, float x1, float y1, F &&fn) const;
+    bool empty() const { return tris.empty(); }
+    template <class F> void query(float x0, float y0, float x1, float y1, F&& fn) const;
 };
 
 struct ActorBox {
@@ -62,22 +60,12 @@ struct SweepResult {
     char surf = 0;
 };
 
-SweepResult sweepBox(const PmWorld &w,
-                     const float *start,
-                     const float *end,
-                     const float *hullMin,
-                     const float *hullMax);
+SweepResult sweepBox(const PmWorld& w, const float* start, const float* end, const float* hullMin,
+                     const float* hullMax);
 
-SweepResult sweepWorld(const PmWorld &w,
-                       const float *start,
-                       const float *end,
-                       const float *hullMin,
-                       const float *hullMax);
+SweepResult sweepWorld(const PmWorld& w, const float* start, const float* end, const float* hullMin,
+                       const float* hullMax);
 
-SweepResult sweepMove(const PmWorld &w,
-                      const float *start,
-                      const float *end,
-                      const float *hullMin,
-                      const float *hullMax,
-                      int selfId);
-bool pointSolid(const PmWorld &w, const float *p);
+SweepResult sweepMove(const PmWorld& w, const float* start, const float* end, const float* hullMin,
+                      const float* hullMax, int selfId);
+bool pointSolid(const PmWorld& w, const float* p);

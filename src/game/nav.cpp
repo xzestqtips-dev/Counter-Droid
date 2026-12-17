@@ -10,12 +10,12 @@ namespace {
 const float kMn[3] = {-20, -20, -36}, kMx[3] = {20, 20, 36};
 constexpr float kStep = 16.f, kJumpUp = 38.f, kMaxDrop = 150.f;
 
-bool clear(const PmWorld &w, const float *a, const float *b) {
+bool clear(const PmWorld& w, const float* a, const float* b) {
     const SweepResult r = sweepWorld(w, a, b, kMn, kMx);
     return !r.startsolid && r.fraction >= 0.999f;
 }
 
-bool canGo(const PmWorld &w, const float *A, const float *B, uint8_t &flags) {
+bool canGo(const PmWorld& w, const float* A, const float* B, uint8_t& flags) {
     const float dz = B[2] - A[2];
     if (dz > kJumpUp || dz < -kMaxDrop) {
         return false;
@@ -51,11 +51,8 @@ bool canGo(const PmWorld &w, const float *A, const float *B, uint8_t &flags) {
 }
 } // namespace
 
-void Graph::build(const PmWorld &w,
-                  const float mins[3],
-                  const float maxs[3],
-                  const std::vector<std::array<float, 3>> &seeds,
-                  float cell) {
+void Graph::build(const PmWorld& w, const float mins[3], const float maxs[3],
+                  const std::vector<std::array<float, 3>>& seeds, float cell) {
     const auto t0 = std::chrono::steady_clock::now();
     nodes_.clear();
     adj_.clear();
@@ -106,8 +103,7 @@ void Graph::build(const PmWorld &w,
                             continue;
                         }
                         for (int j = colStart_[size_t(col(jx, jy))];
-                             j < colStart_[size_t(col(jx, jy)) + 1];
-                             ++j) {
+                             j < colStart_[size_t(col(jx, jy)) + 1]; ++j) {
                             uint8_t fl;
                             if (!canGo(w, n[size_t(i)].p, n[size_t(j)].p, fl)) {
                                 continue;
@@ -131,11 +127,11 @@ void Graph::build(const PmWorld &w,
     std::vector<std::vector<int>> radj;
     radj.resize(size_t(N));
     for (int i = 0; i < N; ++i) {
-        for (const Edge &e : adj[size_t(i)]) {
+        for (const Edge& e : adj[size_t(i)]) {
             radj[size_t(e.to)].push_back(i);
         }
     }
-    auto nearestRaw = [&](const float *p) {
+    auto nearestRaw = [&](const float* p) {
         const int ix = std::clamp(int((p[0] - ox_) / cell_), 0, nx_ - 1),
                   iy = std::clamp(int((p[1] - oy_) / cell_), 0, ny_ - 1);
         int best = -1;
@@ -148,7 +144,7 @@ void Graph::build(const PmWorld &w,
                 }
                 for (int j = colStart_[size_t(col(jx, jy))]; j < colStart_[size_t(col(jx, jy)) + 1];
                      ++j) {
-                    const float *q = n[size_t(j)].p;
+                    const float* q = n[size_t(j)].p;
                     const float d = (q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) +
                                     4.f * (q[2] - p[2]) * (q[2] - p[2]);
                     if (d < bd) {
@@ -161,7 +157,7 @@ void Graph::build(const PmWorld &w,
         return best;
     };
     std::vector<int> start;
-    for (const auto &s : seeds) {
+    for (const auto& s : seeds) {
         const float a[3] = {s[0], s[1], s[2] + 36.f}, b[3] = {s[0], s[1], s[2] - 4096.f};
         const SweepResult r = sweepWorld(w, a, b, kMn, kMx);
         if (r.startsolid || !r.hit) {
@@ -174,7 +170,7 @@ void Graph::build(const PmWorld &w,
         }
     }
     std::vector<char> fwd(size_t(N), 0), bwd(size_t(N), 0);
-    auto flood = [&](std::vector<char> &mark, auto &&next) {
+    auto flood = [&](std::vector<char>& mark, auto&& next) {
         std::vector<int> st = start;
         for (int s : st) {
             mark[size_t(s)] = 1;
@@ -190,12 +186,12 @@ void Graph::build(const PmWorld &w,
             });
         }
     };
-    flood(fwd, [&](int c, auto &&add) {
-        for (const Edge &e : adj[size_t(c)]) {
+    flood(fwd, [&](int c, auto&& add) {
+        for (const Edge& e : adj[size_t(c)]) {
             add(e.to);
         }
     });
-    flood(bwd, [&](int c, auto &&add) {
+    flood(bwd, [&](int c, auto&& add) {
         for (int t : radj[size_t(c)]) {
             add(t);
         }
@@ -215,7 +211,7 @@ void Graph::build(const PmWorld &w,
             continue;
         }
         nodes_[size_t(remap[size_t(i)])] = n[size_t(i)];
-        for (const Edge &e : adj[size_t(i)]) {
+        for (const Edge& e : adj[size_t(i)]) {
             if (remap[size_t(e.to)] >= 0) {
                 adj_[size_t(remap[size_t(i)])].push_back({remap[size_t(e.to)], e.cost, e.flags});
             }
@@ -239,8 +235,8 @@ constexpr uint32_t kCacheMagic = 0x3156414Eu;
 
 std::vector<uint8_t> Graph::serialize() const {
     std::vector<uint8_t> o;
-    auto put = [&](const void *p, size_t n) {
-        const uint8_t *b = static_cast<const uint8_t *>(p);
+    auto put = [&](const void* p, size_t n) {
+        const uint8_t* b = static_cast<const uint8_t*>(p);
         o.insert(o.end(), b, b + n);
     };
     auto i32 = [&](int32_t v) { put(&v, 4); };
@@ -254,7 +250,7 @@ std::vector<uint8_t> Graph::serialize() const {
     f32(oy_);
     i32(int32_t(nodes_.size()));
     i32(int32_t(colStart_.size()));
-    for (const Node &n : nodes_) {
+    for (const Node& n : nodes_) {
         for (int k = 0; k < 3; ++k) {
             f32(n.p[k]);
         }
@@ -262,9 +258,9 @@ std::vector<uint8_t> Graph::serialize() const {
     for (int c : colStart_) {
         i32(c);
     }
-    for (const auto &a : adj_) {
+    for (const auto& a : adj_) {
         i32(int32_t(a.size()));
-        for (const Edge &e : a) {
+        for (const Edge& e : a) {
             i32(e.to);
             f32(e.cost);
             o.push_back(e.flags);
@@ -273,10 +269,10 @@ std::vector<uint8_t> Graph::serialize() const {
     return o;
 }
 
-bool Graph::deserialize(const std::vector<uint8_t> &d) {
+bool Graph::deserialize(const std::vector<uint8_t>& d) {
     size_t p = 0;
     bool ok = true;
-    auto get = [&](void *dst, size_t n) {
+    auto get = [&](void* dst, size_t n) {
         if (!ok || n > d.size() - p) {
             ok = false;
             return;
@@ -313,24 +309,24 @@ bool Graph::deserialize(const std::vector<uint8_t> &d) {
     g.nodes_.resize(size_t(nn));
     g.colStart_.resize(size_t(nc));
     g.adj_.assign(size_t(nn), {});
-    for (Node &n : g.nodes_) {
+    for (Node& n : g.nodes_) {
         for (int k = 0; k < 3; ++k) {
             n.p[k] = f32();
         }
     }
-    for (int &c : g.colStart_) {
+    for (int& c : g.colStart_) {
         c = i32();
         if (c < 0 || c > nn) {
             ok = false;
         }
     }
-    for (auto &a : g.adj_) {
+    for (auto& a : g.adj_) {
         const int32_t ne = i32();
         if (!ok || ne < 0 || size_t(ne) * 9 > d.size() - p) {
             return false;
         }
         a.resize(size_t(ne));
-        for (Edge &e : a) {
+        for (Edge& e : a) {
             e.to = i32();
             e.cost = f32();
             uint8_t fl = 0;
@@ -348,7 +344,7 @@ bool Graph::deserialize(const std::vector<uint8_t> &d) {
     return true;
 }
 
-bool Graph::applyMesh(const std::vector<uint8_t> &d, float sc, const float off[3]) {
+bool Graph::applyMesh(const std::vector<uint8_t>& d, float sc, const float off[3]) {
     size_t p = 0;
     bool ok = true;
     auto need = [&](size_t n) {
@@ -432,9 +428,9 @@ bool Graph::applyMesh(const std::vector<uint8_t> &d, float sc, const float off[3
     }
     std::vector<char> in(nodes_.size(), 0);
     for (size_t i = 0; i < nodes_.size(); ++i) {
-        const float *q = nodes_[i].p;
+        const float* q = nodes_[i].p;
         const float z = q[2] - 36.f;
-        for (const Area &a : areas) {
+        for (const Area& a : areas) {
             if (q[0] >= a.lo[0] - 8 && q[0] <= a.hi[0] + 8 && q[1] >= a.lo[1] - 8 &&
                 q[1] <= a.hi[1] + 8 && z >= a.lo[2] - 24 && z <= a.hi[2] + 24) {
                 in[i] = 1;
@@ -442,8 +438,8 @@ bool Graph::applyMesh(const std::vector<uint8_t> &d, float sc, const float off[3
             }
         }
     }
-    for (auto &es : adj_) {
-        for (Edge &e : es) {
+    for (auto& es : adj_) {
+        for (Edge& e : es) {
             if (!in[size_t(e.to)]) {
                 e.cost *= 2.f;
             }
@@ -452,7 +448,7 @@ bool Graph::applyMesh(const std::vector<uint8_t> &d, float sc, const float off[3
     spots_.clear();
     spotFlags_.clear();
     for (size_t i = 0; i < hides.size(); ++i) {
-        const auto &h = hides[i];
+        const auto& h = hides[i];
         const float at[3] = {h[0], h[1], h[2] + 36.f};
         const int n = nearest(at, 48.f);
         if (n >= 0) {
@@ -465,7 +461,7 @@ bool Graph::applyMesh(const std::vector<uint8_t> &d, float sc, const float off[3
 
 int Graph::edgeCount() const {
     int c = 0;
-    for (const auto &a : adj_) {
+    for (const auto& a : adj_) {
         c += int(a.size());
     }
     return c;
@@ -488,7 +484,7 @@ int Graph::nearest(const float p[3], float maxDist) const {
             }
             for (int j = colStart_[size_t(col(jx, jy))]; j < colStart_[size_t(col(jx, jy)) + 1];
                  ++j) {
-                const float *q = nodes_[size_t(j)].p;
+                const float* q = nodes_[size_t(j)].p;
                 if (std::fabs(q[2] - p[2]) > 60.f) {
                     continue;
                 }
@@ -504,7 +500,7 @@ int Graph::nearest(const float p[3], float maxDist) const {
     return best;
 }
 
-void Graph::nearby(const float p[3], float r, float dz, std::vector<int> &out) const {
+void Graph::nearby(const float p[3], float r, float dz, std::vector<int>& out) const {
     out.clear();
     if (nodes_.empty()) {
         return;
@@ -520,7 +516,7 @@ void Graph::nearby(const float p[3], float r, float dz, std::vector<int> &out) c
             }
             for (int j = colStart_[size_t(col(jx, jy))]; j < colStart_[size_t(col(jx, jy)) + 1];
                  ++j) {
-                const float *q = nodes_[size_t(j)].p;
+                const float* q = nodes_[size_t(j)].p;
                 if (std::fabs(q[2] - p[2]) > dz) {
                     continue;
                 }
@@ -533,7 +529,7 @@ void Graph::nearby(const float p[3], float r, float dz, std::vector<int> &out) c
 }
 
 uint8_t Graph::edgeFlags(int a, int b) const {
-    for (const Edge &e : adj_[size_t(a)]) {
+    for (const Edge& e : adj_[size_t(a)]) {
         if (e.to == b) {
             return e.flags;
         }
@@ -541,7 +537,7 @@ uint8_t Graph::edgeFlags(int a, int b) const {
     return 0;
 }
 
-bool Graph::findPath(int from, int to, std::vector<int> &out) const {
+bool Graph::findPath(int from, int to, std::vector<int>& out) const {
     out.clear();
     const int N = count();
     if (from < 0 || to < 0 || from >= N || to >= N) {
@@ -555,8 +551,8 @@ bool Graph::findPath(int from, int to, std::vector<int> &out) const {
     std::vector<int> prev(size_t(N), -1);
     std::vector<char> done(size_t(N), 0);
     auto h = [&](int i) {
-        const float *a = nodes_[size_t(i)].p;
-        const float *b = nodes_[size_t(to)].p;
+        const float* a = nodes_[size_t(i)].p;
+        const float* b = nodes_[size_t(to)].p;
         return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
                          (a[2] - b[2]) * (a[2] - b[2]));
     };
@@ -574,7 +570,7 @@ bool Graph::findPath(int from, int to, std::vector<int> &out) const {
         if (c == to) {
             break;
         }
-        for (const Edge &e : adj_[size_t(c)]) {
+        for (const Edge& e : adj_[size_t(c)]) {
             const float ng = g[size_t(c)] + e.cost;
             if (ng < g[size_t(e.to)]) {
                 g[size_t(e.to)] = ng;

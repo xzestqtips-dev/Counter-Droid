@@ -21,11 +21,11 @@ extern "C++" {
 }
 
 namespace {
-PmWorld *g_world = nullptr;
-playermove_t *g_pm = nullptr;
+PmWorld* g_world = nullptr;
+playermove_t* g_pm = nullptr;
 int g_self = -1;
 
-void hullFor(int h, const float *&mn, const float *&mx) {
+void hullFor(int h, const float*& mn, const float*& mx) {
     if (h < 0 || h > 3) {
         h = 0;
     }
@@ -33,7 +33,7 @@ void hullFor(int h, const float *&mn, const float *&mx) {
     mx = g_pm->player_maxs[h];
 }
 
-pmtrace_t doTrace(const float *s, const float *e, int hull) {
+pmtrace_t doTrace(const float* s, const float* e, int hull) {
     const float *mn, *mx;
     hullFor(hull, mn, mx);
     SweepResult r = sweepMove(*g_world, s, e, mn, mx, g_self);
@@ -57,27 +57,27 @@ pmtrace_t doTrace(const float *s, const float *e, int hull) {
     return t;
 }
 
-pmtrace_t cbPlayerTrace(float *s, float *e, int, int) {
+pmtrace_t cbPlayerTrace(float* s, float* e, int, int) {
     return doTrace(s, e, g_pm->usehull);
 }
 
-pmtrace_t cbPlayerTraceEx(float *s, float *e, int, int (*)(physent_t *)) {
+pmtrace_t cbPlayerTraceEx(float* s, float* e, int, int (*)(physent_t*)) {
     return doTrace(s, e, g_pm->usehull);
 }
 
 pmtrace_t g_lineTr;
 
-pmtrace_s *cbTraceLine(float *s, float *e, int, int usehull, int) {
+pmtrace_s* cbTraceLine(float* s, float* e, int, int usehull, int) {
     g_lineTr = doTrace(s, e, usehull);
     return &g_lineTr;
 }
 
-pmtrace_s *cbTraceLineEx(float *s, float *e, int, int usehull, int (*)(physent_t *)) {
+pmtrace_s* cbTraceLineEx(float* s, float* e, int, int usehull, int (*)(physent_t*)) {
     g_lineTr = doTrace(s, e, usehull);
     return &g_lineTr;
 }
 
-int cbTestPos(float *pos, pmtrace_t *tr) {
+int cbTestPos(float* pos, pmtrace_t* tr) {
     pmtrace_t t = doTrace(pos, pos, g_pm->usehull);
     if (tr) {
         *tr = t;
@@ -85,20 +85,20 @@ int cbTestPos(float *pos, pmtrace_t *tr) {
     return t.allsolid ? 0 : -1;
 }
 
-int cbTestPosEx(float *pos, pmtrace_t *tr, int (*)(physent_t *)) {
+int cbTestPosEx(float* pos, pmtrace_t* tr, int (*)(physent_t*)) {
     return cbTestPos(pos, tr);
 }
 
-bool inVol(const Box &b, const float *p) {
+bool inVol(const Box& b, const float* p) {
     return p[0] > b.mn[0] && p[0] < b.mx[0] && p[1] > b.mn[1] && p[1] < b.mx[1] && p[2] > b.mn[2] &&
            p[2] < b.mx[2];
 }
 
-int contentsAt(const float *p) {
+int contentsAt(const float* p) {
     if (pointSolid(*g_world, p)) {
         return CONTENTS_SOLID;
     }
-    for (const Box &b : g_world->waterVols) {
+    for (const Box& b : g_world->waterVols) {
         if (inVol(b, p)) {
             return CONTENTS_WATER;
         }
@@ -106,7 +106,7 @@ int contentsAt(const float *p) {
     return CONTENTS_EMPTY;
 }
 
-int cbPointContents(float *p, int *truec) {
+int cbPointContents(float* p, int* truec) {
     const int c = contentsAt(p);
     if (truec) {
         *truec = c;
@@ -114,18 +114,18 @@ int cbPointContents(float *p, int *truec) {
     return c;
 }
 
-int cbTruePointContents(float *p) {
+int cbTruePointContents(float* p) {
     return contentsAt(p);
 }
 
 hull_t g_ladderHull;
 
-int cbHullPointContents(struct hull_s *h, int num, float *p) {
+int cbHullPointContents(struct hull_s* h, int num, float* p) {
     if (h == &g_ladderHull) {
         if (num < 0 || num >= int(g_world->ladderVols.size())) {
             return CONTENTS_EMPTY;
         }
-        const Box &b = g_world->ladderVols[size_t(num)];
+        const Box& b = g_world->ladderVols[size_t(num)];
         const float *mn, *mx;
         hullFor(g_pm->usehull, mn, mx);
         for (int i = 0; i < 3; ++i) {
@@ -138,21 +138,20 @@ int cbHullPointContents(struct hull_s *h, int num, float *p) {
     return contentsAt(p);
 }
 
-void cbStuckTouch(int, pmtrace_t *) {
-}
+void cbStuckTouch(int, pmtrace_t*) {}
 
-const char *cbInfoValue(const char *s, const char *key) {
+const char* cbInfoValue(const char* s, const char* key) {
     static char buf[32];
     if (s && key) {
         const size_t kl = std::strlen(key);
-        for (const char *p = s; *p == '\\';) {
-            const char *k = p + 1;
-            const char *ke = std::strchr(k, '\\');
+        for (const char* p = s; *p == '\\';) {
+            const char* k = p + 1;
+            const char* ke = std::strchr(k, '\\');
             if (!ke) {
                 break;
             }
-            const char *v = ke + 1;
-            const char *ve = std::strchr(v, '\\');
+            const char* v = ke + 1;
+            const char* ve = std::strchr(v, '\\');
             const size_t vl = ve ? size_t(ve - v) : std::strlen(v);
             if (size_t(ke - k) == kl && !std::strncmp(k, key, kl)) {
                 const size_t n = std::min(vl, sizeof buf - 1);
@@ -169,16 +168,13 @@ const char *cbInfoValue(const char *s, const char *key) {
     return "0";
 }
 
-void cbParticle(float *, int, float, int, int) {
-}
+void cbParticle(float*, int, float, int, int) {}
 
-void cbNPrintf(int, char *, ...) {
-}
+void cbNPrintf(int, char*, ...) {}
 
-void cbDPrintf(const char *, ...) {
-}
+void cbDPrintf(const char*, ...) {}
 
-void cbPrintf(const char *f, ...) {
+void cbPrintf(const char* f, ...) {
     va_list a;
     va_start(a, f);
     vprintf(f, a);
@@ -198,32 +194,32 @@ float cbRandFloat(float lo, float hi) {
     return lo + (hi - lo) * (std::rand() / float(RAND_MAX));
 }
 
-int cbModelType(struct model_s *m) {
+int cbModelType(struct model_s* m) {
     return m ? mod_brush : mod_studio;
 }
 
-const Box *ladderOf(struct model_s *m) {
+const Box* ladderOf(struct model_s* m) {
     const size_t i = size_t(reinterpret_cast<uintptr_t>(m));
     return i >= 1 && i <= g_world->ladderVols.size() ? &g_world->ladderVols[i - 1] : nullptr;
 }
 
-void cbModelBounds(struct model_s *m, float *a, float *b) {
-    const Box *v = ladderOf(m);
+void cbModelBounds(struct model_s* m, float* a, float* b) {
+    const Box* v = ladderOf(m);
     for (int i = 0; i < 3; ++i) {
         a[i] = v ? v->mn[i] : 0.f;
         b[i] = v ? v->mx[i] : 0.f;
     }
 }
 
-void *cbHullForBsp(physent_t *pe, float *offset) {
+void* cbHullForBsp(physent_t* pe, float* offset) {
     offset[0] = offset[1] = offset[2] = 0.f;
     g_ladderHull.firstclipnode = pe ? pe->info : 0;
     return &g_ladderHull;
 }
 
-float cbTraceModel(physent_t *pe, float *start, float *, trace_t *tr) {
+float cbTraceModel(physent_t* pe, float* start, float*, trace_t* tr) {
     std::memset(tr, 0, sizeof *tr);
-    const Box *v = pe ? ladderOf(pe->model) : nullptr;
+    const Box* v = pe ? ladderOf(pe->model) : nullptr;
     if (!v) {
         tr->fraction = 1.f;
         return 1.f;
@@ -239,18 +235,18 @@ float cbTraceModel(physent_t *pe, float *start, float *, trace_t *tr) {
     return tr->fraction;
 }
 
-int cbFileSize(char *) {
+int cbFileSize(char*) {
     return -1;
 }
 
 const char kMaterials[] =
     "C SRF_C\nM SRF_M\nD SRF_D\nV SRF_V\nG SRF_G\nT SRF_T\nS SRF_S\nN SRF_N\n";
 
-byte *cbLoadFile(const char *name, int, int *size) {
+byte* cbLoadFile(const char* name, int, int* size) {
     if (!name || std::strcmp(name, "sound/materials.txt") != 0) {
         return nullptr;
     }
-    byte *m = static_cast<byte *>(std::malloc(sizeof kMaterials));
+    byte* m = static_cast<byte*>(std::malloc(sizeof kMaterials));
     if (!m) {
         return nullptr;
     }
@@ -261,11 +257,11 @@ byte *cbLoadFile(const char *name, int, int *size) {
     return m;
 }
 
-void cbFreeFile(void *p) {
+void cbFreeFile(void* p) {
     std::free(p);
 }
 
-char *cbMemfgets(byte *mem, int size, int *pos, char *buf, int bufSize) {
+char* cbMemfgets(byte* mem, int size, int* pos, char* buf, int bufSize) {
     if (!mem || !pos || *pos >= size || bufSize < 2) {
         return nullptr;
     }
@@ -281,9 +277,9 @@ char *cbMemfgets(byte *mem, int size, int *pos, char *buf, int bufSize) {
     return buf;
 }
 
-std::vector<PmGlue::Sound> *g_sink = nullptr;
+std::vector<PmGlue::Sound>* g_sink = nullptr;
 
-void cbPlaySound(int, const char *sample, float volume, float attenuation, int, int pitch) {
+void cbPlaySound(int, const char* sample, float volume, float attenuation, int, int pitch) {
     if (!g_sink || !sample || !*sample || volume <= 0.f) {
         return;
     }
@@ -292,7 +288,7 @@ void cbPlaySound(int, const char *sample, float volume, float attenuation, int, 
     }
 }
 
-const char *cbTraceTexture(int, float *start, float *end) {
+const char* cbTraceTexture(int, float* start, float* end) {
     if (!g_world) {
         return nullptr;
     }
@@ -305,9 +301,8 @@ const char *cbTraceTexture(int, float *start, float *end) {
     return name;
 }
 
-void cbPlaybackEvent(
-    int, int, unsigned short, float, float *, float *, float, float, int, int, int, int) {
-}
+void cbPlaybackEvent(int, int, unsigned short, float, float*, float*, float, float, int, int, int,
+                     int) {}
 
 movevars_t g_mv;
 } // namespace
@@ -329,9 +324,9 @@ PmGlue::~PmGlue() {
     delete p_;
 }
 
-void PmGlue::init(PmWorld *world, const float *spawn) {
+void PmGlue::init(PmWorld* world, const float* spawn) {
     g_world = world;
-    playermove_t &pm = p_->pm;
+    playermove_t& pm = p_->pm;
     g_pm = &pm;
 
     std::memset(&g_mv, 0, sizeof g_mv);
@@ -416,8 +411,8 @@ void PmGlue::init(PmWorld *world, const float *spawn) {
     PM_Init(&pm);
 }
 
-void PmGlue::step(const UserCmd &c, float dt) {
-    playermove_t &pm = p_->pm;
+void PmGlue::step(const UserCmd& c, float dt) {
+    playermove_t& pm = p_->pm;
     g_pm = &pm;
     g_self = p_->actorId;
     g_sink = &p_->sounds;
@@ -426,17 +421,17 @@ void PmGlue::step(const UserCmd &c, float dt) {
         const int n = int(std::min<size_t>(g_world->ladderVols.size(), MAX_MOVEENTS));
         pm.nummoveent = n;
         for (int i = 0; i < n; ++i) {
-            physent_t &e = pm.moveents[i];
+            physent_t& e = pm.moveents[i];
             std::memset(&e, 0, sizeof e);
             std::strcpy(e.name, "ladder");
-            e.model = reinterpret_cast<struct model_s *>(uintptr_t(i + 1));
+            e.model = reinterpret_cast<struct model_s*>(uintptr_t(i + 1));
             e.skin = CONTENTS_LADDER;
             e.info = i;
             e.solid = SOLID_NOT;
         }
     }
 
-    usercmd_t &u = pm.cmd;
+    usercmd_t& u = pm.cmd;
     std::memset(&u, 0, sizeof u);
     u.msec = (byte)std::lround(dt * 1000.f);
     u.viewangles[PITCH] = c.pitch;
@@ -519,7 +514,7 @@ std::vector<PmGlue::Sound> PmGlue::takeSounds() {
 }
 
 void PmGlue::setOrigin(float x, float y, float z) {
-    playermove_t &pm = p_->pm;
+    playermove_t& pm = p_->pm;
     pm.origin[0] = x;
     pm.origin[1] = y;
     pm.origin[2] = z;
@@ -528,7 +523,7 @@ void PmGlue::setOrigin(float x, float y, float z) {
 }
 
 void PmGlue::addVelocity(const float dv[3]) {
-    playermove_t &pm = p_->pm;
+    playermove_t& pm = p_->pm;
     for (int i = 0; i < 3; ++i) {
         pm.velocity[i] += dv[i];
     }
@@ -537,13 +532,13 @@ void PmGlue::addVelocity(const float dv[3]) {
     }
 }
 
-void PmGlue::setPhysinfo(const char *key, const char *value) {
+void PmGlue::setPhysinfo(const char* key, const char* value) {
     if (!key || !*key) {
         return;
     }
     p_->info[key] = value ? value : "0";
     std::string str;
-    for (const auto &kv : p_->info) {
+    for (const auto& kv : p_->info) {
         str += "\\" + kv.first + "\\" + kv.second;
     }
     std::snprintf(p_->pm.physinfo, sizeof p_->pm.physinfo, "%s", str.c_str());
@@ -565,11 +560,11 @@ void PmGlue::setMaxSpeed(float v) {
     p_->pm.maxspeed = p_->pm.clientmaxspeed = v;
 }
 
-const float *PmGlue::origin() const {
+const float* PmGlue::origin() const {
     return p_->pm.origin;
 }
 
-const float *PmGlue::velocity() const {
+const float* PmGlue::velocity() const {
     return p_->pm.velocity;
 }
 

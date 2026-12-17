@@ -26,15 +26,13 @@ struct Texture {
 
 class Textures {
 public:
-    bool loadWad(std::vector<uint8_t> wadBytes, std::string *err = nullptr);
+    bool loadWad(std::vector<uint8_t> wadBytes, std::string* err = nullptr);
 
-    bool ready() const {
-        return n_ > 0 || nb_ > 0;
-    }
+    bool ready() const { return n_ > 0 || nb_ > 0; }
 
-    const Texture *gunshot(int variant) const;
-    const Texture *blood(int variant) const;
-    const Texture *slot(int s) const;
+    const Texture* gunshot(int variant) const;
+    const Texture* blood(int variant) const;
+    const Texture* slot(int s) const;
 
 private:
     Texture shot_[kGunshotVariants];

@@ -3,13 +3,13 @@
 #include "render/buy_menu.h"
 #include <cstdlib>
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
-    const char *out = argc > 2 ? argv[2] : "shot.bmp";
+    const char* out = argc > 2 ? argv[2] : "shot.bmp";
     int w = argc > 3 ? atoi(argv[3]) : 1280, h = argc > 4 ? atoi(argv[4]) : 720;
     int cat = argc > 5 ? atoi(argv[5]) : -1, money = argc > 6 ? atoi(argv[6]) : 800;
-    SDL_Surface *s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
-    SDL_Renderer *r = SDL_CreateSoftwareRenderer(s);
+    SDL_Surface* s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
     Game g;
     g.init(assets, "", false);
     g.economy().setMoney(money);

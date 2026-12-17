@@ -9,15 +9,15 @@
 namespace retro {
 namespace {
 struct Entry {
-    const char *name;
-    SDL_Color *c;
+    const char* name;
+    SDL_Color* c;
     SDL_Color def;
 };
 
-std::vector<Entry> &table() {
+std::vector<Entry>& table() {
     static std::vector<Entry> t;
     if (t.empty()) {
-        for (const Entry &e : std::initializer_list<Entry>{{"win", &kWin, kWin},
+        for (const Entry& e : std::initializer_list<Entry>{{"win", &kWin, kWin},
                                                            {"win_light", &kWinLite, kWinLite},
                                                            {"win_dark", &kWinDark, kWinDark},
                                                            {"well", &kWell, kWell},
@@ -43,7 +43,7 @@ std::vector<Entry> &table() {
     return t;
 }
 
-bool parseColor(const std::vector<std::string> &v, SDL_Color &out) {
+bool parseColor(const std::vector<std::string>& v, SDL_Color& out) {
     auto clamp = [](long x) { return (unsigned char)(x < 0 ? 0 : x > 255 ? 255 : x); };
     if (v.size() == 1 && v[0].size() >= 7 && v[0][0] == '#') {
         const std::string h = v[0].substr(1);
@@ -62,7 +62,7 @@ bool parseColor(const std::vector<std::string> &v, SDL_Color &out) {
     }
     long n[4] = {0, 0, 0, out.a};
     for (size_t i = 0; i < v.size(); ++i) {
-        char *end = nullptr;
+        char* end = nullptr;
         n[i] = std::strtol(v[i].c_str(), &end, 10);
         if (end == v[i].c_str() || *end) {
             return false;
@@ -74,12 +74,12 @@ bool parseColor(const std::vector<std::string> &v, SDL_Color &out) {
 } // namespace
 
 void resetTheme() {
-    for (const Entry &e : table()) {
+    for (const Entry& e : table()) {
         *e.c = e.def;
     }
 }
 
-int loadTheme(const std::string &text) {
+int loadTheme(const std::string& text) {
     int set = 0;
     std::istringstream in(text);
     std::string line;
@@ -105,7 +105,7 @@ int loadTheme(const std::string &text) {
         if (cut != std::string::npos) {
             body.resize(cut);
         }
-        for (char &ch : body) {
+        for (char& ch : body) {
             if (ch == '"' || ch == ';') {
                 ch = ' ';
             }
@@ -117,10 +117,10 @@ int loadTheme(const std::string &text) {
         while (ls >> tok) {
             v.push_back(tok);
         }
-        for (char &ch : name) {
+        for (char& ch : name) {
             ch = char(std::tolower((unsigned char)ch));
         }
-        for (const Entry &e : table()) {
+        for (const Entry& e : table()) {
             if (name == e.name) {
                 SDL_Color c = *e.c;
                 if (parseColor(v, c)) {
@@ -138,14 +138,14 @@ int loadTheme(const std::string &text) {
 #include "render/res_file.h"
 
 namespace retro {
-void loadScheme(const std::string &path) {
+void loadScheme(const std::string& path) {
     const res::Node s = res::load(path);
-    const res::Node *colors = s.find("Colors");
-    const res::Node *base = s.find("BaseSettings");
+    const res::Node* colors = s.find("Colors");
+    const res::Node* base = s.find("BaseSettings");
     if (!base) {
         return;
     }
-    auto set = [&](const char *key, SDL_Color &out) {
+    auto set = [&](const char* key, SDL_Color& out) {
         std::string v = base->str(key);
         if (colors && colors->find(v.c_str())) {
             v = colors->str(v.c_str());
@@ -177,27 +177,27 @@ std::vector<unsigned char> gTtf;
 stbtt_fontinfo gFont;
 
 struct Atlas {
-    SDL_Texture *tex = nullptr;
+    SDL_Texture* tex = nullptr;
     stbtt_bakedchar ch[96];
 };
 
-std::map<std::pair<SDL_Renderer *, int>, Atlas> gAtlas;
+std::map<std::pair<SDL_Renderer*, int>, Atlas> gAtlas;
 
 float pxSize(int sc) {
     return 10.5f * float(sc);
 }
 } // namespace
 
-bool loadFont(const std::string &path) {
+bool loadFont(const std::string& path) {
     if (!gTtf.empty()) {
         return true;
     }
     size_t n = 0;
-    void *d = gfs::load(path.c_str(), &n);
+    void* d = gfs::load(path.c_str(), &n);
     if (!d) {
         return false;
     }
-    gTtf.assign(static_cast<unsigned char *>(d), static_cast<unsigned char *>(d) + n);
+    gTtf.assign(static_cast<unsigned char*>(d), static_cast<unsigned char*>(d) + n);
     SDL_free(d);
     if (!stbtt_InitFont(&gFont, gTtf.data(), 0)) {
         gTtf.clear();
@@ -209,7 +209,7 @@ bool fontReady() {
     return !gTtf.empty();
 }
 
-float fontW(const std::string &s, int sc) {
+float fontW(const std::string& s, int sc) {
     const float k = stbtt_ScaleForPixelHeight(&gFont, pxSize(sc));
     float w = 0;
     for (unsigned char c : s) {
@@ -220,9 +220,9 @@ float fontW(const std::string &s, int sc) {
     return w;
 }
 
-void fontText(
-    SDL_Renderer *r, const std::string &s, float x, float y, int sc, SDL_Color col, bool shadow) {
-    Atlas &a = gAtlas[{r, sc}];
+void fontText(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color col,
+              bool shadow) {
+    Atlas& a = gAtlas[{r, sc}];
     const int side = sc <= 2 ? 256 : sc <= 4 ? 512 : 1024;
     if (!a.tex) {
         std::vector<unsigned char> mono(size_t(side) * side), rgba(size_t(side) * side * 4, 255);
@@ -245,8 +245,8 @@ void fontText(
             }
             stbtt_aligned_quad q;
             stbtt_GetBakedQuad(a.ch, side, side, c - 32, &cx, &cy, &q, 1);
-            const SDL_FRect src{
-                q.s0 * side, q.t0 * side, (q.s1 - q.s0) * side, (q.t1 - q.t0) * side},
+            const SDL_FRect src{q.s0 * side, q.t0 * side, (q.s1 - q.s0) * side,
+                                (q.t1 - q.t0) * side},
                 dst{q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0};
             SDL_RenderTexture(r, a.tex, &src, &dst);
         }

@@ -18,34 +18,29 @@ static int fails = 0;
 struct Null : Renderer {
     int texts = 0;
 
-    void FillRect(const Rect &, Color) override {
-    }
+    void FillRect(const Rect&, Color) override {}
 
-    void StrokeRect(const Rect &, Color) override {
-    }
+    void StrokeRect(const Rect&, Color) override {}
 
-    void DrawText(const std::string &, const Rect &, Align, Color, int) override {
-        texts++;
-    }
+    void DrawText(const std::string&, const Rect&, Align, Color, int) override { texts++; }
 
-    void DrawImage(const std::string &, const Rect &) override {
-    }
+    void DrawImage(const std::string&, const Rect&) override {}
 };
 
-static const Widget *find(const Widget &w, const std::string &cvar) {
-    for (auto &k : w.kids) {
+static const Widget* find(const Widget& w, const std::string& cvar) {
+    for (auto& k : w.kids) {
         if (k.cvar == cvar) {
             return &k;
         }
-        if (auto *f = find(k, cvar)) {
+        if (auto* f = find(k, cvar)) {
             return f;
         }
     }
     return nullptr;
 }
 
-static std::string val(const Page &p, const std::string &cv) {
-    for (auto &v : p.Values()) {
+static std::string val(const Page& p, const std::string& cv) {
+    for (auto& v : p.Values()) {
         if (v.first == cv) {
             return v.second;
         }
@@ -53,13 +48,13 @@ static std::string val(const Page &p, const std::string &cv) {
     return "<none>";
 }
 
-static void tap(Page &p, const Widget *w, const std::function<void(const Action &)> &f = nullptr) {
+static void tap(Page& p, const Widget* w, const std::function<void(const Action&)>& f = nullptr) {
     float x = w->screen.x + w->screen.w * 0.5f, y = w->screen.y + w->screen.h * 0.5f;
     p.Pointer(x, y, true, nullptr);
     p.Pointer(x, y, false, f);
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     Context ctx;
     if (!ctx.Init(argc > 1 ? argv[1] : ".")) {
         puts("FAIL: scheme/strings");
@@ -71,7 +66,7 @@ int main(int argc, char **argv) {
                                           {"gl_vsync", "0"},
                                           {"cl_crosshair_color", "250 50 50"},
                                           {"hisound", "0"}};
-    ctx.cvarGet = [&](const std::string &n) {
+    ctx.cvarGet = [&](const std::string& n) {
         auto it = cv.find(n);
         return it == cv.end() ? std::string() : it->second;
     };
@@ -92,19 +87,19 @@ int main(int argc, char **argv) {
     CHECK(nr.texts > 10);
 
     // tabs: only the active tab's controls are visible / clickable
-    const Widget *sens = find(o.Root(), "sensitivity");
-    const Widget *vol = find(o.Root(), "volume");
+    const Widget* sens = find(o.Root(), "sensitivity");
+    const Widget* vol = find(o.Root(), "volume");
     CHECK(sens->visible && !vol->visible);
     // tap on the Video tab (3rd) -> gl_vsync becomes visible
-    const Widget *tab2 = nullptr;
-    for (auto &k : o.Root().kids) {
+    const Widget* tab2 = nullptr;
+    for (auto& k : o.Root().kids) {
         if (k.type == "TabButton" && k.sel == 2) {
             tab2 = &k;
         }
     }
     tap(o, tab2);
     CHECK(o.ActiveTab() == 2);
-    const Widget *vs = find(o.Root(), "gl_vsync");
+    const Widget* vs = find(o.Root(), "gl_vsync");
     CHECK(vs->visible && !find(o.Root(), "sensitivity")->visible);
     tap(o, vs);
     CHECK(val(o, "gl_vsync") == "1"); // checkbox toggled
@@ -124,7 +119,7 @@ int main(int argc, char **argv) {
 
     // combo: open, pick the 3rd entry
     o.SetTab(4);
-    const Widget *col = find(o.Root(), "cl_crosshair_color");
+    const Widget* col = find(o.Root(), "cl_crosshair_color");
     tap(o, col);
     CHECK(col->open);
     nr.texts = 0;
@@ -139,17 +134,17 @@ int main(int argc, char **argv) {
 
     // OK sends only the changed cvars, then Close
     std::vector<Action> got;
-    const Widget *okb = nullptr;
-    for (auto &k : o.Root().kids) {
+    const Widget* okb = nullptr;
+    for (auto& k : o.Root().kids) {
         if (k.command == "dlg_ok") {
             okb = &k;
         }
     }
-    tap(o, okb, [&](const Action &a) { got.push_back(a); });
+    tap(o, okb, [&](const Action& a) { got.push_back(a); });
     CHECK(got.size() == 2 && got[0].kind == Action::Submit && got[0].cmd == "ok" &&
           got[1].kind == Action::Close);
     bool sawSens = false, sawColor = false, sawOther = false;
-    for (auto &v : got[0].values) {
+    for (auto& v : got[0].values) {
         if (v.first == "sensitivity") {
             sawSens = v.second == "10.5";
         } else if (v.first == "cl_crosshair_color") {
@@ -159,7 +154,7 @@ int main(int argc, char **argv) {
         }
     }
     printf("OK values:");
-    for (auto &v : got[0].values) {
+    for (auto& v : got[0].values) {
         printf(" %s=%s", v.first.c_str(), v.second.c_str());
     }
     puts("");
@@ -179,8 +174,7 @@ int main(int argc, char **argv) {
     }
     // ---------- Create Game ----------
     Page g;
-    CHECK(g.LoadCreateGame(ctx,
-                           {"de_dust2", "de_inferno", "cs_office"},
+    CHECK(g.LoadCreateGame(ctx, {"de_dust2", "de_inferno", "cs_office"},
                            {{"Classic", "classic"}, {"Deathmatch", "dm"}}));
     g.Layout(2400, 1080);
     CHECK(val(g, "map") == "de_dust2");
@@ -189,7 +183,7 @@ int main(int argc, char **argv) {
     CHECK(val(g, "bot_quota") == "10");
     CHECK(val(g, "maxplayers") == "16");
     // text entry: focus, type, backspace, numeric filter
-    const Widget *host = find(g.Root(), "hostname");
+    const Widget* host = find(g.Root(), "hostname");
     tap(g, host);
     CHECK(g.WantsText());
     for (int i = 0; i < 30; i++) {
@@ -199,14 +193,14 @@ int main(int argc, char **argv) {
     g.Backspace();
     g.Text("r");
     CHECK(val(g, "hostname") == "My Server");
-    const Widget *pw = find(g.Root(), "sv_password");
+    const Widget* pw = find(g.Root(), "sv_password");
     tap(g, pw);
     g.Text("abc");
     CHECK(val(g, "sv_password") == "abc");
     g.Enter();
     CHECK(!g.WantsText());
     // map combo: 4 items (random + 3) -> pick de_inferno
-    const Widget *mp = find(g.Root(), "map");
+    const Widget* mp = find(g.Root(), "map");
     tap(g, mp);
     float mx = mp->screen.x + 10,
           my = mp->screen.y +
@@ -221,16 +215,16 @@ int main(int argc, char **argv) {
     CHECK(val(g, "bot_quota_mode") == "fill");
     CHECK(val(g, "bot_knives_only") == "1");
     got.clear();
-    const Widget *st = nullptr;
-    for (auto &k : g.Root().kids) {
+    const Widget* st = nullptr;
+    for (auto& k : g.Root().kids) {
         if (k.command == "dlg_start") {
             st = &k;
         }
     }
-    tap(g, st, [&](const Action &a) { got.push_back(a); });
+    tap(g, st, [&](const Action& a) { got.push_back(a); });
     CHECK(got.size() == 1 && got[0].cmd == "start" && got[0].values.size() >= 9);
     printf("START values:");
-    for (auto &v : got[0].values) {
+    for (auto& v : got[0].values) {
         printf(" %s=%s", v.first.c_str(), v.second.c_str());
     }
     puts("");
@@ -243,7 +237,7 @@ int main(int argc, char **argv) {
     Page g2;
     g2.LoadCreateGame(ctx, many);
     g2.Layout(1280, 720);
-    const Widget *m2 = find(g2.Root(), "map");
+    const Widget* m2 = find(g2.Root(), "map");
     tap(g2, m2);
     float x2 = m2->screen.x + 10, y2 = m2->screen.y + m2->screen.h * 3.5f;
     g2.Pointer(x2, y2, true, nullptr);

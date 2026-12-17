@@ -20,19 +20,15 @@ struct ScoreRow {
 struct ScoreInfo {
     bool ffa = false, classic = false, rounds = true;
     int round = 0, winsT = 0, winsCT = 0;
-    const char *modeName = "Deathmatch";
+    const char* modeName = "Deathmatch";
 };
 
-inline void drawScoreboard(SDL_Renderer *r,
-                           int w,
-                           int h,
-                           float sx,
-                           const std::vector<ScoreRow> &rows,
-                           const ScoreInfo &info) {
+inline void drawScoreboard(SDL_Renderer* r, int w, int h, float sx,
+                           const std::vector<ScoreRow>& rows, const ScoreInfo& info) {
     constexpr float kLine = 10.f, kPad = 8.f, kGap = 6.f;
     constexpr int kChars = 45;
-    std::vector<const ScoreRow *> ts, cts, all;
-    for (const ScoreRow &e : rows) {
+    std::vector<const ScoreRow*> ts, cts, all;
+    for (const ScoreRow& e : rows) {
         all.push_back(&e);
         (e.ct ? cts : ts).push_back(&e);
     }
@@ -59,7 +55,7 @@ inline void drawScoreboard(SDL_Renderer *r,
     const float tx = px + kPad;
     float y = py + kPad;
     char b[128];
-    auto text = [&](float x, float yy, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca, const char *s) {
+    auto text = [&](float x, float yy, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca, const char* s) {
         SDL_SetRenderDrawColor(r, cr, cg, cb, ca);
         SDL_RenderDebugText(r, x, yy, s);
     };
@@ -67,31 +63,22 @@ inline void drawScoreboard(SDL_Renderer *r,
     text(tx, y, 255, 255, 255, 255, "COUNTER DROID");
     if (info.classic) {
         if (info.rounds) {
-            std::snprintf(
-                b, sizeof b, "Round %d  T %d - %d CT", info.round, info.winsT, info.winsCT);
+            std::snprintf(b, sizeof b, "Round %d  T %d - %d CT", info.round, info.winsT,
+                          info.winsCT);
         } else {
             std::snprintf(b, sizeof b, "%s  T %d - %d CT", info.modeName, info.winsT, info.winsCT);
         }
         text(tx + float(kChars - int(std::strlen(b))) * 8.f, y, 255, 235, 140, 255, b);
     } else if (info.ffa) {
-        text(tx + float(kChars - int(std::strlen(info.modeName))) * 8.f,
-             y,
-             255,
-             235,
-             140,
-             255,
+        text(tx + float(kChars - int(std::strlen(info.modeName))) * 8.f, y, 255, 235, 140, 255,
              info.modeName);
     }
     y += kLine + kGap;
 
-    auto block = [&](const std::vector<const ScoreRow *> &v,
-                     const char *title,
-                     bool ffa,
-                     Uint8 cr,
-                     Uint8 cg,
-                     Uint8 cb) {
-        std::snprintf(
-            b, sizeof b, "%s - %d player%s", title, int(v.size()), v.size() == 1 ? "" : "s");
+    auto block = [&](const std::vector<const ScoreRow*>& v, const char* title, bool ffa, Uint8 cr,
+                     Uint8 cg, Uint8 cb) {
+        std::snprintf(b, sizeof b, "%s - %d player%s", title, int(v.size()),
+                      v.size() == 1 ? "" : "s");
         char lab[64];
         std::snprintf(lab, sizeof lab, "%6s%7s%8s", "Score", "Deaths", "Latency");
         text(tx, y, cr, cg, cb, 255, b);
@@ -99,7 +86,7 @@ inline void drawScoreboard(SDL_Renderer *r,
         y += kLine;
         SDL_SetRenderDrawColor(r, cr, cg, cb, 200);
         SDL_RenderLine(r, tx, y - 1.f, tx + float(kChars) * 8.f, y - 1.f);
-        for (const ScoreRow *e : v) {
+        for (const ScoreRow* e : v) {
             if (e->you) {
                 const SDL_FRect hl{tx - 3.f, y - 1.f, float(kChars) * 8.f + 6.f, kLine};
                 SDL_SetRenderDrawColor(r, 255, 255, 255, 38);

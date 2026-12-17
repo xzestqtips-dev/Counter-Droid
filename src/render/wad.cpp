@@ -3,12 +3,12 @@
 
 namespace wad {
 namespace {
-uint32_t rd32(const uint8_t *p) {
+uint32_t rd32(const uint8_t* p) {
     return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
 std::string lower(std::string s) {
-    for (char &c : s) {
+    for (char& c : s) {
         if (c >= 'A' && c <= 'Z') {
             c = char(c - 'A' + 'a');
         }
@@ -21,8 +21,8 @@ constexpr size_t kDirEntry = 32, kMaxLumps = 65536;
 constexpr uint32_t kMaxDim = 4096;
 } // namespace
 
-bool Archive::load(std::vector<uint8_t> bytes, std::string *err) {
-    auto fail = [&](const char *m) {
+bool Archive::load(std::vector<uint8_t> bytes, std::string* err) {
+    auto fail = [&](const char* m) {
         if (err) {
             *err = m;
         }
@@ -42,7 +42,7 @@ bool Archive::load(std::vector<uint8_t> bytes, std::string *err) {
     }
     lumps_.reserve(num);
     for (uint32_t i = 0; i < num; ++i) {
-        const uint8_t *e = &data_[size_t(dir) + i * kDirEntry];
+        const uint8_t* e = &data_[size_t(dir) + i * kDirEntry];
         Lump l;
         l.off = rd32(e);
         l.size = rd32(e + 8);
@@ -60,7 +60,7 @@ bool Archive::load(std::vector<uint8_t> bytes, std::string *err) {
     return true;
 }
 
-int Archive::find(const std::string &name) const {
+int Archive::find(const std::string& name) const {
     const std::string k = lower(name);
     for (size_t i = 0; i < lumps_.size(); ++i) {
         if (lower(lumps_[i].name) == k) {
@@ -70,8 +70,8 @@ int Archive::find(const std::string &name) const {
     return -1;
 }
 
-bool Archive::texture(const std::string &name, Image &out, std::string *err) const {
-    auto fail = [&](const char *m) {
+bool Archive::texture(const std::string& name, Image& out, std::string* err) const {
+    auto fail = [&](const char* m) {
         if (err) {
             *err = std::string(m) + ": " + name;
         }
@@ -82,14 +82,14 @@ bool Archive::texture(const std::string &name, Image &out, std::string *err) con
     if (idx < 0) {
         return fail("no such texture");
     }
-    const Lump &l = lumps_[size_t(idx)];
+    const Lump& l = lumps_[size_t(idx)];
     if (l.type != kTypeMipTex) {
         return fail("not a miptex lump");
     }
     if (l.size < 40) {
         return fail("truncated miptex");
     }
-    const uint8_t *b = &data_[l.off];
+    const uint8_t* b = &data_[l.off];
     const uint32_t w = rd32(b + 16), h = rd32(b + 20), off0 = rd32(b + 24), off3 = rd32(b + 36);
     if (w == 0 || h == 0 || w > kMaxDim || h > kMaxDim || (w % 8) || (h % 8)) {
         return fail("bad texture size");
@@ -102,8 +102,8 @@ bool Archive::texture(const std::string &name, Image &out, std::string *err) con
     if (off3 > l.size || mip3 > l.size - off3 || l.size - off3 - mip3 < 2 + 768) {
         return fail("truncated palette");
     }
-    const uint8_t *pal = b + off3 + mip3 + 2;
-    const uint8_t *src = b + off0;
+    const uint8_t* pal = b + off3 + mip3 + 2;
+    const uint8_t* src = b + off0;
     const bool brace = !name.empty() && name[0] == '{';
     const bool blue = pal[765] == 0 && pal[766] == 0 && pal[767] == 255;
     out.w = int(w);
@@ -113,7 +113,7 @@ bool Archive::texture(const std::string &name, Image &out, std::string *err) con
     out.rgba.resize(px * 4);
     for (size_t i = 0; i < px; ++i) {
         const uint8_t v = src[i];
-        uint8_t *o = &out.rgba[i * 4];
+        uint8_t* o = &out.rgba[i * 4];
         if (out.gradient) {
             o[0] = pal[765];
             o[1] = pal[766];

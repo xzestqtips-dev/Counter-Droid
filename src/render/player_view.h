@@ -38,45 +38,32 @@ struct Actor {
 class PlayerView {
 public:
     static constexpr int kModels = 8;
-    int load(const std::string &playerDir, const mdl::FileReader &rd);
-    bool setWeapon(const std::string &name);
+    int load(const std::string& playerDir, const mdl::FileReader& rd);
+    bool setWeapon(const std::string& name);
 
-    int matchedBones() const {
-        return matched_;
-    }
+    int matchedBones() const { return matched_; }
 
     void setAction(Action a) {
         forced_ = true;
         forcedAction_ = a;
     }
 
-    void clearForced() {
-        forced_ = false;
-    }
+    void clearForced() { forced_ = false; }
 
-    bool forced() const {
-        return forced_;
-    }
+    bool forced() const { return forced_; }
 
-    Action action() const {
-        return forcedAction_;
-    }
+    Action action() const { return forcedAction_; }
 
-    void drive(Actor &a, bool alive, bool hurt, float dt);
+    void drive(Actor& a, bool alive, bool hurt, float dt);
 
-    void play(Actor &a, Action act);
-    int render(const map::Map *m,
-               const std::vector<Actor> &actors,
-               const wr::Camera &cam,
-               wr::Framebuffer &fb);
+    void play(Actor& a, Action act);
+    int render(const map::Map* m, const std::vector<Actor>& actors, const wr::Camera& cam,
+               wr::Framebuffer& fb);
 
-    int collect(const map::Map *m,
-                const std::vector<Actor> &actors,
-                const wr::Camera &cam,
-                float aspect,
-                std::vector<gw::MeshItem> &out);
+    int collect(const map::Map* m, const std::vector<Actor>& actors, const wr::Camera& cam,
+                float aspect, std::vector<gw::MeshItem>& out);
 
-    bool poseReference(const mdl::Model &ref, const Actor &a, std::vector<mdl::Mat34> &out) const;
+    bool poseReference(const mdl::Model& ref, const Actor& a, std::vector<mdl::Mat34>& out) const;
 
 private:
     mdl::Model models_[kModels];
@@ -92,7 +79,7 @@ private:
     };
 
     std::map<std::string, WeaponSlot> slots_;
-    WeaponSlot *slotFor(const std::string &name);
+    WeaponSlot* slotFor(const std::string& name);
     std::string weaponName_, ext_ = "rifle", modelDir_;
     mdl::FileReader rd_;
     bool hasWeapon_ = false;
@@ -102,7 +89,7 @@ private:
         mdl::MeshBuffer body, gun;
         int model = -1, up = -1, legs = -1;
         float fu = 0, fl = 0, blend = 0.5f;
-        const mdl::Model *gunModel = nullptr;
+        const mdl::Model* gunModel = nullptr;
     };
 
     mdl::MeshBuffer shadowMesh_;
@@ -110,15 +97,9 @@ private:
     void buildShadow();
     std::deque<Skinned> cache_;
     size_t used_ = 0;
-    bool pickSeqs(const mdl::Model &md,
-                  const Actor &a,
-                  const std::string &ext,
-                  int &up,
-                  int &legs,
-                  bool &full,
-                  float &fu,
-                  float &fl) const;
-    bool prepare(const Actor &a, Skinned *&sk);
+    bool pickSeqs(const mdl::Model& md, const Actor& a, const std::string& ext, int& up, int& legs,
+                  bool& full, float& fu, float& fl) const;
+    bool prepare(const Actor& a, Skinned*& sk);
     std::vector<mdl::Mat34> bones_, held_;
 };
 } // namespace pv

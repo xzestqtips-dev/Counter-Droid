@@ -3,11 +3,11 @@
 #include <cstring>
 
 namespace json {
-const Value *Value::get(const char *key) const {
+const Value* Value::get(const char* key) const {
     if (type != Object) {
         return nullptr;
     }
-    for (const auto &kv : obj) {
+    for (const auto& kv : obj) {
         if (kv.first == key) {
             return &kv.second;
         }
@@ -17,8 +17,8 @@ const Value *Value::get(const char *key) const {
 
 namespace {
 struct P {
-    const char *s;
-    const char *e;
+    const char* s;
+    const char* e;
     std::string err;
 
     void ws() {
@@ -27,14 +27,14 @@ struct P {
         }
     }
 
-    bool fail(const char *m) {
+    bool fail(const char* m) {
         if (err.empty()) {
             err = m;
         }
         return false;
     }
 
-    static void utf8(std::string &o, unsigned c) {
+    static void utf8(std::string& o, unsigned c) {
         if (c < 0x80) {
             o += char(c);
         } else if (c < 0x800) {
@@ -52,7 +52,7 @@ struct P {
         }
     }
 
-    bool hex4(unsigned &c) {
+    bool hex4(unsigned& c) {
         if (e - s < 4) {
             return fail("bad \\u escape");
         }
@@ -73,7 +73,7 @@ struct P {
         return true;
     }
 
-    bool str(std::string &o) {
+    bool str(std::string& o) {
         ++s;
         while (s < e && *s != '"') {
             char c = *s++;
@@ -86,30 +86,14 @@ struct P {
             }
             char x = *s++;
             switch (x) {
-            case '"':
-                o += '"';
-                break;
-            case '\\':
-                o += '\\';
-                break;
-            case '/':
-                o += '/';
-                break;
-            case 'b':
-                o += '\b';
-                break;
-            case 'f':
-                o += '\f';
-                break;
-            case 'n':
-                o += '\n';
-                break;
-            case 'r':
-                o += '\r';
-                break;
-            case 't':
-                o += '\t';
-                break;
+            case '"': o += '"'; break;
+            case '\\': o += '\\'; break;
+            case '/': o += '/'; break;
+            case 'b': o += '\b'; break;
+            case 'f': o += '\f'; break;
+            case 'n': o += '\n'; break;
+            case 'r': o += '\r'; break;
+            case 't': o += '\t'; break;
             case 'u': {
                 unsigned c1;
                 if (!hex4(c1)) {
@@ -126,8 +110,7 @@ struct P {
                 utf8(o, c1);
                 break;
             }
-            default:
-                return fail("bad escape");
+            default: return fail("bad escape");
             }
         }
         if (s >= e) {
@@ -137,7 +120,7 @@ struct P {
         return true;
     }
 
-    bool value(Value &v, int depth) {
+    bool value(Value& v, int depth) {
         if (depth > 64) {
             return fail("nesting too deep");
         }
@@ -213,7 +196,7 @@ struct P {
             v.type = Value::String;
             return str(v.str);
         }
-        auto lit = [&](const char *w) {
+        auto lit = [&](const char* w) {
             size_t n = std::strlen(w);
             if (size_t(e - s) >= n && !std::memcmp(s, w, n)) {
                 s += n;
@@ -242,7 +225,7 @@ struct P {
                 buf[n++] = *s++;
             }
             buf[n] = 0;
-            char *end = nullptr;
+            char* end = nullptr;
             v.num = std::strtod(buf, &end);
             if (end != buf + n) {
                 return fail("bad number");
@@ -255,7 +238,7 @@ struct P {
 };
 } // namespace
 
-bool parse(const char *text, size_t len, Value &out, std::string *err) {
+bool parse(const char* text, size_t len, Value& out, std::string* err) {
     P p{text, text + len, {}};
     out = Value();
     bool ok = p.value(out, 0);

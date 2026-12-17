@@ -5,67 +5,38 @@
 #include <cstdlib>
 #include "game/brass.h"
 
-static const char *modelFile(cs::Id id) {
+static const char* modelFile(cs::Id id) {
     using I = cs::Id;
     switch (id) {
-    case I::P228:
-        return "p228";
-    case I::Glock18:
-        return "glock18";
-    case I::Scout:
-        return "scout";
-    case I::XM1014:
-        return "xm1014";
-    case I::MAC10:
-        return "mac10";
-    case I::AUG:
-        return "aug";
-    case I::Elite:
-        return "elite";
-    case I::FiveSeven:
-        return "fiveseven";
-    case I::UMP45:
-        return "ump45";
-    case I::SG550:
-        return "sg550";
-    case I::Galil:
-        return "galil";
-    case I::Famas:
-        return "famas";
-    case I::USP:
-        return "usp";
-    case I::AWP:
-        return "awp";
-    case I::MP5N:
-        return "mp5";
-    case I::M249:
-        return "m249";
-    case I::M3:
-        return "m3";
-    case I::M4A1:
-        return "m4a1";
-    case I::TMP:
-        return "tmp";
-    case I::G3SG1:
-        return "g3sg1";
-    case I::Deagle:
-        return "deagle";
-    case I::SG552:
-        return "sg552";
-    case I::AK47:
-        return "ak47";
-    case I::P90:
-        return "p90";
-    case I::Knife:
-        return "knife";
-    case I::HEGrenade:
-        return "hegrenade";
-    case I::Flashbang:
-        return "flashbang";
-    case I::Smoke:
-        return "smokegrenade";
-    default:
-        return nullptr;
+    case I::P228: return "p228";
+    case I::Glock18: return "glock18";
+    case I::Scout: return "scout";
+    case I::XM1014: return "xm1014";
+    case I::MAC10: return "mac10";
+    case I::AUG: return "aug";
+    case I::Elite: return "elite";
+    case I::FiveSeven: return "fiveseven";
+    case I::UMP45: return "ump45";
+    case I::SG550: return "sg550";
+    case I::Galil: return "galil";
+    case I::Famas: return "famas";
+    case I::USP: return "usp";
+    case I::AWP: return "awp";
+    case I::MP5N: return "mp5";
+    case I::M249: return "m249";
+    case I::M3: return "m3";
+    case I::M4A1: return "m4a1";
+    case I::TMP: return "tmp";
+    case I::G3SG1: return "g3sg1";
+    case I::Deagle: return "deagle";
+    case I::SG552: return "sg552";
+    case I::AK47: return "ak47";
+    case I::P90: return "p90";
+    case I::Knife: return "knife";
+    case I::HEGrenade: return "hegrenade";
+    case I::Flashbang: return "flashbang";
+    case I::Smoke: return "smokegrenade";
+    default: return nullptr;
     }
 }
 
@@ -75,7 +46,7 @@ static bool isPistol(cs::Id id) {
            id == I::USP || id == I::Deagle;
 }
 
-void ViewModel::init(SDL_Renderer *r, const std::string &modelDir) {
+void ViewModel::init(SDL_Renderer* r, const std::string& modelDir) {
     r_ = r;
     dir_ = modelDir;
     std::string sd = modelDir;
@@ -85,11 +56,11 @@ void ViewModel::init(SDL_Renderer *r, const std::string &modelDir) {
     loadSprites(sd + "sprites/");
 }
 
-void ViewModel::loadSprites(const std::string &dir) {
+void ViewModel::loadSprites(const std::string& dir) {
 
     for (int i = 0; i < 4; ++i) {
-        SpriteTex &st = sprites_[i];
-        for (SDL_Texture *t : st.tex) {
+        SpriteTex& st = sprites_[i];
+        for (SDL_Texture* t : st.tex) {
             if (t) {
                 SDL_DestroyTexture(t);
             }
@@ -101,19 +72,19 @@ void ViewModel::loadSprites(const std::string &dir) {
             SDL_Log("viewmodel: muzzleflash%d: %s", i + 1, err.c_str());
             continue;
         }
-        for (const spr::Frame &f : st.spr.frames) {
-            SDL_Texture *tx = nullptr;
-            SDL_Surface *sf = SDL_CreateSurfaceFrom(
-                f.w, f.h, SDL_PIXELFORMAT_RGBA32, (void *)f.rgba.data(), f.w * 4);
+        for (const spr::Frame& f : st.spr.frames) {
+            SDL_Texture* tx = nullptr;
+            SDL_Surface* sf = SDL_CreateSurfaceFrom(f.w, f.h, SDL_PIXELFORMAT_RGBA32,
+                                                    (void*)f.rgba.data(), f.w * 4);
             if (sf) {
                 tx = SDL_CreateTextureFromSurface(r_, sf);
                 SDL_DestroySurface(sf);
             }
             if (tx) {
                 SDL_SetTextureScaleMode(tx, SDL_SCALEMODE_LINEAR);
-                SDL_SetTextureBlendMode(tx,
-                                        st.spr.texFormat == spr::ADDITIVE ? SDL_BLENDMODE_ADD
-                                                                          : SDL_BLENDMODE_BLEND);
+                SDL_SetTextureBlendMode(tx, st.spr.texFormat == spr::ADDITIVE
+                                                ? SDL_BLENDMODE_ADD
+                                                : SDL_BLENDMODE_BLEND);
             }
             st.tex.push_back(tx);
         }
@@ -125,8 +96,8 @@ void ViewModel::unload() {
     cur_ = nullptr;
     id_ = cs::Id::None;
     seq_ = -1;
-    for (SpriteTex &st : sprites_) {
-        for (SDL_Texture *t : st.tex) {
+    for (SpriteTex& st : sprites_) {
+        for (SDL_Texture* t : st.tex) {
             if (t) {
                 SDL_DestroyTexture(t);
             }
@@ -138,13 +109,13 @@ void ViewModel::unload() {
     flashLight_ = 0.f;
 }
 
-ViewModel::Entry *ViewModel::entryFor(cs::Id id) {
+ViewModel::Entry* ViewModel::entryFor(cs::Id id) {
     auto it = cache_.find(int(id));
     if (it != cache_.end()) {
         return it->second.get();
     }
     auto e = std::make_unique<Entry>();
-    if (const char *f = modelFile(id)) {
+    if (const char* f = modelFile(id)) {
         std::string path = dir_ + "v_" + f + ".mdl", err;
         if (e->model.load(path, &err)) {
             e->ok = true;
@@ -153,7 +124,7 @@ ViewModel::Entry *ViewModel::entryFor(cs::Id id) {
             SDL_Log("viewmodel: %s: %s", path.c_str(), err.c_str());
         }
     }
-    Entry *p = e.get();
+    Entry* p = e.get();
     cache_[int(id)] = std::move(e);
     return p;
 }
@@ -162,7 +133,7 @@ bool ViewModel::play(std::initializer_list<std::string> names) {
     if (!cur_ || !cur_->ok) {
         return false;
     }
-    for (const std::string &n : names) {
+    for (const std::string& n : names) {
         int s = cur_->find(n);
         if (s >= 0) {
             seq_ = s;
@@ -226,14 +197,14 @@ void ViewModel::playFire(int clip) {
     const std::string suf = sfx();
     const bool wantUnsil = !suf.empty();
     const bool elite = id_ == cs::Id::Elite;
-    const char *side = elite ? (leftNext_ ? "left" : "right") : nullptr;
+    const char* side = elite ? (leftNext_ ? "left" : "right") : nullptr;
     if (elite) {
         leftNext_ = !leftNext_;
     }
     std::vector<int> normal, last;
-    const auto &seqs = cur_->model.sequences();
+    const auto& seqs = cur_->model.sequences();
     for (int i = 0; i < (int)seqs.size(); ++i) {
-        const std::string &n = seqs[i].name;
+        const std::string& n = seqs[i].name;
         if (n.compare(0, 5, "shoot") != 0) {
             continue;
         }
@@ -248,7 +219,7 @@ void ViewModel::playFire(int clip) {
                                                                                      : normal)
             .push_back(i);
     }
-    std::vector<int> &pick = (clip <= 0 && !last.empty()) ? last : normal;
+    std::vector<int>& pick = (clip <= 0 && !last.empty()) ? last : normal;
     if (pick.empty()) {
         pick = normal.empty() ? last : normal;
     }
@@ -262,7 +233,7 @@ void ViewModel::playFire(int clip) {
     seqName_ = seqs[seq_].name;
 }
 
-void ViewModel::feed(const cs::Events &ev, const cs::Arsenal &a) {
+void ViewModel::feed(const cs::Events& ev, const cs::Arsenal& a) {
     silenced_ = a.silenced();
     if (!cur_) {
         return;
@@ -337,7 +308,7 @@ void ViewModel::spawnFlash(int attach, int type) {
 }
 
 void ViewModel::fireEvents(float from, float to) {
-    for (const mdl::SeqEvent &e : cur_->model.sequences()[seq_].events) {
+    for (const mdl::SeqEvent& e : cur_->model.sequences()[seq_].events) {
         if (e.frame <= from || e.frame > to) {
             continue;
         }
@@ -359,7 +330,7 @@ void ViewModel::fireEvents(float from, float to) {
     }
 }
 
-void ViewModel::queueSound(const std::string &options) {
+void ViewModel::queueSound(const std::string& options) {
     size_t i = 0;
     while (i < options.size() && options[i] == ' ') {
         ++i;
@@ -393,8 +364,8 @@ void ViewModel::queueEject(int muzzleAttach) {
     }
 }
 
-bool ViewModel::takeEject(
-    const float eye[3], float pitch, float yaw, const cs::Vec3 &punch, float out[3]) {
+bool ViewModel::takeEject(const float eye[3], float pitch, float yaw, const cs::Vec3& punch,
+                          float out[3]) {
     if (ejectQueue_.empty()) {
         return false;
     }
@@ -465,18 +436,12 @@ void ViewModel::update(float dt) {
     }
 }
 
-const std::string &ViewModel::currentSequence() const {
+const std::string& ViewModel::currentSequence() const {
     return seqName_;
 }
 
-void ViewModel::draw(SDL_Renderer *r,
-                     int w,
-                     int h,
-                     float pitch,
-                     float yaw,
-                     const cs::Vec3 &punch,
-                     int fov,
-                     const float *light) {
+void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, const cs::Vec3& punch,
+                     int fov, const float* light) {
     const float boost = kFlashGunLight * flashLight_;
     const float lr = std::min(1.f, (light ? light[0] : 1.f) + boost),
                 lg = std::min(1.f, (light ? light[1] : 1.f) + boost * 0.9f),
@@ -504,7 +469,7 @@ void ViewModel::draw(SDL_Renderer *r,
             const float fp = vm::focal(v);
             double sum[3] = {0, 0, 0};
             int n = 0;
-            for (const mdl::DrawVertex &d : mesh_.verts) {
+            for (const mdl::DrawVertex& d : mesh_.verts) {
                 const float pp[3] = {d.x, d.y, d.z};
                 float c[3];
                 for (int r = 0; r < 3; ++r) {
@@ -556,7 +521,7 @@ void ViewModel::draw(SDL_Renderer *r,
         }
     }
     vm::project(mesh_, pl, v, 0, tris_);
-    for (vm::STri &t : tris_) {
+    for (vm::STri& t : tris_) {
         for (int k = 0; k < 3; ++k) {
             t.v[k].x *= stretchX;
         }
@@ -566,7 +531,7 @@ void ViewModel::draw(SDL_Renderer *r,
     }
     drawFlash(r, pl, v);
 
-    const std::vector<mdl::Texture> &texs = cur_->model.textures();
+    const std::vector<mdl::Texture>& texs = cur_->model.textures();
     if (gpu_ && gpu_->ready()) {
         SDL_FlushRenderer(r);
         const float tint[3] = {lr, lg, lb};
@@ -576,7 +541,7 @@ void ViewModel::draw(SDL_Renderer *r,
     }
 
     float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    for (const vm::STri &t : tris_) {
+    for (const vm::STri& t : tris_) {
         for (int k = 0; k < 3; ++k) {
             minx = std::min(minx, t.v[k].x);
             maxx = std::max(maxx, t.v[k].x);
@@ -592,15 +557,15 @@ void ViewModel::draw(SDL_Renderer *r,
         return;
     }
     const float scale = h > kViewModelMaxLines ? float(kViewModelMaxLines) / float(h) : 1.f;
-    zr::Target &tg = layer_.target();
+    zr::Target& tg = layer_.target();
     tg.begin(rx, ry, rx2 - rx, ry2 - ry, scale);
     tg.setTint(lr, lg, lb);
     for (int pass = 0; pass < 2; ++pass) {
-        for (const vm::STri &t : tris_) {
+        for (const vm::STri& t : tris_) {
             if (t.tex < 0 || t.tex >= (int)texs.size()) {
                 continue;
             }
-            const mdl::Texture &mt = texs[t.tex];
+            const mdl::Texture& mt = texs[t.tex];
             const bool add = (mt.flags & mdl::NF_ADDITIVE) != 0;
             if (add != (pass == 1)) {
                 continue;
@@ -620,11 +585,11 @@ void ViewModel::draw(SDL_Renderer *r,
     layer_.present(r);
 }
 
-void ViewModel::drawFlash(SDL_Renderer *r, const vm::Placement &pl, const vm::View &v) {
+void ViewModel::drawFlash(SDL_Renderer* r, const vm::Placement& pl, const vm::View& v) {
     if (flash_.life <= 0.f || !cur_) {
         return;
     }
-    SpriteTex &st = sprites_[flash_.index];
+    SpriteTex& st = sprites_[flash_.index];
     if (flash_.frame >= (int)st.tex.size() || !st.tex[flash_.frame]) {
         return;
     }
@@ -643,7 +608,7 @@ void ViewModel::drawFlash(SDL_Renderer *r, const vm::Placement &pl, const vm::Vi
         return;
     }
     const float k = vm::focal(v) / c[0];
-    const spr::Frame &fr = st.spr.frames[flash_.frame];
+    const spr::Frame& fr = st.spr.frames[flash_.frame];
     const float sc = flash_.scale, th = flash_.roll * 0.01745329252f, ct = std::cos(th),
                 sn = std::sin(th);
     const float cx = v.w * 0.5f + (-c[1]) * k, cy = v.h * 0.5f - c[2] * k;

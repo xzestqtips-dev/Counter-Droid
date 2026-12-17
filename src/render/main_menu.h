@@ -23,18 +23,10 @@ struct MenuSettings {
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;
     bool invertY = false, rawInput = true;
     int gamma = ui::kDefaultLevel, bright = ui::kDefaultLevel;
-    int keys[ui::kNumBinds] = {SDL_SCANCODE_W,
-                               SDL_SCANCODE_S,
-                               SDL_SCANCODE_A,
-                               SDL_SCANCODE_D,
-                               SDL_SCANCODE_SPACE,
-                               SDL_SCANCODE_LCTRL,
-                               SDL_SCANCODE_LSHIFT,
-                               SDL_SCANCODE_E,
-                               SDL_SCANCODE_B,
-                               SDL_SCANCODE_G,
-                               SDL_SCANCODE_T,
-                               SDL_SCANCODE_V};
+    int keys[ui::kNumBinds] = {SDL_SCANCODE_W,      SDL_SCANCODE_S,     SDL_SCANCODE_A,
+                               SDL_SCANCODE_D,      SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL,
+                               SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E,     SDL_SCANCODE_B,
+                               SDL_SCANCODE_G,      SDL_SCANCODE_T,     SDL_SCANCODE_V};
     int res = ui::kDefaultRes, aspect = 0, stretch = 1;
     // Voice page (multiplayer only). volVoice = receive volume, micVol = transmit volume.
     bool voiceEnable = true, voicePtt = false, micBoost = false;
@@ -108,12 +100,10 @@ public:
         MicSens
     };
 
-    void setInGame(bool g) {
-        inGame_ = g;
-    }
+    void setInGame(bool g) { inGame_ = g; }
 
-    void loadResources(const std::string &assets);
-    void loadBackground(SDL_Renderer *r, const std::string &assets);
+    void loadResources(const std::string& assets);
+    void loadBackground(SDL_Renderer* r, const std::string& assets);
 
     void show(bool ct = false, int model = 0) {
         page_ = kMain;
@@ -123,7 +113,7 @@ public:
         fromPause_ = modelDirect_ = false;
     }
 
-    void setMaps(const std::vector<std::string> &m, const std::string &cur) {
+    void setMaps(const std::vector<std::string>& m, const std::string& cur) {
         maps_ = m;
         mapCur_ = 0;
         for (size_t i = 0; i < m.size(); ++i) {
@@ -133,120 +123,70 @@ public:
         }
     }
 
-    void setDroppable(const std::string &weaponName) {
-        dropName_ = weaponName;
-    }
+    void setDroppable(const std::string& weaponName) { dropName_ = weaponName; }
 
-    int pickedMap() const {
-        return mapPick_;
-    }
+    int pickedMap() const { return mapPick_; }
 
-    bool pickedCt() const {
-        return pickCt_;
-    }
+    bool pickedCt() const { return pickCt_; }
 
-    int pickedModel() const {
-        return pickModel_;
-    }
+    int pickedModel() const { return pickModel_; }
 
-    int previewModel() const {
-        return page_ == kModel ? (pickCt_ ? 4 : 0) + pickModel_ : -1;
-    }
+    int previewModel() const { return page_ == kModel ? (pickCt_ ? 4 : 0) + pickModel_ : -1; }
 
-    void setPreview(SDL_Texture *t) {
-        preview_ = t;
-    }
+    void setPreview(SDL_Texture* t) { preview_ = t; }
 
-    const MenuSettings &snapshot() const {
-        return snap_;
-    }
+    const MenuSettings& snapshot() const { return snap_; }
 
-    Setting setting() const {
-        return setting_;
-    }
+    Setting setting() const { return setting_; }
 
-    int settingDir() const {
-        return settingDirOut_;
-    }
+    int settingDir() const { return settingDirOut_; }
 
-    int settingAbs() const {
-        return settingAbs_;
-    }
+    int settingAbs() const { return settingAbs_; }
 
     // True while the Options > Voice page is showing (the mic test only runs there).
-    bool onVoicePage() const {
-        return page_ == kOptions && optTab_ == 7;
-    }
+    bool onVoicePage() const { return page_ == kOptions && optTab_ == 7; }
 
-    int bindIndex() const {
-        return bindIdxOut_;
-    }
+    int bindIndex() const { return bindIdxOut_; }
 
-    int bindScancode() const {
-        return bindKeyOut_;
-    }
+    int bindScancode() const { return bindKeyOut_; }
 
-    bool capturing() const {
-        return capturing_;
-    }
+    bool capturing() const { return capturing_; }
 
     Action onBindCode(int code);
 
-    void beginEdit(const std::string &cur) {
+    void beginEdit(const std::string& cur) {
         editing_ = true;
         edit_ = cur;
     }
 
-    bool editing() const {
-        return editing_;
-    }
+    bool editing() const { return editing_; }
 
-    const std::string &editedName() const {
-        return edit_;
-    }
+    const std::string& editedName() const { return edit_; }
 
-    void onText(const char *utf8);
+    void onText(const char* utf8);
 
-    bool lanRouter() const {
-        return lanRouter_;
-    }
+    bool lanRouter() const { return lanRouter_; }
 
-    const std::string &lanIp() const {
-        return ip_;
-    }
+    const std::string& lanIp() const { return ip_; }
 
-    bool hostLan() const {
-        return hostLan_;
-    }
+    bool hostLan() const { return hostLan_; }
 
-    void setLanIp(const std::string &ip) {
-        ip_ = ip;
-    }
+    void setLanIp(const std::string& ip) { ip_ = ip; }
 
-    void setNetInfo(const std::string &s) {
-        netInfo_ = s;
-    }
+    void setNetInfo(const std::string& s) { netInfo_ = s; }
 
-    void setStatus(const std::string &s) {
-        status_ = s;
-    }
+    void setStatus(const std::string& s) { status_ = s; }
 
-    bool editingIp() const {
-        return ipEditing_;
-    }
+    bool editingIp() const { return ipEditing_; }
 
-    int optionIndex() const {
-        return optIdx_;
-    }
+    int optionIndex() const { return optIdx_; }
 
-    int optionDir() const {
-        return optDirOut_;
-    }
+    int optionDir() const { return optDirOut_; }
 
     Action onKey(SDL_Scancode sc);
     void onMove(float px, float py);
     Action onTap(float px, float py);
-    void draw(SDL_Renderer *r, int w, int h, float dt, const MenuSettings &s);
+    void draw(SDL_Renderer* r, int w, int h, float dt, const MenuSettings& s);
 
 private:
     enum Page {
@@ -270,16 +210,14 @@ private:
     std::string ip_ = "192.168.43.1", ipEdit_, status_, netInfo_;
     bool hostLan_ = false;
     int mode_ = 0;
-    int modeOptions(int *out) const;
+    int modeOptions(int* out) const;
 
     int modeOptCount() const {
         int t[gm::kNumOptions];
         return modeOptions(t);
     }
 
-    int modeNextRow() const {
-        return 5 + modeOptCount();
-    }
+    int modeNextRow() const { return 5 + modeOptCount(); }
 
     int optIdx_ = 0, optDir_ = 1, optDirOut_ = 1;
 
@@ -295,7 +233,7 @@ private:
     int optTab_ = 0, optItemCount() const;
     MenuSettings snap_;
     bool haveSnap_ = false;
-    void drawOptions(SDL_Renderer *r, int w, int h, int u, const MenuSettings &s);
+    void drawOptions(SDL_Renderer* r, int w, int h, int u, const MenuSettings& s);
     Action closeOptions(bool cancel);
     int page_ = kMain, sel_ = 0;
     bool inGame_ = false, pickCt_ = false, appliedCt_ = false;
@@ -304,12 +242,12 @@ private:
     std::vector<std::string> maps_;
     int mapCur_ = 0, mapPick_ = 0;
     std::string dropName_;
-    int pauseRows(int *out) const;
+    int pauseRows(int* out) const;
     int pauseRowOf(int id) const;
     int pickModel_ = 0;
-    SDL_Texture *preview_ = nullptr;
+    SDL_Texture* preview_ = nullptr;
     float t_ = 0;
-    SDL_Texture *bg_ = nullptr;
+    SDL_Texture* bg_ = nullptr;
 
     struct GameItem {
         std::string label;

@@ -11,54 +11,30 @@ namespace vm {
 float gunOffsetRight(cs::Id id) {
     using I = cs::Id;
     switch (id) {
-    case I::Glock18:
-        return -4.55f;
-    case I::USP:
-        return -4.64f;
-    case I::P228:
-        return -4.65f;
-    case I::Deagle:
-        return -4.71f;
-    case I::FiveSeven:
-        return -4.84f;
-    case I::M3:
-        return -5.03f;
-    case I::XM1014:
-        return -5.82f;
-    case I::MAC10:
-        return -5.05f;
-    case I::TMP:
-        return -6.47f;
-    case I::MP5N:
-        return -5.53f;
-    case I::UMP45:
-        return -5.53f;
-    case I::P90:
-        return -4.32f;
-    case I::Scout:
-        return -5.14f;
-    case I::AWP:
-        return -6.02f;
-    case I::Famas:
-        return -4.84f;
-    case I::AUG:
-        return -6.02f;
-    case I::M4A1:
-        return -7.0f;
-    case I::SG550:
-        return -7.11f;
-    case I::AK47:
-        return -6.79f;
-    case I::G3SG1:
-        return -6.19f;
-    case I::SG552:
-        return -5.27f;
-    case I::Galil:
-        return -4.78f;
-    case I::M249:
-        return -5.13f;
-    default:
-        return 0.f;
+    case I::Glock18: return -4.55f;
+    case I::USP: return -4.64f;
+    case I::P228: return -4.65f;
+    case I::Deagle: return -4.71f;
+    case I::FiveSeven: return -4.84f;
+    case I::M3: return -5.03f;
+    case I::XM1014: return -5.82f;
+    case I::MAC10: return -5.05f;
+    case I::TMP: return -6.47f;
+    case I::MP5N: return -5.53f;
+    case I::UMP45: return -5.53f;
+    case I::P90: return -4.32f;
+    case I::Scout: return -5.14f;
+    case I::AWP: return -6.02f;
+    case I::Famas: return -4.84f;
+    case I::AUG: return -6.02f;
+    case I::M4A1: return -7.0f;
+    case I::SG550: return -7.11f;
+    case I::AK47: return -6.79f;
+    case I::G3SG1: return -6.19f;
+    case I::SG552: return -5.27f;
+    case I::Galil: return -4.78f;
+    case I::M249: return -5.13f;
+    default: return 0.f;
     }
 }
 
@@ -82,11 +58,11 @@ void angleVectors(float pitch, float yaw, float roll, float f[3], float r[3], fl
     u[2] = cr * cp;
 }
 
-static float dot(const float *a, const float *b) {
+static float dot(const float* a, const float* b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3 &punch, bool rightHand) {
+Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bool rightHand) {
     float fc[3], rc[3], uc[3], fg[3], rg[3], ug[3];
     angleVectors(pitch + punch.x, yaw + punch.y, punch.z, fc, rc, uc);
     angleVectors(pitch, yaw, 0.f, fg, rg, ug);
@@ -141,27 +117,19 @@ struct CV {
     float x, y, z, u, v, s, cu, cv;
 };
 
-CV lerp(const CV &a, const CV &b, float t) {
-    return {a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-            a.u + (b.u - a.u) * t,
-            a.v + (b.v - a.v) * t,
-            a.s + (b.s - a.s) * t,
-            a.cu + (b.cu - a.cu) * t,
-            a.cv + (b.cv - a.cv) * t};
+CV lerp(const CV& a, const CV& b, float t) {
+    return {a.x + (b.x - a.x) * t,    a.y + (b.y - a.y) * t,   a.z + (b.z - a.z) * t,
+            a.u + (b.u - a.u) * t,    a.v + (b.v - a.v) * t,   a.s + (b.s - a.s) * t,
+            a.cu + (b.cu - a.cu) * t, a.cv + (b.cv - a.cv) * t};
 }
 } // namespace
 
-float focal(const View &v) {
+float focal(const View& v) {
     return std::min(float(v.w), v.h * 4.f / 3.f) * 0.5f / std::tan(v.fov * 0.5f * 0.01745329252f);
 }
 
-void project(const mdl::MeshBuffer &mesh,
-             const Placement &pl,
-             const View &v,
-             int cull,
-             std::vector<STri> &out) {
+void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, int cull,
+             std::vector<STri>& out) {
     out.clear();
     const float near = 1.f;
     const float f = focal(v);
@@ -169,7 +137,7 @@ void project(const mdl::MeshBuffer &mesh,
     const float Ln = std::sqrt(dot(L, L));
     std::vector<CV> cv(mesh.verts.size());
     for (size_t i = 0; i < mesh.verts.size(); ++i) {
-        const mdl::DrawVertex &d = mesh.verts[i];
+        const mdl::DrawVertex& d = mesh.verts[i];
         const float p[3] = {d.x, d.y, d.z}, n[3] = {d.nx, d.ny, d.nz};
         float c[3], nc[3];
         for (int r = 0; r < 3; ++r) {
@@ -187,8 +155,8 @@ void project(const mdl::MeshBuffer &mesh,
                  (-nc[1] + 1.f) * 0.5f,
                  (nc[2] + 1.f) * 0.5f};
     }
-    auto emit = [&](const CV &a, const CV &b, const CV &c, int tex) {
-        const CV *q[3] = {&a, &b, &c};
+    auto emit = [&](const CV& a, const CV& b, const CV& c, int tex) {
+        const CV* q[3] = {&a, &b, &c};
         STri t;
         t.tex = tex;
         t.depth = (a.x + b.x + c.x) / 3.f;
@@ -207,11 +175,11 @@ void project(const mdl::MeshBuffer &mesh,
         }
         out.push_back(t);
     };
-    for (const mdl::DrawBatch &b : mesh.batches) {
+    for (const mdl::DrawBatch& b : mesh.batches) {
         for (uint32_t i = 0; i + 2 < b.count; i += 3) {
             CV tri[3] = {cv[b.first + i], cv[b.first + i + 1], cv[b.first + i + 2]};
             if (b.flags & mdl::NF_CHROME) {
-                for (CV &q : tri) {
+                for (CV& q : tri) {
                     q.u = q.cu;
                     q.v = q.cv;
                 }
@@ -219,8 +187,8 @@ void project(const mdl::MeshBuffer &mesh,
             CV poly[4];
             int n = 0;
             for (int k = 0; k < 3; ++k) {
-                const CV &a = tri[k];
-                const CV &c = tri[(k + 1) % 3];
+                const CV& a = tri[k];
+                const CV& c = tri[(k + 1) % 3];
                 bool ain = a.x >= near, cin = c.x >= near;
                 if (ain) {
                     poly[n++] = a;

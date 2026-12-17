@@ -13,16 +13,16 @@ namespace fs = std::filesystem;
 namespace csui {
 
 static std::string lower(std::string s) {
-    for (auto &c : s) {
+    for (auto& c : s) {
         c = (char)tolower((unsigned char)c);
     }
     return s;
 }
 
 // ---------------- KV ----------------
-const KV *KV::find(const std::string &k) const {
+const KV* KV::find(const std::string& k) const {
     std::string lk = lower(k);
-    for (auto &c : kids) {
+    for (auto& c : kids) {
         if (lower(c.key) == lk) {
             return &c;
         }
@@ -30,23 +30,22 @@ const KV *KV::find(const std::string &k) const {
     return nullptr;
 }
 
-std::string KV::str(const std::string &k, const std::string &def) const {
-    auto *c = find(k);
+std::string KV::str(const std::string& k, const std::string& def) const {
+    auto* c = find(k);
     return c ? c->value : def;
 }
 
-int KV::num(const std::string &k, int def) const {
-    auto *c = find(k);
+int KV::num(const std::string& k, int def) const {
+    auto* c = find(k);
     return c ? atoi(c->value.c_str()) : def;
 }
 
 namespace {
 struct Lexer {
-    const std::string &s;
+    const std::string& s;
     size_t i = 0;
 
-    explicit Lexer(const std::string &t) : s(t) {
-    }
+    explicit Lexer(const std::string& t) : s(t) {}
 
     void skip() {
         for (;;) {
@@ -64,7 +63,7 @@ struct Lexer {
     }
 
     // token kinds: 0 eof, 1 string, 2 '{', 3 '}'
-    int next(std::string &out) {
+    int next(std::string& out) {
         skip();
         if (i >= s.size()) {
             return 0;
@@ -101,7 +100,7 @@ struct Lexer {
     }
 };
 
-bool parseBlock(Lexer &lx, KV &parent, bool top) {
+bool parseBlock(Lexer& lx, KV& parent, bool top) {
     std::string key, val;
     for (;;) {
         int t = lx.next(key);
@@ -144,7 +143,7 @@ bool parseBlock(Lexer &lx, KV &parent, bool top) {
 }
 } // namespace
 
-bool ParseKV(const std::string &text, KV &root) {
+bool ParseKV(const std::string& text, KV& root) {
     std::string t = text;
     if (t.size() >= 3 && (uint8_t)t[0] == 0xEF && (uint8_t)t[1] == 0xBB && (uint8_t)t[2] == 0xBF) {
         t.erase(0, 3);
@@ -162,7 +161,7 @@ void SetReadFn(ReadFn fn) {
     g_read = std::move(fn);
 }
 
-std::string ResolvePath(const std::string &path) {
+std::string ResolvePath(const std::string& path) {
     std::string p = path;
     std::replace(p.begin(), p.end(), '\\', '/');
     fs::path cur = (!p.empty() && p[0] == '/') ? fs::path("/") : fs::path(".");
@@ -179,7 +178,7 @@ std::string ResolvePath(const std::string &path) {
             continue;
         }
         bool found = false;
-        for (auto &e : fs::directory_iterator(cur, ec)) {
+        for (auto& e : fs::directory_iterator(cur, ec)) {
             if (lower(e.path().filename().string()) == lower(part)) {
                 cur = e.path();
                 found = true;
@@ -193,7 +192,7 @@ std::string ResolvePath(const std::string &path) {
     return cur.string();
 }
 
-bool ReadFile(const std::string &path, std::string &out) {
+bool ReadFile(const std::string& path, std::string& out) {
     if (g_read) {
         return g_read(path, out);
     }
@@ -212,34 +211,34 @@ bool ReadFile(const std::string &path, std::string &out) {
 }
 
 // ---------------- scheme ----------------
-bool Scheme::Load(const std::string &path) {
+bool Scheme::Load(const std::string& path) {
     std::string txt;
     KV root;
     if (!ReadFile(path, txt) || !ParseKV(txt, root) || root.kids.empty()) {
         return false;
     }
-    const KV &s = root.kids[0];
-    if (auto *c = s.find("Colors")) {
-        for (auto &e : c->kids) {
+    const KV& s = root.kids[0];
+    if (auto* c = s.find("Colors")) {
+        for (auto& e : c->kids) {
             int r = 255, g = 255, b = 255, a = 255;
             if (sscanf(e.value.c_str(), "%d %d %d %d", &r, &g, &b, &a) >= 3) {
                 colors_[lower(e.key)] = Color{(uint8_t)r, (uint8_t)g, (uint8_t)b, (uint8_t)a};
             }
         }
     }
-    if (auto *f = s.find("Fonts")) {
+    if (auto* f = s.find("Fonts")) {
         fonts_ = *f;
     }
     return true;
 }
 
-Color Scheme::GetColor(const std::string &n, Color def) const {
+Color Scheme::GetColor(const std::string& n, Color def) const {
     auto it = colors_.find(lower(n));
     return it == colors_.end() ? def : it->second;
 }
 
-int Scheme::FontTall(const std::string &font, int screenH) const {
-    const KV *f = fonts_.find(font.empty() ? "Default" : font);
+int Scheme::FontTall(const std::string& font, int screenH) const {
+    const KV* f = fonts_.find(font.empty() ? "Default" : font);
     if (!f) {
         f = fonts_.find("Default");
     }
@@ -247,7 +246,7 @@ int Scheme::FontTall(const std::string &font, int screenH) const {
         return 14;
     }
     int best = 14;
-    for (auto &e : f->kids) {
+    for (auto& e : f->kids) {
         int lo = 0, hi = 99999;
         sscanf(e.str("yres").c_str(), "%d %d", &lo, &hi);
         int tall = e.num("tall", 14);
@@ -260,7 +259,7 @@ int Scheme::FontTall(const std::string &font, int screenH) const {
 }
 
 // ---------------- localization ----------------
-static void appendUtf8(std::string &o, uint32_t cp) {
+static void appendUtf8(std::string& o, uint32_t cp) {
     if (cp < 0x80) {
         o += (char)cp;
     } else if (cp < 0x800) {
@@ -278,7 +277,7 @@ static void appendUtf8(std::string &o, uint32_t cp) {
     }
 }
 
-static std::string utf16leToUtf8(const std::string &in) {
+static std::string utf16leToUtf8(const std::string& in) {
     std::string o;
     for (size_t i = 2; i + 1 < in.size(); i += 2) { // skip BOM
         uint32_t u = (uint8_t)in[i] | ((uint8_t)in[i + 1] << 8);
@@ -292,7 +291,7 @@ static std::string utf16leToUtf8(const std::string &in) {
     return o;
 }
 
-bool Localizer::Load(const std::string &path) {
+bool Localizer::Load(const std::string& path) {
     std::string txt, u8;
     KV root;
     if (!ReadFile(path, txt)) {
@@ -304,29 +303,29 @@ bool Localizer::Load(const std::string &path) {
     if (!ParseKV(u8, root) || root.kids.empty()) {
         return false;
     }
-    const KV *t = root.kids[0].find("Tokens");
+    const KV* t = root.kids[0].find("Tokens");
     if (!t) {
         return false;
     }
-    for (auto &e : t->kids) {
+    for (auto& e : t->kids) {
         tokens_[lower(e.key)] = e.value;
     }
     return true;
 }
 
-std::string Localizer::Get(const std::string &token) const {
+std::string Localizer::Get(const std::string& token) const {
     std::string k = (!token.empty() && token[0] == '#') ? token.substr(1) : token;
     auto it = tokens_.find(lower(k));
     return it == tokens_.end() ? token : it->second;
 }
 
-std::string Localizer::Resolve(const std::string &s) const {
+std::string Localizer::Resolve(const std::string& s) const {
     return (!s.empty() && s[0] == '#') ? Get(s) : s;
 }
 
 void Localizer::AddFallbacks() {
     // Written by us: the real strings are inside GameUI.dll / valve_english.txt. Loaded files win.
-    static const char *kv[][2] = {{"gameui_gamemenu_resumegame", "RESUME GAME"},
+    static const char* kv[][2] = {{"gameui_gamemenu_resumegame", "RESUME GAME"},
                                   {"gameui_gamemenu_disconnect", "DISCONNECT"},
                                   {"gameui_gamemenu_playerlist", "PLAYER LIST"},
                                   {"gameui_gamemenu_randomserver", "RANDOM SERVER"},
@@ -334,12 +333,12 @@ void Localizer::AddFallbacks() {
                                   {"gameui_gamemenu_findservers", "FIND SERVERS"},
                                   {"gameui_gamemenu_options", "OPTIONS"},
                                   {"gameui_gamemenu_quit", "QUIT"}};
-    for (auto &e : kv) {
+    for (auto& e : kv) {
         tokens_.emplace(e[0], e[1]);
     }
 }
 
-bool Context::Init(const std::string &gameRoot, const std::string &language) {
+bool Context::Init(const std::string& gameRoot, const std::string& language) {
     root = gameRoot;
     if (!root.empty() && root.back() != '/') {
         root += '/';
@@ -354,7 +353,7 @@ bool Context::Init(const std::string &gameRoot, const std::string &language) {
 }
 
 // ---------------- page ----------------
-static float parseCoord(const std::string &v, float parent, bool isSize) {
+static float parseCoord(const std::string& v, float parent, bool isSize) {
     if (v.empty()) {
         return 0;
     }
@@ -371,7 +370,7 @@ static float parseCoord(const std::string &v, float parent, bool isSize) {
     return (float)atof(v.c_str());
 }
 
-static Align parseAlign(const std::string &s) {
+static Align parseAlign(const std::string& s) {
     std::string l = lower(s);
     if (l.find("east") != std::string::npos) {
         return Align::East;
@@ -382,7 +381,7 @@ static Align parseAlign(const std::string &s) {
     return Align::Center;
 }
 
-static Widget makeWidget(const Context &ctx, const KV &e, float pw, float ph) {
+static Widget makeWidget(const Context& ctx, const KV& e, float pw, float ph) {
     Widget w;
     w.name = e.key;
     w.type = e.str("ControlName", "Panel");
@@ -394,7 +393,7 @@ static Widget makeWidget(const Context &ctx, const KV &e, float pw, float ph) {
     w.enabled = e.num("enabled", 1) != 0;
     std::string
         label; // Classmenu files repeat labelText (empty first): the last non-empty one counts
-    for (const KV &k : e.kids) {
+    for (const KV& k : e.kids) {
         if (lower(k.key) == "labeltext" && !k.value.empty()) {
             label = k.value;
         }
@@ -428,13 +427,13 @@ static Widget makeWidget(const Context &ctx, const KV &e, float pw, float ph) {
     return w;
 }
 
-bool Page::Load(Context &ctx, const std::string &resPath, const std::string &teamSuffix) {
+bool Page::Load(Context& ctx, const std::string& resPath, const std::string& teamSuffix) {
     ctx_ = &ctx;
     menuMode_ = false;
     Reset();
     std::string txt, path = ctx.root + resPath;
     std::string rp = resPath;
-    auto tryRead = [&](const std::string &p) { return ReadFile(ctx.root + p, txt); };
+    auto tryRead = [&](const std::string& p) { return ReadFile(ctx.root + p, txt); };
     size_t dot = rp.rfind(".res");
     bool ok = false;
     if (!teamSuffix.empty() &&
@@ -451,11 +450,11 @@ bool Page::Load(Context &ctx, const std::string &resPath, const std::string &tea
     if (!ParseKV(txt, file) || file.kids.empty()) {
         return false;
     }
-    const KV &top = file.kids[0];
+    const KV& top = file.kids[0];
     // Find a root container (Frame / WizardSubPanel / WizardPanel) named like a child; the rest are
     // its children.
-    const KV *rootKV = nullptr;
-    for (auto &e : top.kids) {
+    const KV* rootKV = nullptr;
+    for (auto& e : top.kids) {
         std::string t = e.str("ControlName");
         if (t == "Frame" || t == "WizardSubPanel" || t == "WizardPanel") {
             rootKV = &e;
@@ -472,7 +471,7 @@ bool Page::Load(Context &ctx, const std::string &resPath, const std::string &tea
         root_.name = top.key;
         root_.local = {0, 0, 640, 480};
     }
-    for (auto &e : top.kids) {
+    for (auto& e : top.kids) {
         if (&e == rootKV || !e.section) {
             continue;
         }
@@ -490,7 +489,7 @@ bool Page::Load(Context &ctx, const std::string &resPath, const std::string &tea
     return true;
 }
 
-bool Page::LoadBackground(Context &ctx) {
+bool Page::LoadBackground(Context& ctx) {
     bg_.clear();
     std::string txt;
     if (!ReadFile(ctx.root + "resource/BackgroundLayout.txt", txt)) {
@@ -512,7 +511,7 @@ bool Page::LoadBackground(Context &ctx) {
     return !bg_.empty();
 }
 
-bool Page::LoadGameMenu(Context &ctx, bool inGame, bool singlePlayer, bool uppercase) {
+bool Page::LoadGameMenu(Context& ctx, bool inGame, bool singlePlayer, bool uppercase) {
     ctx_ = &ctx;
     menuMode_ = true;
     Reset();
@@ -523,20 +522,19 @@ bool Page::LoadGameMenu(Context &ctx, bool inGame, bool singlePlayer, bool upper
         file.kids.empty()) {
         return false;
     }
-    std::vector<const KV *> items;
-    for (auto &e : file.kids[0].kids) {
+    std::vector<const KV*> items;
+    for (auto& e : file.kids[0].kids) {
         if (e.section) {
             items.push_back(&e);
         }
     }
-    std::sort(items.begin(), items.end(), [](const KV *a, const KV *b) {
-        return atoi(a->key.c_str()) < atoi(b->key.c_str());
-    });
+    std::sort(items.begin(), items.end(),
+              [](const KV* a, const KV* b) { return atoi(a->key.c_str()) < atoi(b->key.c_str()); });
     root_.type = "Panel";
     root_.local = {0, 0, 640, 480};
     float y = 0;
     bool lastSpacer = true;
-    for (auto *it : items) {
+    for (auto* it : items) {
         if (it->num("OnlyInGame") && !inGame) {
             continue;
         }
@@ -559,7 +557,7 @@ bool Page::LoadGameMenu(Context &ctx, bool inGame, bool singlePlayer, bool upper
         w.text = ctx.loc.Resolve(label);
         w.command = it->str("command");
         if (uppercase) {
-            for (auto &ch : w.text) {
+            for (auto& ch : w.text) {
                 ch = (char)toupper((unsigned char)ch);
             }
         }
@@ -573,7 +571,7 @@ bool Page::LoadGameMenu(Context &ctx, bool inGame, bool singlePlayer, bool upper
     if (top < 100) {
         top = 100; // plain text block, bottom-left, just above the logo
     }
-    for (auto &k : root_.kids) {
+    for (auto& k : root_.kids) {
         k.local.y += top;
     }
     Widget logo;
@@ -585,12 +583,12 @@ bool Page::LoadGameMenu(Context &ctx, bool inGame, bool singlePlayer, bool upper
     return true;
 }
 
-static void
-layoutRec(Widget &w, float ox, float oy, float s, float offX, const Context &ctx, int sh) {
+static void layoutRec(Widget& w, float ox, float oy, float s, float offX, const Context& ctx,
+                      int sh) {
     w.abs = {ox + w.local.x, oy + w.local.y, w.local.w, w.local.h};
     w.screen = {offX + w.abs.x * s, w.abs.y * s, w.abs.w * s, w.abs.h * s};
     w.fontPx = ctx.scheme.FontTall(w.font, sh);
-    for (auto &k : w.kids) {
+    for (auto& k : w.kids) {
         layoutRec(k, w.abs.x, w.abs.y, s, offX, ctx, sh);
     }
 }
@@ -602,11 +600,11 @@ void Page::Layout(int sw, int sh) {
     layoutRec(root_, 0, 0, s, offX, *ctx_, sh);
 }
 
-static void moneyRec(Widget &w, int money) {
+static void moneyRec(Widget& w, int money) {
     if (w.hasCost) {
         w.enabled = w.cost <= money;
     }
-    for (auto &k : w.kids) {
+    for (auto& k : w.kids) {
         moneyRec(k, money);
     }
 }
@@ -618,7 +616,7 @@ void Page::SetMoney(int m) {
 // ---------------- interactive controls ----------------
 static const float kReadoutW = 38; // virtual units reserved right of a slider track for its value
 
-static float quant(const Widget &w, float v) {
+static float quant(const Widget& w, float v) {
     v = std::max(w.vmin, std::min(w.vmax, v));
     if (w.step > 0) {
         v = w.vmin + std::floor((v - w.vmin) / w.step + 0.5f) * w.step;
@@ -643,7 +641,7 @@ static std::string fmtNum(float v, float step) {
     return s;
 }
 
-static std::string valueOf(const Widget &w) {
+static std::string valueOf(const Widget& w) {
     if (w.type == "Slider") {
         return fmtNum(quant(w, w.val), w.step > 0 ? w.step : 0.001f);
     }
@@ -662,7 +660,7 @@ static Color dimOf(Color c) {
     return Color{(uint8_t)(c.r / 2), (uint8_t)(c.g / 2), (uint8_t)(c.b / 2), 255};
 }
 
-static std::string tail(const std::string &s, size_t maxChars) { // last maxChars UTF-8 characters
+static std::string tail(const std::string& s, size_t maxChars) { // last maxChars UTF-8 characters
     size_t n = 0, i = s.size();
     while (i > 0 && n < maxChars) {
         i--;
@@ -679,24 +677,17 @@ struct Pal {
     bool classic;
 };
 
-static Pal palOf(const Context &c) {
+static Pal palOf(const Context& c) {
     if (c.classicWindows) { // Windows 98 / classic theme
-        return {{192, 192, 192, 255},
-                {255, 255, 255, 255},
-                {128, 128, 128, 255},
-                {255, 255, 255, 255},
-                {0, 0, 0, 255},
-                {0, 0, 0, 255},
-                {128, 128, 128, 255},
-                {0, 0, 128, 255},
-                {255, 255, 255, 255},
-                {0, 0, 0, 255},
-                {255, 255, 255, 255},
-                {0, 0, 128, 255},
-                {16, 132, 208, 255},
-                true};
+        return {{192, 192, 192, 255}, {255, 255, 255, 255},
+                {128, 128, 128, 255}, {255, 255, 255, 255},
+                {0, 0, 0, 255},       {0, 0, 0, 255},
+                {128, 128, 128, 255}, {0, 0, 128, 255},
+                {255, 255, 255, 255}, {0, 0, 0, 255},
+                {255, 255, 255, 255}, {0, 0, 128, 255},
+                {16, 132, 208, 255},  true};
     }
-    const Scheme &s = c.gameui; // Steam-era GameUI (SourceScheme) olive look
+    const Scheme& s = c.gameui; // Steam-era GameUI (SourceScheme) olive look
     return {s.GetColor("BgColor", {76, 88, 68, 255}),
             s.GetColor("BorderBright", {136, 145, 128, 255}),
             s.GetColor("BorderDark", {40, 46, 34, 255}),
@@ -713,7 +704,7 @@ static Pal palOf(const Context &c) {
             false};
 }
 
-static void bevel(Renderer &r, Rect b, float t, Color tl, Color br) {
+static void bevel(Renderer& r, Rect b, float t, Color tl, Color br) {
     r.FillRect({b.x, b.y, b.w, t}, tl);
     r.FillRect({b.x, b.y, t, b.h}, tl);
     r.FillRect({b.x, b.y + b.h - t, b.w, t}, br);
@@ -724,7 +715,7 @@ static Rect inset(Rect b, float d) {
     return {b.x + d, b.y + d, b.w - 2 * d, b.h - 2 * d};
 }
 
-static void raised(Renderer &r, Rect b, float t, const Pal &p, bool down = false) {
+static void raised(Renderer& r, Rect b, float t, const Pal& p, bool down = false) {
     r.FillRect(b, p.bg);
     if (!p.classic) {
         bevel(r, b, t, down ? p.lo : p.hi, down ? p.hi : p.lo);
@@ -740,7 +731,7 @@ static void raised(Renderer &r, Rect b, float t, const Pal &p, bool down = false
     bevel(r, inset(b, t), t, p.hi, p.lo);
 }
 
-static void sunken(Renderer &r, Rect b, float t, const Pal &p, Color fill) {
+static void sunken(Renderer& r, Rect b, float t, const Pal& p, Color fill) {
     r.FillRect(b, fill);
     if (!p.classic) {
         bevel(r, b, t, p.lo, p.hi);
@@ -750,13 +741,13 @@ static void sunken(Renderer &r, Rect b, float t, const Pal &p, Color fill) {
     bevel(r, inset(b, t), t, {0, 0, 0, 255}, {223, 223, 223, 255});
 }
 
-static void etched(Renderer &r, Rect b, float t, const Pal &p) {
+static void etched(Renderer& r, Rect b, float t, const Pal& p) {
     bevel(r, b, t, p.classic ? p.lo : p.hi, p.classic ? p.hi : p.lo);
     bevel(r, inset(b, t), t, p.classic ? p.hi : p.lo, p.classic ? p.lo : p.hi);
 }
 
-static void
-checkMark(Renderer &r, Rect b, float t, Color c) { // two strokes: short down-right, long up-right
+static void checkMark(Renderer& r, Rect b, float t,
+                      Color c) { // two strokes: short down-right, long up-right
     float u = b.w / 10;
     for (int i = 0; i < 3; i++) {
         r.FillRect({b.x + u * (2 + i), b.y + u * (4.5f + i), t * 1.6f, t * 1.6f}, c);
@@ -766,7 +757,7 @@ checkMark(Renderer &r, Rect b, float t, Color c) { // two strokes: short down-ri
     }
 }
 
-static void arrowDown(Renderer &r, Rect b, float t, Color c, bool up) {
+static void arrowDown(Renderer& r, Rect b, float t, Color c, bool up) {
     float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
     for (int i = 0; i < 4; i++) {
         float w = (7 - 2 * i) * t;
@@ -774,7 +765,7 @@ static void arrowDown(Renderer &r, Rect b, float t, Color c, bool up) {
     }
 }
 
-static void drawControl(const Widget &w, Renderer &r, const Context &c) {
+static void drawControl(const Widget& w, Renderer& r, const Context& c) {
     Pal p = palOf(c);
     float sc = w.abs.h > 0 ? w.screen.h / w.abs.h : 1;
     float t = std::max(1.f, std::floor(sc * 0.75f + 0.5f)); // bevel thickness in pixels
@@ -783,16 +774,15 @@ static void drawControl(const Widget &w, Renderer &r, const Context &c) {
         if (!p.classic) {
             bevel(r, inset(w.screen, t), t, p.hi, p.lo);
         }
-        Rect tb{
-            w.screen.x + 4 * sc, w.screen.y + 4 * sc, w.screen.w - 8 * sc, 18 * sc}; // title bar
+        Rect tb{w.screen.x + 4 * sc, w.screen.y + 4 * sc, w.screen.w - 8 * sc,
+                18 * sc}; // title bar
         if (p.classic) {
             int n = 48;
             for (int i = 0; i < n; i++) { // left-to-right gradient
                 float f = (float)i / (n - 1);
                 Color g{(uint8_t)(p.title0.r + (p.title1.r - p.title0.r) * f),
                         (uint8_t)(p.title0.g + (p.title1.g - p.title0.g) * f),
-                        (uint8_t)(p.title0.b + (p.title1.b - p.title0.b) * f),
-                        255};
+                        (uint8_t)(p.title0.b + (p.title1.b - p.title0.b) * f), 255};
                 r.FillRect({tb.x + tb.w * i / n, tb.y, tb.w / n + 1, tb.h}, g);
             }
         }
@@ -834,19 +824,16 @@ static void drawControl(const Widget &w, Renderer &r, const Context &c) {
         Rect groove{w.screen.x, cy - t * 2, tw, t * 4};
         bevel(r, groove, t, p.lo, p.hi);
         if (p.classic) {
-            bevel(
-                r, inset(groove, t), t, {0, 0, 0, 255}, {223, 223, 223, 255}); // thin sunken groove
+            bevel(r, inset(groove, t), t, {0, 0, 0, 255},
+                  {223, 223, 223, 255}); // thin sunken groove
         }
         float thw = w.screen.h * 0.36f, thh = w.screen.h * 0.78f;
         raised(r, {w.screen.x + tw * f - thw * 0.5f, cy - thh * 0.5f, thw, thh}, t, p, w.down);
         std::string txt = w.pct
                               ? std::to_string((int)std::floor(quant(w, w.val) * 100 + 0.5f)) + "%"
                               : fmtNum(quant(w, w.val), w.step > 0 ? w.step : 0.001f);
-        r.DrawText(txt,
-                   {w.screen.x + tw, w.screen.y, w.screen.w - tw, w.screen.h},
-                   Align::East,
-                   p.text,
-                   w.fontPx);
+        r.DrawText(txt, {w.screen.x + tw, w.screen.y, w.screen.w - tw, w.screen.h}, Align::East,
+                   p.text, w.fontPx);
     } else if (w.type == "ComboBox") {
         sunken(r, w.screen, t, p, p.list);
         float bw = w.screen.h - 2 * t;
@@ -875,11 +862,11 @@ static void drawControl(const Widget &w, Renderer &r, const Context &c) {
     }
 }
 
-static void drawRec(const Widget &w, Renderer &r, const Context &c, bool isRoot) {
+static void drawRec(const Widget& w, Renderer& r, const Context& c, bool isRoot) {
     if (!w.visible) {
         return;
     }
-    const Scheme &s = c.scheme;
+    const Scheme& s = c.scheme;
     Color fg = s.GetColor(w.bright ? "BrightControlText" : "ControlText", {255, 176, 0, 255});
     if (w.type == "Frame" || w.type == "WizardSubPanel" || w.type == "WizardPanel") {
         if (isRoot && w.type == "Frame") {
@@ -927,24 +914,18 @@ static void drawRec(const Widget &w, Renderer &r, const Context &c, bool isRoot)
     } else {
         drawControl(w, r, c);
     }
-    for (auto &k : w.kids) {
+    for (auto& k : w.kids) {
         drawRec(k, r, c, false);
     }
 }
 
-static std::string itemImage(const std::string &cmd) { // buy command -> gfx/vgui file name
-    static const char *m[][2] = {{"deagle", "deserteagle"},
-                                 {"fn57", "fiveseven"},
-                                 {"glock", "glock18"},
-                                 {"usp", "usp45"},
-                                 {"flash", "flashbang"},
-                                 {"hegren", "hegrenade"},
-                                 {"sgren", "smokegrenade"},
-                                 {"vest", "kevlar"},
-                                 {"vesthelm", "kevlar_helmet"},
-                                 {"nvg", "nightvision"},
-                                 {"nvgs", "nightvision"}};
-    for (auto &e : m) {
+static std::string itemImage(const std::string& cmd) { // buy command -> gfx/vgui file name
+    static const char* m[][2] = {
+        {"deagle", "deserteagle"}, {"fn57", "fiveseven"},  {"glock", "glock18"},
+        {"usp", "usp45"},          {"flash", "flashbang"}, {"hegren", "hegrenade"},
+        {"sgren", "smokegrenade"}, {"vest", "kevlar"},     {"vesthelm", "kevlar_helmet"},
+        {"nvg", "nightvision"},    {"nvgs", "nightvision"}};
+    for (auto& e : m) {
         if (lower(cmd) == e[0]) {
             return e[1];
         }
@@ -952,16 +933,12 @@ static std::string itemImage(const std::string &cmd) { // buy command -> gfx/vgu
     return cmd;
 }
 
-static std::string itemDescToken(const std::string &cmd) {
-    static const char *m[][2] = {{"vest", "Kevlar"},
-                                 {"vesthelm", "KevlarHelmet"},
-                                 {"nvgs", "Nightvision"},
-                                 {"shield", "Shield"},
-                                 {"sgren", "SmokeGrenade"},
-                                 {"defuser", "Defuser"},
-                                 {"flash", "Flashbang"},
-                                 {"hegren", "HEGrenade"}};
-    for (auto &e : m) {
+static std::string itemDescToken(const std::string& cmd) {
+    static const char* m[][2] = {{"vest", "Kevlar"},        {"vesthelm", "KevlarHelmet"},
+                                 {"nvgs", "Nightvision"},   {"shield", "Shield"},
+                                 {"sgren", "SmokeGrenade"}, {"defuser", "Defuser"},
+                                 {"flash", "Flashbang"},    {"hegren", "HEGrenade"}};
+    for (auto& e : m) {
         if (lower(cmd) == e[0]) {
             return std::string("Cstrike_") + e[1] + "Description";
         }
@@ -969,7 +946,7 @@ static std::string itemDescToken(const std::string &cmd) {
     return "";
 }
 
-static void drawLines(Renderer &r, const std::string &s, Rect box, Color col, int px) {
+static void drawLines(Renderer& r, const std::string& s, Rect box, Color col, int px) {
     std::stringstream ss(s);
     std::string ln;
     float lh = px * 1.25f;
@@ -982,13 +959,13 @@ static void drawLines(Renderer &r, const std::string &s, Rect box, Color col, in
     }
 }
 
-void Page::Draw(Renderer &r) const {
+void Page::Draw(Renderer& r) const {
     if (!ctx_) {
         return;
     }
     if (menuMode_ && !bg_.empty()) { // original tile map, stretched like the real game
         float sx = sw_ / bgW_, sy = sh_ / bgH_;
-        for (auto &t : bg_) {
+        for (auto& t : bg_) {
             r.DrawImage(t.path, {t.x * sx, t.y * sy, 256 * sx, 256 * sy});
         }
     }
@@ -999,8 +976,8 @@ void Page::Draw(Renderer &r) const {
     if (!hov_ || !hov_->hasCost) {
         return;
     }
-    const Widget *panel = nullptr; // the page's own ItemInfo rect
-    for (auto &k : root_.kids) {
+    const Widget* panel = nullptr; // the page's own ItemInfo rect
+    for (auto& k : root_.kids) {
         if (k.name == "ItemInfo" && k.abs.x < 640) {
             panel = &k;
         }
@@ -1008,7 +985,7 @@ void Page::Draw(Renderer &r) const {
     if (!panel) {
         return;
     }
-    const Scheme &s = ctx_->scheme;
+    const Scheme& s = ctx_->scheme;
     Color fg = s.GetColor("BrightControlText", {255, 176, 0, 255});
     float sc = sh_ / 480.f, w = std::min(panel->abs.w, 640 - panel->abs.x) * sc;
     int px = s.FontTall("Default", sh_);
@@ -1035,12 +1012,12 @@ void Page::Draw(Renderer &r) const {
     }
 }
 
-static Widget *hit(Widget &w, float x, float y) {
+static Widget* hit(Widget& w, float x, float y) {
     if (!w.visible) {
         return nullptr;
     }
     for (auto it = w.kids.rbegin(); it != w.kids.rend(); ++it) {
-        if (Widget *h = hit(*it, x, y)) {
+        if (Widget* h = hit(*it, x, y)) {
             return h;
         }
     }
@@ -1051,20 +1028,20 @@ static Widget *hit(Widget &w, float x, float y) {
     return nullptr;
 }
 
-static Widget *findKey(Widget &w, char c) {
-    for (auto &k : w.kids) {
-        if (Widget *h = findKey(k, c)) {
+static Widget* findKey(Widget& w, char c) {
+    for (auto& k : w.kids) {
+        if (Widget* h = findKey(k, c)) {
             return h;
         }
     }
     return (w.hotkey == c && w.Clickable()) ? &w : nullptr;
 }
 
-bool Page::Key(char c, const std::function<void(const Action &)> &onAction) {
+bool Page::Key(char c, const std::function<void(const Action&)>& onAction) {
     if (focus_ || openCombo_) {
         return false; // typing into a text box / dropdown is open
     }
-    Widget *w = findKey(root_, c);
+    Widget* w = findKey(root_, c);
     if (!w) {
         return false;
     }
@@ -1074,24 +1051,22 @@ bool Page::Key(char c, const std::function<void(const Action &)> &onAction) {
     return true;
 }
 
-static void markClean(Widget &w);
+static void markClean(Widget& w);
 
-static void clearHover(Widget &w) {
+static void clearHover(Widget& w) {
     w.hover = false;
-    for (auto &k : w.kids) {
+    for (auto& k : w.kids) {
         clearHover(k);
     }
 }
 
-bool Page::Pointer(float px,
-                   float py,
-                   bool pressed,
-                   const std::function<void(const Action &)> &onAction) {
+bool Page::Pointer(float px, float py, bool pressed,
+                   const std::function<void(const Action&)>& onAction) {
     if (openCombo_) {
         return ComboPointer(px, py, pressed);
     }
     clearHover(root_);
-    Widget *h = hit(root_, px, py);
+    Widget* h = hit(root_, px, py);
     if (h) {
         h->hover = true;
     }
@@ -1136,7 +1111,7 @@ bool Page::Pointer(float px,
         dragging_ = false;
         return true;
     }
-    Widget *d = downOn_;
+    Widget* d = downOn_;
     downOn_ = nullptr;
     if (d) {
         d->down = false;
@@ -1216,8 +1191,8 @@ bool Page::Pointer(float px,
     return true;
 }
 
-static void markClean(Widget &w) {
-    for (auto &k : w.kids) {
+static void markClean(Widget& w) {
+    for (auto& k : w.kids) {
         if (!k.cvar.empty()) {
             k.initial = valueOf(k);
         }
@@ -1241,7 +1216,7 @@ void Page::Reset() {
     comboHover_ = -1;
 }
 
-void Page::SetSliderFromX(Widget &w, float px) {
+void Page::SetSliderFromX(Widget& w, float px) {
     float sc = w.abs.w > 0 ? w.screen.w / w.abs.w : 1, tw = w.screen.w - kReadoutW * sc;
     if (tw <= 1) {
         return;
@@ -1250,8 +1225,8 @@ void Page::SetSliderFromX(Widget &w, float px) {
     w.val = quant(w, w.vmin + t * (w.vmax - w.vmin));
 }
 
-static void applyTab(Widget &w, int active) {
-    for (auto &k : w.kids) {
+static void applyTab(Widget& w, int active) {
+    for (auto& k : w.kids) {
         if (k.tab >= 0) {
             k.visible = (k.tab == active);
         }
@@ -1275,7 +1250,7 @@ void Page::SetTab(int t) {
     applyTab(root_, t);
 }
 
-Rect Page::ComboList(const Widget &c, int &vis) const {
+Rect Page::ComboList(const Widget& c, int& vis) const {
     vis = (int)std::min<size_t>(c.items.size(), 7);
     float h = c.screen.h * vis, y = c.screen.y + c.screen.h;
     if (y + h > sh_) {
@@ -1285,7 +1260,7 @@ Rect Page::ComboList(const Widget &c, int &vis) const {
 }
 
 bool Page::ComboPointer(float px, float py, bool pressed) {
-    Widget &c = *openCombo_;
+    Widget& c = *openCombo_;
     int vis;
     Rect L = ComboList(c, vis);
     float rowH = c.screen.h;
@@ -1344,8 +1319,8 @@ void Page::Wheel(int notches) {
     comboTop_ = std::max(0, std::min((int)openCombo_->items.size() - vis, comboTop_ - notches));
 }
 
-void Page::DrawComboList(Renderer &r) const {
-    const Widget &c = *openCombo_;
+void Page::DrawComboList(Renderer& r) const {
+    const Widget& c = *openCombo_;
     int vis;
     Rect L = ComboList(c, vis);
     Pal p = palOf(*ctx_);
@@ -1373,7 +1348,7 @@ void Page::DrawComboList(Renderer &r) const {
     }
 }
 
-bool Page::Text(const std::string &s) {
+bool Page::Text(const std::string& s) {
     if (!focus_) {
         return false;
     }
@@ -1396,7 +1371,7 @@ bool Page::Backspace() {
     if (!focus_) {
         return false;
     }
-    std::string &e = focus_->entry;
+    std::string& e = focus_->entry;
     while (!e.empty() && ((uint8_t)e.back() & 0xC0) == 0x80) {
         e.pop_back();
     }
@@ -1415,10 +1390,9 @@ bool Page::Enter() {
     return true;
 }
 
-static void collectRec(const Widget &w,
-                       std::vector<std::pair<std::string, std::string>> &out,
+static void collectRec(const Widget& w, std::vector<std::pair<std::string, std::string>>& out,
                        bool changedOnly) {
-    for (auto &k : w.kids) {
+    for (auto& k : w.kids) {
         if (!k.cvar.empty()) {
             std::string v = valueOf(k);
             if (!changedOnly || v != k.initial) {
@@ -1437,7 +1411,7 @@ std::vector<std::pair<std::string, std::string>> Page::Values(bool changedOnly) 
 
 namespace {
 // string from gameui_english.txt, or our English text when the token isn't there
-std::string T(const Context &c, const char *tok, const char *def) {
+std::string T(const Context& c, const char* tok, const char* def) {
     std::string k = std::string("#") + tok, v = c.loc.Get(k);
     return v == k ? std::string(def) : v;
 }
@@ -1450,7 +1424,7 @@ trimLabel(std::string s) { // "MP3 volume *" -> "MP3 volume", "Max. Players:" ->
     return s;
 }
 
-void initFromCvar(const Context &c, Widget &w, const std::string &def) {
+void initFromCvar(const Context& c, Widget& w, const std::string& def) {
     std::string cur = c.cvarGet ? c.cvarGet(w.cvar) : "";
     if (cur.empty()) {
         cur = def;
@@ -1466,7 +1440,7 @@ void initFromCvar(const Context &c, Widget &w, const std::string &def) {
     } else if (w.type == "ComboBox") {
         w.sel = 0;
         for (size_t i = 0; i < w.items.size(); i++) {
-            const std::string &v = w.items[i].second;
+            const std::string& v = w.items[i].second;
             if (v == cur ||
                 (!v.empty() && isdigit((unsigned char)v[0]) && !cur.empty() &&
                  isdigit((unsigned char)cur[0]) && atof(v.c_str()) == atof(cur.c_str()))) {
@@ -1481,12 +1455,12 @@ void initFromCvar(const Context &c, Widget &w, const std::string &def) {
 }
 
 struct Dlg {
-    Context &c;
-    Widget &root;
+    Context& c;
+    Widget& root;
     float lx, lw, cx, cw, y = 0, pitch = 30, ctlH = 22;
     int tab = 0;
 
-    Widget make(const char *type, float x, float yy, float w) {
+    Widget make(const char* type, float x, float yy, float w) {
         Widget k;
         k.gameui = true;
         k.type = type;
@@ -1496,7 +1470,7 @@ struct Dlg {
         return k;
     }
 
-    void header(const std::string &t) {
+    void header(const std::string& t) {
         Widget k = make("Label", lx, y, cx + cw - lx);
         k.text = t;
         k.bright = true;
@@ -1504,14 +1478,14 @@ struct Dlg {
         y += pitch;
     }
 
-    void rowLabel(const std::string &t) {
+    void rowLabel(const std::string& t) {
         Widget k = make("Label", lx, y, lw);
         k.text = t;
         root.kids.push_back(std::move(k));
     }
 
-    void check(
-        const std::string &t, const char *cvar, const char *on, const char *off, const char *def) {
+    void check(const std::string& t, const char* cvar, const char* on, const char* off,
+               const char* def) {
         Widget k = make("CheckButton", lx, y, cx + cw - lx);
         k.text = t;
         k.cvar = cvar;
@@ -1522,13 +1496,8 @@ struct Dlg {
         y += pitch;
     }
 
-    void slider(const std::string &t,
-                const char *cvar,
-                float mn,
-                float mx,
-                float step,
-                const char *def,
-                bool pct = false) {
+    void slider(const std::string& t, const char* cvar, float mn, float mx, float step,
+                const char* def, bool pct = false) {
         rowLabel(t);
         Widget k = make("Slider", cx, y, cw);
         k.cvar = cvar;
@@ -1541,10 +1510,8 @@ struct Dlg {
         y += pitch;
     }
 
-    void combo(const std::string &t,
-               const char *cvar,
-               std::vector<std::pair<std::string, std::string>> items,
-               const char *def) {
+    void combo(const std::string& t, const char* cvar,
+               std::vector<std::pair<std::string, std::string>> items, const char* def) {
         rowLabel(t);
         Widget k = make("ComboBox", cx, y, cw);
         k.cvar = cvar;
@@ -1554,12 +1521,8 @@ struct Dlg {
         y += pitch;
     }
 
-    void text(const std::string &t,
-              const char *cvar,
-              const char *def,
-              int maxLen,
-              bool numeric = false,
-              bool mask = false) {
+    void text(const std::string& t, const char* cvar, const char* def, int maxLen,
+              bool numeric = false, bool mask = false) {
         rowLabel(t);
         Widget k = make("TextEntry", cx, y, cw);
         k.cvar = cvar;
@@ -1573,13 +1536,9 @@ struct Dlg {
 };
 
 // Frame + title + tab strip + content box + bottom buttons. Returns the first content row's y.
-void dialogFrame(Context &ctx,
-                 Widget &root,
-                 const std::string &name,
-                 Rect r,
-                 const std::string &title,
-                 const std::vector<std::string> &tabs,
-                 const std::vector<std::pair<std::string, std::string>> &buttons) {
+void dialogFrame(Context& ctx, Widget& root, const std::string& name, Rect r,
+                 const std::string& title, const std::vector<std::string>& tabs,
+                 const std::vector<std::pair<std::string, std::string>>& buttons) {
     root.type = "Dialog";
     root.name = name;
     root.local = r;
@@ -1624,7 +1583,7 @@ void dialogFrame(Context &ctx,
     cx.local = {r.w - 24, 6, 16, 14};
     root.kids.push_back(std::move(cx)); // title-bar close button
     float bw = 78, gap = 8, x = r.w - 14 - buttons.size() * bw - (buttons.size() - 1) * gap;
-    for (auto &bt : buttons) {
+    for (auto& bt : buttons) {
         Widget b;
         b.gameui = true;
         b.type = "Button";
@@ -1642,20 +1601,15 @@ void dialogFrame(Context &ctx,
 }
 } // namespace
 
-bool Page::LoadOptions(Context &ctx) {
+bool Page::LoadOptions(Context& ctx) {
     ctx_ = &ctx;
     menuMode_ = false;
     Reset();
     changedOnly_ = true;
-    dialogFrame(ctx,
-                root_,
-                "OptionsDialog",
-                {90, 90, 460, 300},
+    dialogFrame(ctx, root_, "OptionsDialog", {90, 90, 460, 300},
                 T(ctx, "GameUI_Options", "Options"),
-                {T(ctx, "GameUI_Mouse", "Mouse"),
-                 T(ctx, "GameUI_Audio", "Audio"),
-                 T(ctx, "GameUI_Video", "Video"),
-                 T(ctx, "GameUI_Voice", "Voice"),
+                {T(ctx, "GameUI_Mouse", "Mouse"), T(ctx, "GameUI_Audio", "Audio"),
+                 T(ctx, "GameUI_Video", "Video"), T(ctx, "GameUI_Voice", "Voice"),
                  T(ctx, "GameUI_AdvancedNoEllipsis", "Advanced")},
                 {{T(ctx, "GameUI_OK", "OK"), "dlg_ok"},
                  {T(ctx, "GameUI_Cancel", "Cancel"), "vguicancel"},
@@ -1666,25 +1620,18 @@ bool Page::LoadOptions(Context &ctx) {
         d.y = 66;
     };
     next(0); // Mouse
-    d.slider(
-        T(ctx, "GameUI_MouseSensitivity", "Mouse sensitivity"), "sensitivity", 1, 20, 0.5f, "3");
+    d.slider(T(ctx, "GameUI_MouseSensitivity", "Mouse sensitivity"), "sensitivity", 1, 20, 0.5f,
+             "3");
     d.check(T(ctx, "GameUI_ReverseMouse", "Reverse mouse"), "m_pitch", "-0.022", "0.022", "0.022");
     d.check(T(ctx, "GameUI_MouseFilter", "Mouse filter"), "m_filter", "1", "0", "0");
     d.check(T(ctx, "GameUI_RawInput", "Raw mouse input"), "m_rawinput", "1", "0", "1");
     next(1); // Audio
-    d.slider(T(ctx, "GameUI_SoundEffectVolume", "Sound effects volume"),
-             "volume",
-             0,
-             1,
-             0.05f,
-             "0.8",
+    d.slider(T(ctx, "GameUI_SoundEffectVolume", "Sound effects volume"), "volume", 0, 1, 0.05f,
+             "0.8", true);
+    d.slider(trimLabel(T(ctx, "GameUI_MP3Volume", "MP3 volume")), "MP3Volume", 0, 1, 0.05f, "0.8",
              true);
-    d.slider(
-        trimLabel(T(ctx, "GameUI_MP3Volume", "MP3 volume")), "MP3Volume", 0, 1, 0.05f, "0.8", true);
-    d.combo(T(ctx, "GameUI_SoundQuality", "Sound quality"),
-            "hisound",
-            {{T(ctx, "GameUI_High", "High"), "1"}, {T(ctx, "GameUI_Low", "Low"), "0"}},
-            "1");
+    d.combo(T(ctx, "GameUI_SoundQuality", "Sound quality"), "hisound",
+            {{T(ctx, "GameUI_High", "High"), "1"}, {T(ctx, "GameUI_Low", "Low"), "0"}}, "1");
     next(2); // Video
     d.slider(T(ctx, "GameUI_Brightness", "Brightness"), "brightness", 0, 3, 0.05f, "1");
     d.slider(T(ctx, "GameUI_Gamma", "Gamma"), "gamma", 1.8f, 3, 0.05f, "2.5");
@@ -1692,28 +1639,21 @@ bool Page::LoadOptions(Context &ctx) {
     d.check(T(ctx, "GameUI_HighModels", "Use high quality models"), "cl_himodels", "1", "0", "1");
     d.check(T(ctx, "GameUI_VSync", "Wait for vertical sync"), "gl_vsync", "1", "0", "1");
     next(3); // Voice
-    d.check(
-        T(ctx, "GameUI_EnableVoice", "Enable voice in this game"), "voice_enable", "1", "0", "1");
-    d.slider(
-        T(ctx, "GameUI_ReceiveVolume", "Receive Volume"), "voice_scale", 0, 1, 0.05f, "1", true);
-    d.slider(T(ctx, "GameUI_MicrophoneVolume", "Microphone Volume"),
-             "voice_micvolume",
-             0,
-             1,
-             0.05f,
-             "1",
+    d.check(T(ctx, "GameUI_EnableVoice", "Enable voice in this game"), "voice_enable", "1", "0",
+            "1");
+    d.slider(T(ctx, "GameUI_ReceiveVolume", "Receive Volume"), "voice_scale", 0, 1, 0.05f, "1",
              true);
+    d.slider(T(ctx, "GameUI_MicrophoneVolume", "Microphone Volume"), "voice_micvolume", 0, 1, 0.05f,
+             "1", true);
     next(4); // Advanced
     d.header(T(ctx, "GameUI_CrosshairDescription", "Crosshair appearance"));
-    d.combo("Size",
-            "cl_crosshair_size",
+    d.combo("Size", "cl_crosshair_size",
             {{T(ctx, "GameUI_Auto", "Auto-size"), "auto"},
              {T(ctx, "GameUI_Small", "Small"), "small"},
              {T(ctx, "GameUI_Medium", "Medium"), "medium"},
              {T(ctx, "GameUI_Large", "Large"), "large"}},
             "auto");
-    d.combo("Color",
-            "cl_crosshair_color",
+    d.combo("Color", "cl_crosshair_color",
             {{"Green", "50 250 50"},
              {"Red", "250 50 50"},
              {"Blue", "50 50 250"},
@@ -1726,17 +1666,13 @@ bool Page::LoadOptions(Context &ctx) {
     return true;
 }
 
-bool Page::LoadCreateGame(Context &ctx,
-                          const std::vector<std::string> &maps,
-                          const std::vector<std::pair<std::string, std::string>> &modes) {
+bool Page::LoadCreateGame(Context& ctx, const std::vector<std::string>& maps,
+                          const std::vector<std::pair<std::string, std::string>>& modes) {
     ctx_ = &ctx;
     menuMode_ = false;
     Reset();
     changedOnly_ = false;
-    dialogFrame(ctx,
-                root_,
-                "CreateMultiplayerGameDialog",
-                {110, 90, 420, 300},
+    dialogFrame(ctx, root_, "CreateMultiplayerGameDialog", {110, 90, 420, 300},
                 T(ctx, "GameUI_CreateServer", "Create Server"),
                 {T(ctx, "GameUI_Game", "Game"), "Bots"},
                 {{T(ctx, "GameUI_Start", "Start"), "dlg_start"},
@@ -1747,7 +1683,7 @@ bool Page::LoadCreateGame(Context &ctx,
     d.text(T(ctx, "GameUI_ServerName", "Server name"), "hostname", "Counter Droid Server", 48);
     std::vector<std::pair<std::string, std::string>> mapItems{
         {T(ctx, "GameUI_RandomMap", "< Random Map >"), "random"}};
-    for (auto &m : maps) {
+    for (auto& m : maps) {
         mapItems.emplace_back(m, m);
     }
     std::string defMap = maps.empty() ? "random" : maps[0];
@@ -1761,17 +1697,14 @@ bool Page::LoadCreateGame(Context &ctx,
     d.tab = 1;
     d.y = 66;
     d.slider("Number of bots", "bot_quota", 0, 32, 1, "10");
-    d.combo("Difficulty",
-            "bot_difficulty",
+    d.combo("Difficulty", "bot_difficulty",
             {{T(ctx, "GameUI_Easy", "Easy"), "0"},
              {T(ctx, "GameUI_Medium", "Medium"), "1"},
              {T(ctx, "GameUI_Hard", "Hard"), "2"},
              {"Expert", "3"}},
             "1");
-    d.combo("Bots join team",
-            "bot_join_team",
-            {{"Any", "any"}, {"Counter-Terrorist", "ct"}, {"Terrorist", "t"}},
-            "any");
+    d.combo("Bots join team", "bot_join_team",
+            {{"Any", "any"}, {"Counter-Terrorist", "ct"}, {"Terrorist", "t"}}, "any");
     d.check("Fill server with bots", "bot_quota_mode", "fill", "normal", "normal");
     d.check("Bots use knives only", "bot_knives_only", "1", "0", "0");
     SetTab(0);
@@ -1779,7 +1712,7 @@ bool Page::LoadCreateGame(Context &ctx,
 }
 
 // ---------------- main menu + dialogs ----------------
-bool MainMenu::Init(Context &ctx, bool inGame, bool singlePlayer, bool uppercase) {
+bool MainMenu::Init(Context& ctx, bool inGame, bool singlePlayer, bool uppercase) {
     ctx_ = &ctx;
     dialog_.reset();
     return main_.LoadGameMenu(ctx, inGame, singlePlayer, uppercase);
@@ -1794,7 +1727,7 @@ void MainMenu::Layout(int w, int h) {
     }
 }
 
-void MainMenu::Draw(Renderer &r) const {
+void MainMenu::Draw(Renderer& r) const {
     main_.Draw(r);
     if (!dialog_) {
         return;
@@ -1804,13 +1737,11 @@ void MainMenu::Draw(Renderer &r) const {
     dialog_->Draw(r);
 }
 
-bool MainMenu::Pointer(float x,
-                       float y,
-                       bool pressed,
-                       const std::function<void(const Action &)> &onAction) {
+bool MainMenu::Pointer(float x, float y, bool pressed,
+                       const std::function<void(const Action&)>& onAction) {
     if (dialog_) { // modal: the menu behind gets no input
         bool closed = false;
-        bool used = dialog_->Pointer(x, y, pressed, [&](const Action &a) {
+        bool used = dialog_->Pointer(x, y, pressed, [&](const Action& a) {
             if (a.kind == Action::Close) {
                 closed = true;
             } else if (onAction) {
@@ -1822,7 +1753,7 @@ bool MainMenu::Pointer(float x,
         }
         return used || true;
     }
-    return main_.Pointer(x, y, pressed, [&](const Action &a) {
+    return main_.Pointer(x, y, pressed, [&](const Action& a) {
         std::string l = lower(a.cmd);
         if (a.kind == Action::Engine &&
             (l == "openoptionsdialog" || l == "opencreatemultiplayergamedialog")) {
@@ -1842,7 +1773,7 @@ bool MainMenu::Pointer(float x,
 // ---------------- in-game menus ----------------
 void InGameMenus::SetMoney(int m) {
     money_ = m;
-    for (auto &p : stack_) {
+    for (auto& p : stack_) {
         p->SetMoney(m);
     }
 }
@@ -1850,12 +1781,12 @@ void InGameMenus::SetMoney(int m) {
 void InGameMenus::Layout(int w, int h) {
     sw_ = w;
     sh_ = h;
-    for (auto &p : stack_) {
+    for (auto& p : stack_) {
         p->Layout(w, h);
     }
 }
 
-bool InGameMenus::Push(const std::string &res) {
+bool InGameMenus::Push(const std::string& res) {
     auto p = std::make_unique<Page>();
     if (!p->Load(*ctx_, res, team_ == 1 ? "TER" : team_ == 2 ? "CT" : "")) {
         return false;
@@ -1866,7 +1797,7 @@ bool InGameMenus::Push(const std::string &res) {
     return true;
 }
 
-bool InGameMenus::Open(const std::string &res) {
+bool InGameMenus::Open(const std::string& res) {
     stack_.clear();
     return Push(res);
 }
@@ -1879,9 +1810,9 @@ bool InGameMenus::Back() {
     return true;
 }
 
-void InGameMenus::Handle(const std::vector<Action> &acts,
-                         const std::function<void(const Action &)> &onAction) {
-    for (auto &a : acts) { // run after Page::Pointer returned, so pages can be replaced safely
+void InGameMenus::Handle(const std::vector<Action>& acts,
+                         const std::function<void(const Action&)>& onAction) {
+    for (auto& a : acts) { // run after Page::Pointer returned, so pages can be replaced safely
         std::string l = lower(a.cmd);
         if (a.kind == Action::Close) {
             Close();
@@ -1914,25 +1845,23 @@ void InGameMenus::Handle(const std::vector<Action> &acts,
     }
 }
 
-bool InGameMenus::Pointer(float x,
-                          float y,
-                          bool pressed,
-                          const std::function<void(const Action &)> &onAction) {
+bool InGameMenus::Pointer(float x, float y, bool pressed,
+                          const std::function<void(const Action&)>& onAction) {
     if (stack_.empty()) {
         return false;
     }
     std::vector<Action> acts;
-    stack_.back()->Pointer(x, y, pressed, [&](const Action &a) { acts.push_back(a); });
+    stack_.back()->Pointer(x, y, pressed, [&](const Action& a) { acts.push_back(a); });
     Handle(acts, onAction);
     return true;
 }
 
-bool InGameMenus::Key(char c, const std::function<void(const Action &)> &onAction) {
+bool InGameMenus::Key(char c, const std::function<void(const Action&)>& onAction) {
     if (stack_.empty()) {
         return false;
     }
     std::vector<Action> acts;
-    stack_.back()->Key(c, [&](const Action &a) { acts.push_back(a); });
+    stack_.back()->Key(c, [&](const Action& a) { acts.push_back(a); });
     Handle(acts, onAction);
     return true;
 }

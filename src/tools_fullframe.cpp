@@ -25,9 +25,9 @@ struct BotAnim {
 
 struct Rig {
     std::string assets, out;
-    SDL_Surface *surf = nullptr;
-    SDL_Renderer *r = nullptr;
-    SDL_Texture *wtex = nullptr;
+    SDL_Surface* surf = nullptr;
+    SDL_Renderer* r = nullptr;
+    SDL_Texture* wtex = nullptr;
     Game g;
     wr::Skybox sky;
     decal::Textures dt;
@@ -49,21 +49,21 @@ struct Rig {
             return false;
         }
         g.init(assets, "de_dust2", true);
-        static const char *fn[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
+        static const char* fn[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
         for (int i = 0; i < 6; ++i) {
             size_t n = 0;
-            void *d = SDL_LoadFile((assets + "sky/des/" + fn[i] + ".png").c_str(), &n);
+            void* d = SDL_LoadFile((assets + "sky/des/" + fn[i] + ".png").c_str(), &n);
             if (d) {
-                sky.setFace(wr::Skybox::Face(i), (const uint8_t *)d, int(n));
+                sky.setFace(wr::Skybox::Face(i), (const uint8_t*)d, int(n));
                 SDL_free(d);
             }
         }
         sky.finish();
         {
             size_t n = 0;
-            void *d = SDL_LoadFile((assets + "decals.wad").c_str(), &n);
+            void* d = SDL_LoadFile((assets + "decals.wad").c_str(), &n);
             if (d) {
-                std::vector<uint8_t> b((uint8_t *)d, (uint8_t *)d + n);
+                std::vector<uint8_t> b((uint8_t*)d, (uint8_t*)d + n);
                 SDL_free(d);
                 dt.loadWad(std::move(b));
             }
@@ -81,8 +81,8 @@ struct Rig {
 
     void animate(float dt) {
         std::map<int, BotAnim> keep;
-        for (const auto &bp : g.bots()) {
-            const bot::Bot &b = *bp;
+        for (const auto& bp : g.bots()) {
+            const bot::Bot& b = *bp;
             auto it = anim.find(b.id);
             BotAnim ba = it != anim.end() ? it->second : BotAnim{};
             if (it == anim.end()) {
@@ -90,7 +90,7 @@ struct Rig {
                 ba.shots = b.shotsFired;
                 ba.alive = b.alive;
             }
-            pv::Actor &a = ba.a;
+            pv::Actor& a = ba.a;
             for (int i = 0; i < 3; ++i) {
                 a.pos[i] = b.origin[i];
             }
@@ -148,9 +148,9 @@ struct Rig {
         }
         anim.swap(keep);
         g.clearActorPoses();
-        if (const mdl::Model *hm = g.hitModel()) {
+        if (const mdl::Model* hm = g.hitModel()) {
             std::vector<mdl::Mat34> bones;
-            for (auto &kv : anim) {
+            for (auto& kv : anim) {
                 if (kv.second.alive && pvw.poseReference(*hm, kv.second.a, bones)) {
                     g.setActorPose(kv.first, bones, kv.second.a.pos, kv.second.a.yaw);
                 }
@@ -160,9 +160,9 @@ struct Rig {
 
     void step(UserCmd c, float dt = 0.01f) {
         g.tick(c, dt);
-        const PlayerState &ps_ = g.player();
+        const PlayerState& ps_ = g.player();
         const cs::Events ev = g.takeEvents();
-        const cs::Arsenal &ar = g.arsenal();
+        const cs::Arsenal& ar = g.arsenal();
         if (ar.current() != vm.weapon()) {
             vm.setWeapon(ar.current());
         }
@@ -180,8 +180,8 @@ struct Rig {
         g.takeShotSounds();
     }
 
-    void shot(const char *name) {
-        const PlayerState &p = g.player();
+    void shot(const char* name) {
+        const PlayerState& p = g.player();
         const cs::Vec3 pu = g.viewPunch();
         wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + g.viewHeight()},
                        p.pitch + pu.x,
@@ -193,7 +193,7 @@ struct Rig {
             2.f * std::atan(std::tan(cam.fov * 0.5f * k) * (float(IW) / IH) / (4.f / 3.f)) / k;
         pvw.setWeapon(cs::name(g.arsenal().current()));
         std::vector<pv::Actor> actors;
-        for (auto &kv : anim) {
+        for (auto& kv : anim) {
             actors.push_back(kv.second.a);
         }
         fb.resize(IW, IH);
@@ -220,11 +220,11 @@ struct Rig {
         SDL_RenderTexture(r, wtex, nullptr, nullptr);
         float tgt[3] = {1, 1, 1};
         if (wr::lightAtPoint(*g.map(), cam.eye, tgt)) {
-            for (float &c : tgt) {
+            for (float& c : tgt) {
                 c = c < .15f ? .15f : (c > 1 ? 1 : c);
             }
         } else {
-            for (float &c : tgt) {
+            for (float& c : tgt) {
                 c = 1;
             }
         }
@@ -247,32 +247,20 @@ struct Rig {
             SDL_SetRenderDrawColor(r, 255, 255, 255, Uint8(fl * 255.f));
             SDL_RenderFillRect(r, &full);
         }
-        const auto &a = g.arsenal();
+        const auto& a = g.arsenal();
         const bool gun = a.clip() > 0 || a.reserve() > 0;
         const bool melee = a.current() == cs::Id::Knife || a.current() == cs::Id::HEGrenade ||
                            a.current() == cs::Id::Flashbang || a.current() == cs::Id::Smoke;
-        hud.draw(r,
-                 W,
-                 H,
-                 0.5f,
-                 g.health(),
-                 g.economy().armor(),
-                 g.economy().helmet(),
-                 g.money(),
-                 gun && !melee ? a.clip() : -1,
-                 a.reserve());
+        hud.draw(r, W, H, 0.5f, g.health(), g.economy().armor(), g.economy().helmet(), g.money(),
+                 gun && !melee ? a.clip() : -1, a.reserve());
         SDL_RenderPresent(r);
         SDL_SaveBMP(surf, (out + name + ".bmp").c_str());
-        std::printf("saved %s (health %d, decals %zu, puffs %zu, nades %zu)\n",
-                    name,
-                    g.health(),
-                    g.decals().size(),
-                    g.puffs().size(),
-                    g.nadeBodies().size());
+        std::printf("saved %s (health %d, decals %zu, puffs %zu, nades %zu)\n", name, g.health(),
+                    g.decals().size(), g.puffs().size(), g.nadeBodies().size());
     }
 };
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     Rig R;
     R.assets = argc > 1 ? argv[1] : "assets/cstrike/";
     R.out = argc > 2 ? argv[2] : "./";
@@ -281,7 +269,7 @@ int main(int argc, char **argv) {
         std::printf("init failed\n");
         return 1;
     }
-    Game &g = R.g;
+    Game& g = R.g;
     g.newGame(true, 8, 5);
     g.onCommand("give ak47");
     g.onCommand("slot1");
@@ -298,7 +286,7 @@ int main(int argc, char **argv) {
         out[2] = r.endpos[2];
     };
     float S[3] = {}, yawTo = 0, dClear = 0, bestScore = -1;
-    for (const map::Spawn &sp : g.map()->spawns()) {
+    for (const map::Spawn& sp : g.map()->spawns()) {
         float f[3];
         floorAt(sp.origin[0], sp.origin[1], sp.origin[2], f);
         for (int ang = 0; ang < 360; ang += 10) {
@@ -339,7 +327,7 @@ int main(int argc, char **argv) {
     }
     const float fc = std::cos(yawTo * .0174533f), fs = std::sin(yawTo * .0174533f);
     std::vector<int> enemies;
-    for (const auto &bp : g.bots()) {
+    for (const auto& bp : g.bots()) {
         if (!bp->ct) {
             enemies.push_back(bp->id);
         }
@@ -354,7 +342,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 3; ++i) {
             float p[3];
             floorAt(S[0] + fc * dist[i] - fs * lat[i], S[1] + fs * dist[i] + fc * lat[i], S[2], p);
-            if (bot::Bot *b = g.botManager().byId(enemies[i])) {
+            if (bot::Bot* b = g.botManager().byId(enemies[i])) {
                 b->health = 100;
                 b->spawn(p, yawTo + 180.f);
             }
@@ -363,8 +351,8 @@ int main(int argc, char **argv) {
     g.teleportPlayer(S[0], S[1], S[2], yawTo, 0);
     placeBots();
     const int pick = enemies[0];
-    auto aim = [&](UserCmd &c, const bot::Bot &b, float dz) {
-        const PlayerState &p = g.player();
+    auto aim = [&](UserCmd& c, const bot::Bot& b, float dz) {
+        const PlayerState& p = g.player();
         const float ex = p.origin[0], ey = p.origin[1], ez = p.origin[2] + g.viewHeight();
         const float dx = b.origin[0] - ex, dy = b.origin[1] - ey, dzz = b.origin[2] + dz - ez;
         c.yaw = std::atan2(dy, dx) / .0174533f;
@@ -372,7 +360,7 @@ int main(int argc, char **argv) {
     };
     for (int i = 0; i < 3; ++i) {
         UserCmd c;
-        const bot::Bot *b = g.botManager().byId(pick);
+        const bot::Bot* b = g.botManager().byId(pick);
         if (b) {
             aim(c, *b, 12);
         }
@@ -381,7 +369,7 @@ int main(int argc, char **argv) {
     bool saved = false;
     for (int i = 0; i < 500 && !saved; ++i) {
         UserCmd c;
-        const bot::Bot *b = g.botManager().byId(pick);
+        const bot::Bot* b = g.botManager().byId(pick);
         if (!b) {
             break;
         }
@@ -425,7 +413,7 @@ int main(int argc, char **argv) {
     placeBots();
     g.teleportPlayer(S[0], S[1], S[2], yawTo, 0);
     settle(20);
-    auto throwNade = [&](const char *give, const char *sel) {
+    auto throwNade = [&](const char* give, const char* sel) {
         g.onCommand(give);
         g.onCommand(sel);
         settle(80);

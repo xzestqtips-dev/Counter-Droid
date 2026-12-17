@@ -9,7 +9,7 @@
 #include <cstdlib>
 #include <sstream>
 
-static std::vector<std::string> tokenize(const std::string &line) {
+static std::vector<std::string> tokenize(const std::string& line) {
     std::vector<std::string> t;
     size_t i = 0;
     while (i < line.size()) {
@@ -38,7 +38,7 @@ static std::vector<std::string> tokenize(const std::string &line) {
     return t;
 }
 
-bool TouchControls::loadLayoutText(const char *cfg) {
+bool TouchControls::loadLayoutText(const char* cfg) {
     buttons_.clear();
     joyIdx_ = moveIdx_ = lookIdx_ = -1;
     std::istringstream in(cfg);
@@ -102,9 +102,9 @@ bool TouchControls::loadLayoutText(const char *cfg) {
     return !buttons_.empty();
 }
 
-bool TouchControls::loadLayoutFile(const std::string &path) {
+bool TouchControls::loadLayoutFile(const std::string& path) {
     size_t n = 0;
-    char *data = (char *)gfs::load(path.c_str(), &n);
+    char* data = (char*)gfs::load(path.c_str(), &n);
     if (!data) {
         SDL_Log("touch layout not found: %s", path.c_str());
         return false;
@@ -117,7 +117,7 @@ bool TouchControls::loadLayoutFile(const std::string &path) {
 void TouchControls::setScreen(int w, int h) {
     scrW_ = (float)w;
     scrH_ = (float)h;
-    for (auto &b : buttons_) {
+    for (auto& b : buttons_) {
         float w01 = b.x2 - b.x1, h01 = b.y2 - b.y1;
 
         if (b.aspect > 0 && b.kind == Kind::Button) {
@@ -131,20 +131,20 @@ void TouchControls::setScreen(int w, int h) {
     }
 }
 
-static SDL_Texture *loadPng(SDL_Renderer *r, const std::string &path) {
+static SDL_Texture* loadPng(SDL_Renderer* r, const std::string& path) {
     size_t n = 0;
-    void *data = gfs::load(path.c_str(), &n);
+    void* data = gfs::load(path.c_str(), &n);
     if (!data) {
         return nullptr;
     }
     int w, h, ch;
-    unsigned char *px = stbi_load_from_memory((const unsigned char *)data, (int)n, &w, &h, &ch, 4);
+    unsigned char* px = stbi_load_from_memory((const unsigned char*)data, (int)n, &w, &h, &ch, 4);
     SDL_free(data);
     if (!px) {
         return nullptr;
     }
-    SDL_Surface *s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4);
-    SDL_Texture *t = s ? SDL_CreateTextureFromSurface(r, s) : nullptr;
+    SDL_Surface* s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4);
+    SDL_Texture* t = s ? SDL_CreateTextureFromSurface(r, s) : nullptr;
     if (s) {
         SDL_DestroySurface(s);
     }
@@ -155,9 +155,9 @@ static SDL_Texture *loadPng(SDL_Renderer *r, const std::string &path) {
     return t;
 }
 
-void TouchControls::loadTextures(SDL_Renderer *r, const std::string &dir) {
-    std::unordered_map<std::string, SDL_Texture *> cache;
-    for (auto &b : buttons_) {
+void TouchControls::loadTextures(SDL_Renderer* r, const std::string& dir) {
+    std::unordered_map<std::string, SDL_Texture*> cache;
+    for (auto& b : buttons_) {
         std::string base = b.tex.substr(
             b.tex.find_last_of('/') == std::string::npos ? 0 : b.tex.find_last_of('/') + 1);
         if (base.empty()) {
@@ -182,49 +182,46 @@ void TouchControls::loadTextures(SDL_Renderer *r, const std::string &dir) {
     textures_owned_ = cache;
 }
 
-void TouchControls::loadWeaponIcons(SDL_Renderer *r, const std::string &dir) {
-    static const char *names[] = {
+void TouchControls::loadWeaponIcons(SDL_Renderer* r, const std::string& dir) {
+    static const char* names[] = {
         "ak47",      "aug",   "awp",          "butterfly", "deagle", "flashbang", "glock18",
         "hegrenade", "knife", "m249",         "m3",        "m4a1",   "mac10",     "mp5",
         "p90",       "scout", "smokegrenade", "tmp",       "ump45",  "usp",       "xm1014"};
-    for (const char *n : names) {
-        if (SDL_Texture *t = loadPng(r, dir + n + ".png")) {
+    for (const char* n : names) {
+        if (SDL_Texture* t = loadPng(r, dir + n + ".png")) {
             weaponIcons_[n] = t;
         }
     }
 
-    slotIcon_ = {{"slot_pistol", "usp"},
-                 {"slot_primary", "ak47"},
-                 {"slot_knife", "knife"},
-                 {"slot_nade", "hegrenade"},
-                 {"nade_he", "hegrenade"},
-                 {"nade_flash", "flashbang"},
+    slotIcon_ = {{"slot_pistol", "usp"},        {"slot_primary", "ak47"},
+                 {"slot_knife", "knife"},       {"slot_nade", "hegrenade"},
+                 {"nade_he", "hegrenade"},      {"nade_flash", "flashbang"},
                  {"nade_smoke", "smokegrenade"}};
 }
 
-void TouchControls::setSlotIcon(const std::string &button, const std::string &weapon) {
+void TouchControls::setSlotIcon(const std::string& button, const std::string& weapon) {
     slotIcon_[button] = weapon;
 }
 
 TouchControls::~TouchControls() {
-    for (auto &kv : weaponIcons_) {
+    for (auto& kv : weaponIcons_) {
         if (kv.second) {
             SDL_DestroyTexture(kv.second);
         }
     }
-    for (auto &kv : textures_owned_) {
+    for (auto& kv : textures_owned_) {
         if (kv.second) {
             SDL_DestroyTexture(kv.second);
         }
     }
 }
 
-bool TouchControls::isHeld(const char *cmd) const {
+bool TouchControls::isHeld(const char* cmd) const {
     auto it = held_.find(cmd);
     return it != held_.end() && it->second > 0;
 }
 
-void TouchControls::press(Button &b) {
+void TouchControls::press(Button& b) {
     ++b.pressCount;
     if (b.cmd == "toggleduck") {
         duckToggled_ = !duckToggled_;
@@ -235,19 +232,19 @@ void TouchControls::press(Button &b) {
     }
 }
 
-void TouchControls::release(Button &b) {
+void TouchControls::release(Button& b) {
     if (b.pressCount > 0) {
         --b.pressCount;
     }
     if (!b.cmd.empty() && b.cmd[0] == '+') {
-        auto &n = held_[b.cmd];
+        auto& n = held_[b.cmd];
         if (n > 0) {
             --n;
         }
     }
 }
 
-static bool inside(const SDL_FRect &r, float x, float y) {
+static bool inside(const SDL_FRect& r, float x, float y) {
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 
@@ -259,7 +256,7 @@ void TouchControls::setSuppressed(bool on) {
     if (!on) {
         return;
     }
-    for (auto &kv : fingers_) {
+    for (auto& kv : fingers_) {
         if (kv.second.role == Finger::Btn) {
             release(buttons_[kv.second.btn]);
         }
@@ -270,7 +267,7 @@ void TouchControls::setSuppressed(bool on) {
     lookYaw_ = lookPitch_ = 0;
 }
 
-void TouchControls::event(const SDL_Event &e) {
+void TouchControls::event(const SDL_Event& e) {
     if (!enabled) {
         return;
     }
@@ -313,7 +310,7 @@ void TouchControls::event(const SDL_Event &e) {
             }
         }
         if (f.role == Finger::None && joyIdx_ >= 0 && inside(buttons_[joyIdx_].px, x, y)) {
-            const SDL_FRect &r = buttons_[joyIdx_].px;
+            const SDL_FRect& r = buttons_[joyIdx_].px;
             f.role = Finger::Joy;
             f.cx = r.x + r.w * 0.5f;
             f.cy = r.y + r.h * 0.5f;
@@ -330,7 +327,7 @@ void TouchControls::event(const SDL_Event &e) {
     if (it == fingers_.end()) {
         return;
     }
-    Finger &f = it->second;
+    Finger& f = it->second;
     if (move) {
         if (f.role == Finger::Look) {
             lookYaw_ -= e.tfinger.dx * scrW_ * kLookDegPerPx;
@@ -346,7 +343,7 @@ void TouchControls::event(const SDL_Event &e) {
     }
 }
 
-void TouchControls::takeLook(float &dyaw, float &dpitch, float dt) {
+void TouchControls::takeLook(float& dyaw, float& dpitch, float dt) {
     if (enabled && !suppressed_ && dt > 0.f && !isHeld("+jump")) {
         if (isHeld("+lookleft")) {
             lookYaw_ += kHoldTurnDegPerSec * dt;
@@ -366,10 +363,10 @@ std::vector<std::string> TouchControls::takeCommands() {
     return c;
 }
 
-void TouchControls::analog(float &fwd, float &side) const {
+void TouchControls::analog(float& fwd, float& side) const {
     fwd = side = 0;
-    for (const auto &kv : fingers_) {
-        const Finger &f = kv.second;
+    for (const auto& kv : fingers_) {
+        const Finger& f = kv.second;
         if (f.role != Finger::Joy && f.role != Finger::Move) {
             continue;
         }
@@ -386,7 +383,7 @@ void TouchControls::analog(float &fwd, float &side) const {
     }
 }
 
-void TouchControls::merge(UserCmd &c) const {
+void TouchControls::merge(UserCmd& c) const {
     if (!enabled || suppressed_) {
         return;
     }
@@ -411,11 +408,11 @@ void TouchControls::merge(UserCmd &c) const {
     c.use |= isHeld("+use");
 }
 
-void TouchControls::draw(SDL_Renderer *r) const {
+void TouchControls::draw(SDL_Renderer* r) const {
     if (!enabled) {
         return;
     }
-    for (const auto &b : buttons_) {
+    for (const auto& b : buttons_) {
         if (b.kind == Kind::Look || b.kind == Kind::Move || hidden_.count(b.name)) {
             continue;
         }
@@ -446,7 +443,7 @@ void TouchControls::draw(SDL_Renderer *r) const {
                 }
             }
         } else if (b.name == "pickup" || b.cmd == "+lookleft" || b.cmd == "+lookright") {
-            const char *label =
+            const char* label =
                 b.name == "pickup" ? "Pick Weapon" : (b.cmd == "+lookleft" ? "<" : ">");
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0, 0, 0, on ? 170 : 110);
@@ -456,10 +453,8 @@ void TouchControls::draw(SDL_Renderer *r) const {
             const float len = float(SDL_strlen(label)) * 8.f;
             const float sc = std::max(1.f, std::min(d.h * 0.45f / 8.f, d.w * 0.88f / len));
             SDL_SetRenderScale(r, sc, sc);
-            SDL_RenderDebugText(r,
-                                (d.x + (d.w - len * sc) * 0.5f) / sc,
-                                (d.y + (d.h - 8.f * sc) * 0.5f) / sc,
-                                label);
+            SDL_RenderDebugText(r, (d.x + (d.w - len * sc) * 0.5f) / sc,
+                                (d.y + (d.h - 8.f * sc) * 0.5f) / sc, label);
             SDL_SetRenderScale(r, 1.f, 1.f);
         } else {
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -471,8 +466,8 @@ void TouchControls::draw(SDL_Renderer *r) const {
     }
 
     if (joyTex_) {
-        for (const auto &kv : fingers_) {
-            const Finger &f = kv.second;
+        for (const auto& kv : fingers_) {
+            const Finger& f = kv.second;
             if (f.role != Finger::Joy && f.role != Finger::Move) {
                 continue;
             }

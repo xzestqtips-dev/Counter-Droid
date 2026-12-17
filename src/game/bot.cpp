@@ -12,25 +12,9 @@ namespace {
 Skill g_skills[kNumSkills];
 bool g_ready = false;
 
-void row(Skill &s,
-         float xs0,
-         float xs1,
-         float ys0,
-         float ys1,
-         float xo0,
-         float xo1,
-         float yo0,
-         float yo1,
-         float a0,
-         float a1,
-         float se0,
-         float se1,
-         float detect,
-         bool predict,
-         int hear,
-         int fov,
-         bool circle,
-         bool items) {
+void row(Skill& s, float xs0, float xs1, float ys0, float ys1, float xo0, float xo1, float yo0,
+         float yo1, float a0, float a1, float se0, float se1, float detect, bool predict, int hear,
+         int fov, bool circle, bool items) {
     s.minXAimSpeed = xs0;
     s.maxXAimSpeed = xs1;
     s.minYAimSpeed = ys0;
@@ -51,7 +35,7 @@ void row(Skill &s,
     s.canSearchItemsInCombat = items;
 }
 
-void order(float &a, float &b) {
+void order(float& a, float& b) {
     if (a > b) {
         std::swap(a, b);
     }
@@ -71,121 +55,19 @@ constexpr float kRecoil = 0.6f;
 
 void initSkills() {
 
-    row(g_skills[0],
-        330,
-        355,
-        400,
-        450,
-        15,
-        20,
-        10,
-        15,
-        0.10f,
-        0.4f,
-        0.09f,
-        0.12f,
-        12.0f,
-        true,
-        75,
-        200,
-        true,
-        true);
-    row(g_skills[1],
-        250,
-        265,
-        260,
-        285,
-        20,
-        25,
-        15,
-        20,
-        0.30f,
-        0.6f,
-        0.12f,
-        0.17f,
-        10.0f,
-        true,
-        60,
-        160,
-        true,
-        true);
-    row(g_skills[2],
-        190,
-        125,
-        210,
-        240,
-        25,
-        30,
-        20,
-        25,
-        0.75f,
-        1.0f,
-        0.18f,
-        0.22f,
-        8.0f,
-        false,
-        45,
-        130,
-        true,
-        false);
-    row(g_skills[3],
-        155,
-        170,
-        160,
-        210,
-        30,
-        35,
-        25,
-        30,
-        1.20f,
-        1.6f,
-        0.25f,
-        0.30f,
-        6.0f,
-        false,
-        30,
-        120,
-        false,
-        false);
-    row(g_skills[4],
-        45,
-        60,
-        125,
-        180,
-        35,
-        40,
-        30,
-        35,
-        1.50f,
-        2.0f,
-        0.30f,
-        0.36f,
-        4.0f,
-        false,
-        15,
-        110,
-        false,
-        false);
-    row(g_skills[5],
-        420,
-        450,
-        500,
-        560,
-        8,
-        12,
-        5,
-        9,
-        0.05f,
-        0.2f,
-        0.06f,
-        0.09f,
-        14.0f,
-        true,
-        90,
-        220,
-        true,
-        true);
-    for (Skill &s : g_skills) {
+    row(g_skills[0], 330, 355, 400, 450, 15, 20, 10, 15, 0.10f, 0.4f, 0.09f, 0.12f, 12.0f, true, 75,
+        200, true, true);
+    row(g_skills[1], 250, 265, 260, 285, 20, 25, 15, 20, 0.30f, 0.6f, 0.12f, 0.17f, 10.0f, true, 60,
+        160, true, true);
+    row(g_skills[2], 190, 125, 210, 240, 25, 30, 20, 25, 0.75f, 1.0f, 0.18f, 0.22f, 8.0f, false, 45,
+        130, true, false);
+    row(g_skills[3], 155, 170, 160, 210, 30, 35, 25, 30, 1.20f, 1.6f, 0.25f, 0.30f, 6.0f, false, 30,
+        120, false, false);
+    row(g_skills[4], 45, 60, 125, 180, 35, 40, 30, 35, 1.50f, 2.0f, 0.30f, 0.36f, 4.0f, false, 15,
+        110, false, false);
+    row(g_skills[5], 420, 450, 500, 560, 8, 12, 5, 9, 0.05f, 0.2f, 0.06f, 0.09f, 14.0f, true, 90,
+        220, true, true);
+    for (Skill& s : g_skills) {
         order(s.minXAimSpeed, s.maxXAimSpeed);
         order(s.minYAimSpeed, s.maxYAimSpeed);
         order(s.minXAimOffset, s.maxXAimOffset);
@@ -207,7 +89,7 @@ void initSkills() {
     g_ready = true;
 }
 
-const char *const kSkillNames[kNumSkills] = {"best", "good", "medium", "worse", "bad", "expert"};
+const char* const kSkillNames[kNumSkills] = {"best", "good", "medium", "worse", "bad", "expert"};
 
 struct AimStyle {
     float errDeg;
@@ -215,17 +97,14 @@ struct AimStyle {
     float recoilComp;
 };
 
-const AimStyle kAim[kNumSkills] = {{4.5f, 0.12f, 0.30f},
-                                   {6.0f, 0.09f, 0.22f},
-                                   {8.0f, 0.06f, 0.15f},
-                                   {10.0f, 0.03f, 0.08f},
-                                   {13.0f, 0.01f, 0.03f},
-                                   {3.0f, 0.18f, 0.40f}};
+const AimStyle kAim[kNumSkills] = {{4.5f, 0.12f, 0.30f},  {6.0f, 0.09f, 0.22f},
+                                   {8.0f, 0.06f, 0.15f},  {10.0f, 0.03f, 0.08f},
+                                   {13.0f, 0.01f, 0.03f}, {3.0f, 0.18f, 0.40f}};
 constexpr float kAimTime = 0.22f, kAimMaxSpeed = 360.f;
 constexpr float kMoveTurnRate = 600.f, kStrafeRate = 7.f;
 
 // Critically damped follow: speeds up and slows down gradually and does not overshoot.
-inline float smoothDamp(float offset, float &vel, float time, float dt) {
+inline float smoothDamp(float offset, float& vel, float time, float dt) {
     const float w = 2.f / time, x = w * dt;
     const float e = 1.f / (1.f + x + 0.48f * x * x + 0.235f * x * x * x);
     const float t = (vel + w * offset) * dt;
@@ -247,25 +126,25 @@ inline float rand01(uint32_t r) {
     return float(r & 0xFFFF) / 65535.f;
 }
 
-const char *const kNames[] = {"Rusty",   "Viper",   "Nomad",  "Ghost",  "Hunter",   "Bishop",
+const char* const kNames[] = {"Rusty",   "Viper",   "Nomad",  "Ghost",  "Hunter",   "Bishop",
                               "Cobra",   "Dagger",  "Echo",   "Falcon", "Griffin",  "Hawk",
                               "Iceman",  "Jester",  "Kilo",   "Lynx",   "Maverick", "Nitro",
                               "Omen",    "Paladin", "Quill",  "Raven",  "Saber",    "Tango",
                               "Ulysses", "Vector",  "Wraith", "Xenon",  "Yankee",   "Zulu"};
 } // namespace
 
-const Skill &skill(int nr) {
+const Skill& skill(int nr) {
     if (!g_ready) {
         initSkills();
     }
     return g_skills[std::clamp(nr, 0, kNumSkills - 1)];
 }
 
-const char *skillName(int nr) {
+const char* skillName(int nr) {
     return nr == kSkillMixed ? "mixed" : kSkillNames[std::clamp(nr, 0, kNumSkills - 1)];
 }
 
-int parseSkill(const std::string &s) {
+int parseSkill(const std::string& s) {
     std::string l;
     for (char c : s) {
         l += char(std::tolower((unsigned char)c));
@@ -287,13 +166,8 @@ int parseSkill(const std::string &s) {
 Bot::Bot() = default;
 Bot::~Bot() = default;
 
-void Bot::init(PmWorld *world,
-               int id_,
-               bool ct_,
-               int skill_,
-               const std::string &name_,
-               int model_,
-               const std::string &weapon_) {
+void Bot::init(PmWorld* world, int id_, bool ct_, int skill_, const std::string& name_, int model_,
+               const std::string& weapon_) {
     id = id_;
     ct = ct_;
     skill = std::clamp(skill_, 0, kNumSkills - 1);
@@ -442,8 +316,7 @@ void Bot::buyGear() {
         }
     }
     if (arsenal.inSlot(cs::Slot::Primary) == cs::Id::None && money >= 1300 && money < 2000) {
-        eco.buyWeapon(arsenal,
-                      team,
+        eco.buyWeapon(arsenal, team,
                       (pro || rnd() % 2u) ? cs::Id::Deagle
                                           : (ct ? cs::Id::FiveSeven : cs::Id::P228));
     }
@@ -467,7 +340,7 @@ void Bot::respawn(const float o[3], float y) {
     buyGear();
 }
 
-void Bot::say(double now, const char *text, double cooldown) {
+void Bot::say(double now, const char* text, double cooldown) {
     if (remote || now - radioAt_ < cooldown) {
         return;
     }
@@ -528,20 +401,20 @@ bool Bot::visible(const float eye[3], const float to[3]) const {
     return !(smoke && smoke->blocks(eye, to));
 }
 
-const Contact *Bot::findEnemy(double now, const std::vector<Contact> &others) {
-    const Skill &sk = bot::skill(skill);
+const Contact* Bot::findEnemy(double now, const std::vector<Contact>& others) {
+    const Skill& sk = bot::skill(skill);
     if (now < blindUntil) {
         enemyId = -1;
         return nullptr;
     }
     float eye[3];
     eyePos(eye);
-    auto seen = [&](const Contact &c) {
+    auto seen = [&](const Contact& c) {
         const float t[3] = {c.pos[0], c.pos[1], contactEyeZ(c)};
         return visible(eye, t);
     };
     if (enemyId >= 0) {
-        for (const Contact &c : others) {
+        for (const Contact& c : others) {
             if (c.id == enemyId) {
                 if (hostile(c) && seen(c)) {
                     return &c;
@@ -556,9 +429,9 @@ const Contact *Bot::findEnemy(double now, const std::vector<Contact> &others) {
     }
     searchAt_ = now + sk.minSearchDelay +
                 (sk.maxSearchDelay - sk.minSearchDelay) * float(rnd() & 0xFFFF) / 65535.f;
-    const Contact *best = nullptr;
+    const Contact* best = nullptr;
     float bd = 1e30f;
-    for (const Contact &c : others) {
+    for (const Contact& c : others) {
         if (!hostile(c)) {
             continue;
         }
@@ -589,7 +462,7 @@ const Contact *Bot::findEnemy(double now, const std::vector<Contact> &others) {
     return best;
 }
 
-void Bot::manageWeapon(double now, bool enemyVisible, UserCmd &c) {
+void Bot::manageWeapon(double now, bool enemyVisible, UserCmd& c) {
     if (now < weaponCheckAt_) {
         if (!enemyVisible && arsenal.clip() < arsenal.reserve() && arsenal.clip() == 0) {
             c.reload = true;
@@ -603,7 +476,7 @@ void Bot::manageWeapon(double now, bool enemyVisible, UserCmd &c) {
         if (w == cs::Id::None) {
             return false;
         }
-        auto &s = arsenal.slot(w);
+        auto& s = arsenal.slot(w);
         return s.clip > 0 || s.reserve > 0;
     };
     cs::Id want = cur;
@@ -628,17 +501,17 @@ bool Bot::sniperRifle() const {
     return c == cs::Id::AWP || c == cs::Id::Scout || c == cs::Id::SG550 || c == cs::Id::G3SG1;
 }
 
-bool Bot::listen(double now, const std::vector<Contact> &others) {
+bool Bot::listen(double now, const std::vector<Contact>& others) {
     if (now < hearAt_ || !nav_ || !nav_->ready()) {
         return false;
     }
     hearAt_ = now + 0.4;
-    const Skill &sk = bot::skill(skill);
+    const Skill& sk = bot::skill(skill);
     const float stepRange = 300.f + 8.f * float(sk.maxHearVolume);
-    const Contact *best = nullptr;
+    const Contact* best = nullptr;
     float bd = 1e30f;
     bool gun = false;
-    for (const Contact &o : others) {
+    for (const Contact& o : others) {
         const bool foe = hostile(o);
         const bool mate =
             !foe && !ffa && o.alive && o.id != id && o.id != kActorPlayer && o.ct == ct && o.fired;
@@ -690,11 +563,11 @@ int Bot::crowd(const float p[3], float radius) const {
     if (!squad_) {
         return n;
     }
-    for (const auto &b : *squad_) {
+    for (const auto& b : *squad_) {
         if (b.get() == this || !b->alive || (!ffa && b->ct != ct)) {
             continue;
         }
-        const float *q = b->origin;
+        const float* q = b->origin;
         if (nav_ && !b->path_.empty() && b->path_.back() < nav_->count()) {
             q = nav_->node(b->path_.back()).p;
         }
@@ -769,7 +642,7 @@ bool Bot::newGoal() {
         }
     }
     if (vipTarget >= 0 && others_ && !ffa && (rnd() % 3u) != 0) {
-        for (const Contact &o : *others_) {
+        for (const Contact& o : *others_) {
             if (o.id != vipTarget || !o.alive) {
                 continue;
             }
@@ -781,7 +654,7 @@ bool Bot::newGoal() {
                 nav_->nearby(o.pos, 300.f, 60.f, nearTmp_);
                 for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
                     const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
-                    const float *q = nav_->node(n).p;
+                    const float* q = nav_->node(n).p;
                     if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 100.f) {
                         continue;
                     }
@@ -800,14 +673,14 @@ bool Bot::newGoal() {
     }
 
     if (combat_ && others_ && now_ - std::max(lastSeenT_, spawnT_) > 25.0 && (rnd() & 1u)) {
-        std::vector<const Contact *> foes;
-        for (const Contact &o : *others_) {
+        std::vector<const Contact*> foes;
+        for (const Contact& o : *others_) {
             if (hostile(o)) {
                 foes.push_back(&o);
             }
         }
         if (!foes.empty()) {
-            const Contact &f = *foes[size_t(rnd() % unsigned(foes.size()))];
+            const Contact& f = *foes[size_t(rnd() % unsigned(foes.size()))];
             const int n = nav_->nearest(f.pos, 300.f);
             if (n >= 0 && crowd(f.pos, 400.f) == 0 &&
                 std::hypot(f.pos[0] - origin[0], f.pos[1] - origin[1]) > 300.f && newGoalTo(n)) {
@@ -818,7 +691,7 @@ bool Bot::newGoal() {
     }
 
     if (others_ && !ffa && (rnd() % 8u) == 0) {
-        for (const Contact &o : *others_) {
+        for (const Contact& o : *others_) {
             if (o.id != kActorPlayer || !o.alive || o.ct != ct) {
                 continue;
             }
@@ -828,7 +701,7 @@ bool Bot::newGoal() {
             nav_->nearby(o.pos, 300.f, 60.f, nearTmp_);
             for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
                 const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
-                const float *q = nav_->node(n).p;
+                const float* q = nav_->node(n).p;
                 if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 100.f) {
                     continue;
                 }
@@ -844,7 +717,7 @@ bool Bot::newGoal() {
         nav_->nearby(enemyBase_, 900.f, 1500.f, nearTmp_);
         for (int tries = 0; tries < 8 && !nearTmp_.empty(); ++tries) {
             const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
-            const float *q = nav_->node(n).p;
+            const float* q = nav_->node(n).p;
             if (std::hypot(q[0] - enemyBase_[0], q[1] - enemyBase_[1]) < 300.f ||
                 crowd(q, 350.f) > 0) {
                 continue;
@@ -855,8 +728,8 @@ bool Bot::newGoal() {
         }
     }
 
-    const std::vector<int> &sp = nav_->spots();
-    const std::vector<uint8_t> &sf = nav_->spotFlags();
+    const std::vector<int>& sp = nav_->spots();
+    const std::vector<uint8_t>& sf = nav_->spotFlags();
     const bool sniper = sniperRifle();
     if (!sp.empty() && sf.size() == sp.size() && rnd() % 4u < (camper_ || sniper ? 3u : 2u)) {
         const uint8_t want = sniper ? uint8_t(nav::kSpotGoodSniper | nav::kSpotIdealSniper)
@@ -869,7 +742,7 @@ bool Bot::newGoal() {
             if (sniper && tries < 8 && !(sf[i] & nav::kSpotIdealSniper)) {
                 continue;
             }
-            const float *a = nav_->node(sp[i]).p;
+            const float* a = nav_->node(sp[i]).p;
             if (!sniper && !rusher_ && hasBase_ && !ffa && tries < 8 &&
                 std::hypot(a[0] - ownBase_[0], a[1] - ownBase_[1]) > 1800.f) {
                 continue;
@@ -889,15 +762,15 @@ bool Bot::newGoal() {
         return false;
     }
     std::vector<int> p;
-    nav::Knowledge &K = kn();
+    nav::Knowledge& K = kn();
     if (K.size() == nav_->count() && K.count() < K.size()) {
         for (int tries = 0; tries < 8; ++tries) {
             const int to = int(rnd() % unsigned(nav_->count()));
             if (K.known(to) || crowd(nav_->node(to).p, 500.f) > 0) {
                 continue;
             }
-            const float *a = nav_->node(from).p;
-            const float *b = nav_->node(to).p;
+            const float* a = nav_->node(from).p;
+            const float* b = nav_->node(to).p;
             if ((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) < 300.f * 300.f) {
                 continue;
             }
@@ -920,8 +793,8 @@ bool Bot::newGoal() {
     int found = 0;
     for (int tries = 0; tries < 8 && found < 3; ++tries) {
         const int to = int(rnd() % unsigned(nav_->count()));
-        const float *a = nav_->node(from).p;
-        const float *b = nav_->node(to).p;
+        const float* a = nav_->node(from).p;
+        const float* b = nav_->node(to).p;
         if ((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) < 600.f * 600.f) {
             continue;
         }
@@ -931,7 +804,7 @@ bool Bot::newGoal() {
         ++found;
         float score = crowd(b, 600.f) ? 0.f : 1e9f;
         if (others_ && !ffa) {
-            for (const Contact &o : *others_) {
+            for (const Contact& o : *others_) {
                 if (o.id != id && o.alive && o.ct == ct) {
                     score = std::min(score, std::hypot(o.pos[0] - b[0], o.pos[1] - b[1]));
                 }
@@ -955,7 +828,7 @@ bool Bot::newGoal() {
     return true;
 }
 
-UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
+UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     UserCmd c;
     c.yaw = yaw;
     c.pitch = pitch;
@@ -967,10 +840,10 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
     if (spawnT_ < 0) {
         spawnT_ = now;
     }
-    const Skill &sk = bot::skill(skill);
+    const Skill& sk = bot::skill(skill);
     if (nav_ && nav_->ready() && now >= discoverAt_) {
         discoverAt_ = now + 0.2;
-        nav::Knowledge &K = kn();
+        nav::Knowledge& K = kn();
         if (K.size() != nav_->count()) {
             K.reset(nav_->count());
         }
@@ -980,7 +853,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
         }
     }
 
-    const Contact *en = combat_ ? findEnemy(now, others) : nullptr;
+    const Contact* en = combat_ ? findEnemy(now, others) : nullptr;
     manageWeapon(now, en != nullptr, c);
     if (en) {
         float eye[3];
@@ -1011,7 +884,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
         const double at = now - lag;
         double newerT = now;
         for (int i = 0; i < histN_; ++i) {
-            const Hist &h = hist_[(histHead_ - 1 - i + 2 * kHist) % kHist];
+            const Hist& h = hist_[(histHead_ - 1 - i + 2 * kHist) % kHist];
             if (h.t <= at) {
                 const float f = newerT > h.t ? float((at - h.t) / (newerT - h.t)) : 0.f;
                 for (int k = 0; k < 3; ++k) {
@@ -1062,7 +935,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
         // step to the plain point, the real chest, then the eye line findEnemy() verified.
         {
             const float z0[3] = {0, 0, 0};
-            auto clear = [&](const float *p) {
+            auto clear = [&](const float* p) {
                 const SweepResult r = sweepWorld(*world_, eye, p, z0, z0);
                 return !(r.startsolid || r.hit);
             };
@@ -1073,7 +946,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
                 if (!clear(tgt)) {
                     const float chest[3] = {en->pos[0], en->pos[1], bodyZ},
                                 head[3] = {en->pos[0], en->pos[1], contactEyeZ(*en)};
-                    const float *pick = clear(chest) ? chest : head;
+                    const float* pick = clear(chest) ? chest : head;
                     for (int k = 0; k < 3; ++k) {
                         tgt[k] = pick[k];
                     }
@@ -1118,8 +991,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
         {
             const float yr = yaw * 0.01745329f, pr = pitch * 0.01745329f, cp = std::cos(pr);
             const float len = std::max(dist, 1.f) * 0.95f, z0[3] = {0, 0, 0};
-            const float to[3] = {eye[0] + std::cos(yr) * cp * len,
-                                 eye[1] + std::sin(yr) * cp * len,
+            const float to[3] = {eye[0] + std::cos(yr) * cp * len, eye[1] + std::sin(yr) * cp * len,
                                  eye[2] - std::sin(pr) * len};
             const SweepResult cr = sweepWorld(*world_, eye, to, z0, z0);
             crossClear = !(cr.startsolid || cr.hit);
@@ -1201,8 +1073,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
                         rx = std::sin(yaw * 0.01745329f), ry = -std::cos(yaw * 0.01745329f);
             for (int tries = 0; tries < 2; ++tries) {
                 const float to[3] = {origin[0] + rx * strafeDir_ * 56.f,
-                                     origin[1] + ry * strafeDir_ * 56.f,
-                                     origin[2]};
+                                     origin[1] + ry * strafeDir_ * 56.f, origin[2]};
                 if (sweepWorld(*world_, origin, to, hmn, hmx).fraction >= 0.999f) {
                     break;
                 }
@@ -1316,7 +1187,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
 
     if (followHuman && others_ && !ffa && now - lastSeenT_ > 2.0) {
         constexpr float kLeash = 2200.f;
-        for (const Contact &o : *others_) {
+        for (const Contact& o : *others_) {
             if (o.id != kActorPlayer || !o.alive || o.ct != ct) {
                 continue;
             }
@@ -1327,7 +1198,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
                 nav_->nearby(o.pos, 200.f, 60.f, nearTmp_);
                 for (int tries = 0; tries < 6 && !nearTmp_.empty(); ++tries) {
                     const int n = nearTmp_[size_t(rnd() % unsigned(nearTmp_.size()))];
-                    const float *q = nav_->node(n).p;
+                    const float* q = nav_->node(n).p;
                     if (std::hypot(q[0] - o.pos[0], q[1] - o.pos[1]) < 80.f) {
                         continue;
                     }
@@ -1401,7 +1272,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
             return c;
         }
     }
-    const float *t = nav_->node(path_[pathIdx_]).p;
+    const float* t = nav_->node(path_[pathIdx_]).p;
     float dx = t[0] - origin[0], dy = t[1] - origin[1];
     float dist = std::hypot(dx, dy);
     if (dist < 24.f && std::fabs(t[2] - origin[2]) < 30.f) {
@@ -1423,7 +1294,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
     // Start turning the view toward the next leg before reaching the corner.
     float look = want;
     if (pathIdx_ + 1 < path_.size()) {
-        const float *n = nav_->node(path_[pathIdx_ + 1]).p;
+        const float* n = nav_->node(path_[pathIdx_ + 1]).p;
         const float next = std::atan2(n[1] - origin[1], n[0] - origin[0]) * 57.29578f;
         look += wrap180(next - want) * std::clamp((120.f - dist) / 96.f, 0.f, 0.6f);
     }
@@ -1434,7 +1305,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
     float heading = want;
     if (world_) {
         const float hx = std::cos(want * 0.01745329f), hy = std::sin(want * 0.01745329f);
-        for (const ActorBox &ab : world_->actors) {
+        for (const ActorBox& ab : world_->actors) {
             if (ab.id == id) {
                 continue;
             }
@@ -1477,7 +1348,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact> &others) {
     return c;
 }
 
-void Bot::step(float dt, double now, const std::vector<Contact> &others) {
+void Bot::step(float dt, double now, const std::vector<Contact>& others) {
     if (!alive || remote) {
         return;
     }
@@ -1521,13 +1392,8 @@ void Bot::step(float dt, double now, const std::vector<Contact> &others) {
                 std::fabs(velocity[1]) < 0.5f && std::fabs(velocity[2]) < 0.5f;
 }
 
-void Bot::setRemoteState(const float o[3],
-                         const float v[3],
-                         float yaw_,
-                         float pitch_,
-                         bool duck,
-                         bool ground,
-                         const std::string &weaponName) {
+void Bot::setRemoteState(const float o[3], const float v[3], float yaw_, float pitch_, bool duck,
+                         bool ground, const std::string& weaponName) {
     std::memcpy(origin, o, sizeof origin);
     std::memcpy(velocity, v, sizeof velocity);
     yaw = yaw_;
@@ -1542,7 +1408,7 @@ void Bot::setRemoteState(const float o[3],
     }
 }
 
-void Bot::nudge(const PmWorld &w, float dx, float dy) {
+void Bot::nudge(const PmWorld& w, float dx, float dy) {
     if (!pm_ || !alive || remote) {
         return;
     }
@@ -1575,7 +1441,7 @@ float Bot::eyeHeight() const {
     return pm_ ? pm_->viewHeight() : 17.f;
 }
 
-int Manager::loadNames(const std::string &text) {
+int Manager::loadNames(const std::string& text) {
     std::vector<std::string> ct, t;
     int section = 0;
     size_t pos = 0;
@@ -1635,11 +1501,11 @@ int Manager::loadNames(const std::string &text) {
 }
 
 std::string Manager::pickName(bool ct) {
-    const std::vector<std::string> &list = ct ? namesCT_ : namesT_;
+    const std::vector<std::string>& list = ct ? namesCT_ : namesT_;
     const int n = list.empty() ? int(sizeof kNames / sizeof kNames[0]) : int(list.size());
     auto at = [&](int i) { return list.empty() ? std::string(kNames[i]) : list[size_t(i)]; };
-    auto taken = [&](const std::string &s) {
-        for (const auto &b : bots_) {
+    auto taken = [&](const std::string& s) {
+        for (const auto& b : bots_) {
             if (b->name == s) {
                 return true;
             }
@@ -1661,8 +1527,8 @@ std::string Manager::pickName(bool ct) {
     }
 }
 
-Bot *Manager::add(
-    PmWorld &world, const SpawnPicker &pick, bool ct, int skill_, const std::string &name_) {
+Bot* Manager::add(PmWorld& world, const SpawnPicker& pick, bool ct, int skill_,
+                  const std::string& name_) {
     if (int(bots_.size()) >= kMaxBots) {
         return nullptr;
     }
@@ -1671,10 +1537,10 @@ Bot *Manager::add(
     if (!pick(ct, o, yaw)) {
         return nullptr;
     }
-    static const cs::Id tGuns[] = {
-        cs::Id::AK47, cs::Id::AK47, cs::Id::Galil, cs::Id::MP5N, cs::Id::M3, cs::Id::SG552};
-    static const cs::Id ctGuns[] = {
-        cs::Id::M4A1, cs::Id::M4A1, cs::Id::AUG, cs::Id::Famas, cs::Id::MP5N, cs::Id::M3};
+    static const cs::Id tGuns[] = {cs::Id::AK47, cs::Id::AK47, cs::Id::Galil,
+                                   cs::Id::MP5N, cs::Id::M3,   cs::Id::SG552};
+    static const cs::Id ctGuns[] = {cs::Id::M4A1,  cs::Id::M4A1, cs::Id::AUG,
+                                    cs::Id::Famas, cs::Id::MP5N, cs::Id::M3};
     const int ng = 6;
     std::unique_ptr<Bot> b(new Bot);
     std::string nm = name_.empty() ? pickName(ct) : name_.substr(0, size_t(kMaxNameLen));
@@ -1691,7 +1557,7 @@ Bot *Manager::add(
     b->knivesOnly = knives_;
     b->followHuman = follow_;
     b->setAutoBhop(autoBhop_);
-    for (const auto &kv : physinfo_) {
+    for (const auto& kv : physinfo_) {
         b->setPhysinfo(kv.first.c_str(), kv.second.c_str());
     }
     b->eco.setMoney(startMoney_);
@@ -1706,9 +1572,9 @@ Bot *Manager::add(
     return bots_.back().get();
 }
 
-bool Manager::kickByName(const std::string &name, std::string &kicked) {
+bool Manager::kickByName(const std::string& name, std::string& kicked) {
     auto lower = [](std::string s) {
-        for (char &c : s) {
+        for (char& c : s) {
             c = char(std::tolower((unsigned char)c));
         }
         return s;
@@ -1724,7 +1590,7 @@ bool Manager::kickByName(const std::string &name, std::string &kicked) {
     return false;
 }
 
-bool Manager::kickLast(std::string &kicked) {
+bool Manager::kickLast(std::string& kicked) {
     if (bots_.empty()) {
         return false;
     }
@@ -1738,9 +1604,8 @@ void Manager::kickAll(bool keepRemote) {
         bots_.clear();
         return;
     }
-    bots_.erase(std::remove_if(bots_.begin(),
-                               bots_.end(),
-                               [](const std::unique_ptr<Bot> &b) { return !b->remote; }),
+    bots_.erase(std::remove_if(bots_.begin(), bots_.end(),
+                               [](const std::unique_ptr<Bot>& b) { return !b->remote; }),
                 bots_.end());
 }
 
@@ -1754,28 +1619,28 @@ bool Manager::kickById(int id) {
     return false;
 }
 
-void Manager::setSkill(int s, Bot *only) {
+void Manager::setSkill(int s, Bot* only) {
     s = std::clamp(s, 0, kSkillMixed);
     if (only) {
         only->skill = s == kSkillMixed ? int(rnd() % unsigned(kNumSkills)) : s;
         return;
     }
     defaultSkill_ = s;
-    for (auto &b : bots_) {
+    for (auto& b : bots_) {
         b->skill = pickSkill();
     }
 }
 
 int Manager::count(bool ct) const {
     int n = 0;
-    for (const auto &b : bots_) {
+    for (const auto& b : bots_) {
         n += b->ct == ct;
     }
     return n;
 }
 
-Bot *Manager::byId(int id) {
-    for (auto &b : bots_) {
+Bot* Manager::byId(int id) {
+    for (auto& b : bots_) {
         if (b->id == id) {
             return b.get();
         }
@@ -1783,8 +1648,8 @@ Bot *Manager::byId(int id) {
     return nullptr;
 }
 
-const Bot *Manager::byId(int id) const {
-    for (const auto &b : bots_) {
+const Bot* Manager::byId(int id) const {
+    for (const auto& b : bots_) {
         if (b->id == id) {
             return b.get();
         }
@@ -1792,8 +1657,8 @@ const Bot *Manager::byId(int id) const {
     return nullptr;
 }
 
-Bot *Manager::byName(const std::string &name) {
-    for (auto &b : bots_) {
+Bot* Manager::byName(const std::string& name) {
+    for (auto& b : bots_) {
         if (b->name == name) {
             return b.get();
         }
@@ -1801,24 +1666,24 @@ Bot *Manager::byName(const std::string &name) {
     return nullptr;
 }
 
-void Manager::appendBoxes(std::vector<ActorBox> &out) const {
-    for (const auto &b : bots_) {
+void Manager::appendBoxes(std::vector<ActorBox>& out) const {
+    for (const auto& b : bots_) {
         out.push_back({b->hull(), b->id});
     }
 }
 
-void Manager::tick(PmWorld &world, float dt, double now, const std::vector<Contact> &extra) {
+void Manager::tick(PmWorld& world, float dt, double now, const std::vector<Contact>& extra) {
     if (world.actors.size() != bots_.size() + 1) {
         world.actors.resize(1);
         appendBoxes(world.actors);
     }
-    for (auto &b : bots_) {
+    for (auto& b : bots_) {
         b->setKnowledge(ffa_ ? nullptr : &know_[b->ct ? 1 : 0]);
         b->setIntel(ffa_ ? nullptr : &intel_[b->ct ? 1 : 0]);
         b->setSquad(&bots_);
     }
     std::vector<Contact> all(extra);
-    for (const auto &b : bots_) {
+    for (const auto& b : bots_) {
         all.push_back({b->id,
                        b->ct,
                        {b->origin[0], b->origin[1], b->origin[2]},
@@ -1830,7 +1695,7 @@ void Manager::tick(PmWorld &world, float dt, double now, const std::vector<Conta
     for (size_t i = 0; i < bots_.size(); ++i) {
         bots_[i]->step(dt, now, all);
         world.actors[i + 1] = {bots_[i]->hull(), bots_[i]->id};
-        Contact &c = all[extra.size() + i];
+        Contact& c = all[extra.size() + i];
         c = {bots_[i]->id,
              bots_[i]->ct,
              {bots_[i]->origin[0], bots_[i]->origin[1], bots_[i]->origin[2]},

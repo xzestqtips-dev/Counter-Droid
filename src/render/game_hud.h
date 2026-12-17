@@ -6,7 +6,7 @@
 #include "render/sprite.h"
 
 struct GameHud {
-    SDL_Texture *tex = nullptr;
+    SDL_Texture* tex = nullptr;
     float roundTime = 0.f, k = 1.f, stretch = 1.f;
 
     bool showMoney = true;
@@ -22,14 +22,14 @@ struct GameHud {
 
     int cur = 100;
 
-    void init(SDL_Renderer *r, const std::string &assets) {
+    void init(SDL_Renderer* r, const std::string& assets) {
         spr::Sprite s;
         std::string err;
         if (!s.load(assets + "sprites/640hud7.spr", &err) || s.frames.empty()) {
             SDL_Log("hud: %s", err.c_str());
             return;
         }
-        const spr::Frame &f = s.frames[0];
+        const spr::Frame& f = s.frames[0];
         tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, f.w, f.h);
         if (!tex) {
             return;
@@ -38,12 +38,12 @@ struct GameHud {
         SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
     }
 
-    void blit(SDL_Renderer *r, float sx, float sy, float sw, float sh, float x, float y) {
+    void blit(SDL_Renderer* r, float sx, float sy, float sw, float sh, float x, float y) {
         const SDL_FRect s{sx, sy, sw, sh}, d{x * k * stretch, y * k, sw * k * stretch, sh * k};
         SDL_RenderTexture(r, tex, &s, &d);
     }
 
-    void number(SDL_Renderer *r, int v, float xr, float y, int minDigits = 1) {
+    void number(SDL_Renderer* r, int v, float xr, float y, int minDigits = 1) {
         static const float nx[10] = {0, 23, 47, 70, 95, 119, 144, 169, 192, 216};
         v = std::max(0, v);
         for (int n = 0; n < minDigits || v > 0; ++n, v /= 10) {
@@ -52,16 +52,8 @@ struct GameHud {
         }
     }
 
-    void draw(SDL_Renderer *r,
-              int w,
-              int h,
-              float dt,
-              int health,
-              int armor,
-              bool helmet,
-              int money,
-              int clip,
-              int reserve) {
+    void draw(SDL_Renderer* r, int w, int h, float dt, int health, int armor, bool helmet,
+              int money, int clip, int reserve) {
         if (!tex) {
             return;
         }

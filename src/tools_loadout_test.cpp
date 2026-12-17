@@ -4,20 +4,20 @@
 
 static int g_fail = 0;
 
-static void check(bool ok, const char *what) {
+static void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) {
         ++g_fail;
     }
 }
 
-static void run(Game &g, float sec) {
+static void run(Game& g, float sec) {
     for (int i = 0, n = int(sec * 100.f); i < n; ++i) {
         g.tick(UserCmd{}, 0.01f);
     }
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
     Game g;
     g.init(assets, "no_such_map", false);
@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     check(g.lastBuyResult() == eco::Result::Unknown, "rebuy with nothing remembered is refused");
 
     g.onCommand("money 16000");
-    for (const char *c : {"buy ak47", "vesthelm", "buy hegrenade", "buy flashbang", "buy deagle"}) {
+    for (const char* c : {"buy ak47", "vesthelm", "buy hegrenade", "buy flashbang", "buy deagle"}) {
         g.onCommand(c);
     }
     check(g.arsenal().owns(cs::Id::AK47) && g.arsenal().owns(cs::Id::Deagle) &&

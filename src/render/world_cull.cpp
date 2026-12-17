@@ -29,7 +29,7 @@ void Frustum::fromViewProj(const float m[16]) {
 int Frustum::classify(const float mn[3], const float mx[3]) const {
     int res = 2;
     for (int i = 0; i < 6; ++i) {
-        const float *p = pl[i];
+        const float* p = pl[i];
         const float px = p[0] >= 0 ? mx[0] : mn[0], py = p[1] >= 0 ? mx[1] : mn[1],
                     pz = p[2] >= 0 ? mx[2] : mn[2];
         if (p[0] * px + p[1] * py + p[2] * pz + p[3] < 0.f) {
@@ -44,10 +44,8 @@ int Frustum::classify(const float mn[3], const float mx[3]) const {
     return res;
 }
 
-int WorldCull::buildNode(std::vector<uint32_t> &idx,
-                         size_t b,
-                         size_t e,
-                         const std::vector<std::array<float, 3>> &cen) {
+int WorldCull::buildNode(std::vector<uint32_t>& idx, size_t b, size_t e,
+                         const std::vector<std::array<float, 3>>& cen) {
     const int ni = int(nodes_.size());
     nodes_.emplace_back();
     Node n;
@@ -58,7 +56,7 @@ int WorldCull::buildNode(std::vector<uint32_t> &idx,
     }
     float cmn[3] = {1e30f, 1e30f, 1e30f}, cmx[3] = {-1e30f, -1e30f, -1e30f};
     for (size_t i = b; i < e; ++i) {
-        const map::Tri &t = (*tris_)[idx[i]];
+        const map::Tri& t = (*tris_)[idx[i]];
         for (int k = 0; k < 3; ++k) {
             for (int a = 0; a < 3; ++a) {
                 n.mn[a] = std::min(n.mn[a], t.p[k][a]);
@@ -83,8 +81,8 @@ int WorldCull::buildNode(std::vector<uint32_t> &idx,
             const int t = (*tris_)[i].tex;
             return (t >= 0 && t < numTex_) ? t : 0;
         };
-        std::stable_sort(
-            g.begin(), g.end(), [&](uint32_t x, uint32_t y) { return texOf(x) < texOf(y); });
+        std::stable_sort(g.begin(), g.end(),
+                         [&](uint32_t x, uint32_t y) { return texOf(x) < texOf(y); });
         lf.runBegin = uint32_t(leafRuns_.size());
         for (size_t i = 0; i < g.size(); ++i) {
             if (i == 0 || texOf(g[i]) != texOf(g[i - 1])) {
@@ -109,9 +107,7 @@ int WorldCull::buildNode(std::vector<uint32_t> &idx,
     }
     const size_t mid = b + (e - b) / 2;
     std::nth_element(
-        idx.begin() + long(b),
-        idx.begin() + long(mid),
-        idx.begin() + long(e),
+        idx.begin() + long(b), idx.begin() + long(mid), idx.begin() + long(e),
         [&](uint32_t x, uint32_t y) { return cen[x][size_t(axis)] < cen[y][size_t(axis)]; });
     n.axis = axis;
     n.split = cen[idx[mid]][size_t(axis)];
@@ -123,9 +119,8 @@ int WorldCull::buildNode(std::vector<uint32_t> &idx,
     return ni;
 }
 
-void WorldCull::build(const std::vector<map::Tri> &tris,
-                      const std::vector<map::Texture> &tex,
-                      std::vector<uint32_t> &order) {
+void WorldCull::build(const std::vector<map::Tri>& tris, const std::vector<map::Texture>& tex,
+                      std::vector<uint32_t>& order) {
     tris_ = &tris;
     nodes_.clear();
     leaves_.clear();
@@ -134,7 +129,7 @@ void WorldCull::build(const std::vector<map::Tri> &tris,
     numTex_ = std::max<int>(1, int(tex.size()));
     texOpaque_.assign(size_t(numTex_), 1);
     for (size_t t = 0; t < tex.size(); ++t) {
-        const auto &px = tex[t].rgba;
+        const auto& px = tex[t].rgba;
         for (size_t i = 3; i < px.size(); i += 4) {
             if (px[i] < 255) {
                 texOpaque_[t] = 0;
@@ -172,15 +167,15 @@ void WorldCull::build(const std::vector<map::Tri> &tris,
             gs.push_back({leafRuns_[r].tex, l, r});
         }
     }
-    std::sort(gs.begin(), gs.end(), [](const G &a, const G &b) {
+    std::sort(gs.begin(), gs.end(), [](const G& a, const G& b) {
         return a.tex != b.tex ? a.tex < b.tex : a.leaf < b.leaf;
     });
     uint32_t pos = 0;
-    for (const G &g : gs) {
-        LeafRun &lr = leafRuns_[g.runIdx];
+    for (const G& g : gs) {
+        LeafRun& lr = leafRuns_[g.runIdx];
         lr.first = pos;
 
-        const Leaf &lf = leaves_[g.leaf];
+        const Leaf& lf = leaves_[g.leaf];
         uint32_t off = 0;
         for (uint32_t r = lf.runBegin; r < g.runIdx; ++r) {
             off += leafRuns_[r].count;
@@ -198,8 +193,8 @@ void WorldCull::build(const std::vector<map::Tri> &tris,
     stats_.trisTotal = int(tris.size());
 }
 
-bool WorldCull::project(const float p[3], float &x, float &y, float &w) const {
-    const float *m = vp_;
+bool WorldCull::project(const float p[3], float& x, float& y, float& w) const {
+    const float* m = vp_;
     const float cx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
     const float cy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
     w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
@@ -215,8 +210,8 @@ bool WorldCull::project(const float p[3], float &x, float &y, float &w) const {
 bool WorldCull::boxOccluded(const float mn[3], const float mx[3]) const {
     float sx0 = 1e30f, sy0 = 1e30f, sx1 = -1e30f, sy1 = -1e30f, nearest = 0.f;
     for (int c = 0; c < 8; ++c) {
-        const float p[3] = {
-            (c & 1) ? mx[0] : mn[0], (c & 2) ? mx[1] : mn[1], (c & 4) ? mx[2] : mn[2]};
+        const float p[3] = {(c & 1) ? mx[0] : mn[0], (c & 2) ? mx[1] : mn[1],
+                            (c & 4) ? mx[2] : mn[2]};
         float x, y, w;
         if (!project(p, x, y, w)) {
             return false;
@@ -234,7 +229,7 @@ bool WorldCull::boxOccluded(const float mn[3], const float mx[3]) const {
     }
     const float need = nearest * 1.002f;
     for (int y = y0; y < y1; ++y) {
-        const float *row = &depth_[size_t(y) * size_t(opt_.occW)];
+        const float* row = &depth_[size_t(y) * size_t(opt_.occW)];
         for (int x = x0; x < x1; ++x) {
             if (row[x] <= need) {
                 return false;
@@ -284,7 +279,7 @@ void WorldCull::rasterOccluder(const float pa[3], const float pb[3], const float
                 gy = (B[1] * iz0 + B[2] * iz1 + B[0] * iz2) * inv;
     const float c0 = (C[1] * iz0 + C[2] * iz1 + C[0] * iz2) * inv;
     for (int py = y0; py < y1; ++py) {
-        float *row = &depth_[size_t(py) * size_t(opt_.occW)];
+        float* row = &depth_[size_t(py) * size_t(opt_.occW)];
         for (int px = x0; px < x1; ++px) {
             bool full = true;
             for (int i = 0; i < 3 && full; ++i) {
@@ -308,7 +303,7 @@ void WorldCull::rasterOccluder(const float pa[3], const float pb[3], const float
     ++stats_.occluderTris;
 }
 
-void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
+void WorldCull::cull(const float vp[16], const float eye[3], const Options& o) {
     const int tn = stats_.trisTotal, ln = stats_.leavesTotal;
     stats_ = Stats();
     stats_.trisTotal = tn;
@@ -319,7 +314,7 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
         eye_[i] = eye[i];
     }
     fr_.fromViewProj(vp);
-    for (auto &v : perTex_) {
+    for (auto& v : perTex_) {
         v.clear();
     }
     if (nodes_.empty()) {
@@ -334,7 +329,7 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
         depth_.clear();
     }
     auto addLeaf = [&](int li) {
-        const Leaf &lf = leaves_[size_t(li)];
+        const Leaf& lf = leaves_[size_t(li)];
         for (uint32_t r = lf.runBegin; r < lf.runEnd; ++r) {
             perTex_[size_t(leafRuns_[r].tex)].push_back({leafRuns_[r].first, leafRuns_[r].count});
         }
@@ -358,7 +353,7 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
         int occBudget = 600000;
         while (sp) {
             const Item it = stack[--sp];
-            const Node &n = nodes_[size_t(it.node)];
+            const Node& n = nodes_[size_t(it.node)];
             bool inside = it.inside;
             if (!inside) {
                 const int c = fr_.classify(n.mn, n.mx);
@@ -375,9 +370,9 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
                 const int li = n.leafBegin;
                 addLeaf(li);
                 if (occ && occBudget > 0) {
-                    const Leaf &lf = leaves_[size_t(li)];
+                    const Leaf& lf = leaves_[size_t(li)];
                     for (uint32_t k = 0; k < lf.triCount; ++k) {
-                        const map::Tri &t = (*tris_)[leafTris_[lf.triBegin + k]];
+                        const map::Tri& t = (*tris_)[leafTris_[lf.triBegin + k]];
                         const int tx = (t.tex >= 0 && t.tex < numTex_) ? t.tex : 0;
                         if (!texOpaque_[size_t(tx)]) {
                             continue;
@@ -403,7 +398,7 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
             st2[s2++] = {0, false};
             while (s2) {
                 const Item it = st2[--s2];
-                const Node &n = nodes_[size_t(it.node)];
+                const Node& n = nodes_[size_t(it.node)];
                 bool inside = it.inside;
                 if (!inside) {
                     const int c = fr_.classify(n.mn, n.mx);
@@ -428,9 +423,9 @@ void WorldCull::cull(const float vp[16], const float eye[3], const Options &o) {
     visRuns_.clear();
     for (int t = 0; t < numTex_; ++t) {
         texRunBegin_[size_t(t)] = uint32_t(visRuns_.size());
-        auto &v = perTex_[size_t(t)];
-        std::sort(v.begin(), v.end(), [](const Run &a, const Run &b) { return a.first < b.first; });
-        for (const Run &r : v) {
+        auto& v = perTex_[size_t(t)];
+        std::sort(v.begin(), v.end(), [](const Run& a, const Run& b) { return a.first < b.first; });
+        for (const Run& r : v) {
             if (visRuns_.size() > texRunBegin_[size_t(t)] &&
                 visRuns_.back().first + visRuns_.back().count == r.first) {
                 visRuns_.back().count += r.count;

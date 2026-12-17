@@ -14,7 +14,7 @@ struct UserCmd {
 
 class Input {
 public:
-    void handleEvent(const SDL_Event &e);
+    void handleEvent(const SDL_Event& e);
 
     void setAngles(float yaw, float pitch) {
         yaw_ = yaw;
@@ -33,7 +33,7 @@ public:
         invertY_ = invertY;
     }
 
-    void setBinds(const int *keys, int n) {
+    void setBinds(const int* keys, int n) {
         leftBound_ = false;
         for (int i = 0; i < n && i < kBinds; ++i) {
             bind_[i] = keys[i];
@@ -51,29 +51,22 @@ public:
         return c;
     }
 
-    bool gamepadConnected() const {
-        return pad_ != nullptr;
-    }
+    bool gamepadConnected() const { return pad_ != nullptr; }
 
     ~Input();
 
 private:
     void openPad(SDL_JoystickID id);
     void closePad();
-    SDL_Gamepad *pad_ = nullptr;
+    SDL_Gamepad* pad_ = nullptr;
     float axis_[SDL_GAMEPAD_AXIS_COUNT] = {};
     bool pbtn_[SDL_GAMEPAD_BUTTON_COUNT] = {};
     std::vector<std::string> cmds_;
     bool keys_[SDL_SCANCODE_COUNT] = {};
     static constexpr int kBinds = 16;
-    int bind_[kBinds] = {SDL_SCANCODE_W,
-                         SDL_SCANCODE_S,
-                         SDL_SCANCODE_A,
-                         SDL_SCANCODE_D,
-                         SDL_SCANCODE_SPACE,
-                         SDL_SCANCODE_LCTRL,
-                         SDL_SCANCODE_LSHIFT,
-                         SDL_SCANCODE_E};
+    int bind_[kBinds] = {SDL_SCANCODE_W,      SDL_SCANCODE_S,     SDL_SCANCODE_A,
+                         SDL_SCANCODE_D,      SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL,
+                         SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E};
     bool leftBound_ = false;
     bool mouse_[8] = {};
     float wheelUp_ = 0.f, wheelDn_ = 0.f;

@@ -9,8 +9,7 @@ static int fails = 0;
         printf("%s ", ok_ ? "PASS" : "FAIL");                                                      \
         printf(__VA_ARGS__);                                                                       \
         printf("\n");                                                                              \
-        if (!ok_)                                                                                  \
-            ++fails;                                                                               \
+        if (!ok_) ++fails;                                                                         \
     } while (0)
 
 int main() {
@@ -30,7 +29,7 @@ int main() {
 
     PmWorld w;
     w.addBox(-2000, -2000, -20, 2000, 2000, 0);
-    brass::TraceFn trace = [&](const float a[3], const float b[3], brass::Hit &h) {
+    brass::TraceFn trace = [&](const float a[3], const float b[3], brass::Hit& h) {
         const float z[3] = {0, 0, 0};
         SweepResult r = sweepWorld(w, a, b, z, z);
         if (!r.hit && !r.startsolid) {
@@ -59,7 +58,7 @@ int main() {
     float minz = 1e9f;
     for (int i = 0; i < 100; ++i) {
         sim.update(1.f / 60.f, trace);
-        for (const auto &c : sim.casings()) {
+        for (const auto& c : sim.casings()) {
             for (float x : c.pos) {
                 finite = finite && std::isfinite(x);
             }
@@ -74,14 +73,11 @@ int main() {
     CHECK(sim.casings().size() == 1 && sim.casings()[0].resting,
           "casing came to rest within ~1.7 s");
     if (!sim.casings().empty()) {
-        const brass::Casing &c = sim.casings()[0];
+        const brass::Casing& c = sim.casings()[0];
         CHECK(std::fabs(c.pos[2] - (brass::shellRadius(Shell::Rifle) + 0.05f)) < 0.4f,
-              "rests on the floor (z %.2f)",
-              c.pos[2]);
+              "rests on the floor (z %.2f)", c.pos[2]);
         CHECK(c.pos[0] > -200.f && std::fabs(c.pos[1]) > 5.f,
-              "landed ahead and to the right (%.1f, %.1f)",
-              c.pos[0],
-              c.pos[1]);
+              "landed ahead and to the right (%.1f, %.1f)", c.pos[0], c.pos[1]);
         CHECK(c.ang[0] == 0.f, "lies flat (pitch %.1f)", c.ang[0]);
     }
     auto bounces = sim.takeBounces();
@@ -102,7 +98,7 @@ int main() {
     PmWorld w2;
     w2.addBox(100, -500, -10, 120, 500, 200);
     w2.addBox(-1000, -1000, -20, 1000, 1000, 0);
-    brass::TraceFn t2 = [&](const float a[3], const float b[3], brass::Hit &h) {
+    brass::TraceFn t2 = [&](const float a[3], const float b[3], brass::Hit& h) {
         const float z[3] = {0, 0, 0};
         SweepResult rr = sweepWorld(w2, a, b, z, z);
         if (!rr.hit && !rr.startsolid) {
@@ -121,7 +117,7 @@ int main() {
     float maxx = -1e9f;
     for (int i = 0; i < 40; ++i) {
         s2.update(0.01f, t2);
-        for (auto &cc : s2.casings()) {
+        for (auto& cc : s2.casings()) {
             maxx = std::fmax(maxx, cc.pos[0]);
         }
     }

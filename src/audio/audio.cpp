@@ -6,7 +6,7 @@
 
 namespace audio {
 
-std::string Audio::normalise(const std::string &in) {
+std::string Audio::normalise(const std::string& in) {
     std::string n = in;
     if (n.rfind("sound/", 0) == 0) {
         n.erase(0, 6);
@@ -17,7 +17,7 @@ std::string Audio::normalise(const std::string &in) {
     return n;
 }
 
-bool Audio::init(const std::string &assetsDir) {
+bool Audio::init(const std::string& assetsDir) {
     shutdown();
     dir_ = assetsDir + "sound/";
     if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -52,7 +52,7 @@ void Audio::shutdown() {
         SDL_DestroyMutex(lock_);
         lock_ = nullptr;
     }
-    for (Voice &v : voices_) {
+    for (Voice& v : voices_) {
         v.s.reset();
         v.active = false;
     }
@@ -66,7 +66,7 @@ void Audio::setVolumes(int master, int fx, int music, int maxStep) {
     volMusic_ = music;
 }
 
-std::shared_ptr<const Sample> Audio::load(const std::string &raw) {
+std::shared_ptr<const Sample> Audio::load(const std::string& raw) {
     const std::string name = normalise(raw);
     auto it = cache_.find(name);
     if (it != cache_.end()) {
@@ -74,18 +74,18 @@ std::shared_ptr<const Sample> Audio::load(const std::string &raw) {
     }
     std::shared_ptr<const Sample> out;
     size_t n = 0;
-    void *data = gfs::load((dir_ + name).c_str(), &n);
+    void* data = gfs::load((dir_ + name).c_str(), &n);
     if (data) {
-        SDL_IOStream *io = SDL_IOFromConstMem(data, n);
+        SDL_IOStream* io = SDL_IOFromConstMem(data, n);
         SDL_AudioSpec spec{};
-        Uint8 *buf = nullptr;
+        Uint8* buf = nullptr;
         Uint32 len = 0;
         if (io && SDL_LoadWAV_IO(io, true, &spec, &buf, &len)) {
             SDL_AudioSpec dst{};
             dst.format = SDL_AUDIO_S16;
             dst.channels = 1;
             dst.freq = spec.freq;
-            Uint8 *conv = nullptr;
+            Uint8* conv = nullptr;
             int convLen = 0;
             if (SDL_ConvertAudioSamples(&spec, buf, int(len), &dst, &conv, &convLen) && conv) {
                 auto s = std::make_shared<Sample>();
@@ -108,35 +108,35 @@ std::shared_ptr<const Sample> Audio::load(const std::string &raw) {
     return out;
 }
 
-void Audio::precache(const std::vector<std::string> &names) {
+void Audio::precache(const std::vector<std::string>& names) {
     if (!ok()) {
         return;
     }
-    for (const std::string &n : names) {
+    for (const std::string& n : names) {
         load(n);
     }
 }
 
-static SDL_EnumerationResult SDLCALL collectWav(void *ud, const char *, const char *fname) {
+static SDL_EnumerationResult SDLCALL collectWav(void* ud, const char*, const char* fname) {
     const std::string f = fname;
     if (f.size() > 4 && f.compare(f.size() - 4, 4, ".wav") == 0) {
-        static_cast<std::vector<std::string> *>(ud)->push_back(f);
+        static_cast<std::vector<std::string>*>(ud)->push_back(f);
     }
     return SDL_ENUM_CONTINUE;
 }
 
-void Audio::precacheDir(const std::string &subdir) {
+void Audio::precacheDir(const std::string& subdir) {
     if (!ok()) {
         return;
     }
     std::vector<std::string> files;
     SDL_EnumerateDirectory((dir_ + subdir).c_str(), collectWav, &files);
-    for (const std::string &f : files) {
+    for (const std::string& f : files) {
         load(subdir + f);
     }
 }
 
-void Audio::precacheDirLater(const std::string &subdir) {
+void Audio::precacheDirLater(const std::string& subdir) {
     if (!ok()) {
         return;
     }
@@ -160,13 +160,13 @@ bool Audio::precacheStep(double budgetMs) {
     return !pending_.empty();
 }
 
-void Audio::start(const std::shared_ptr<const Sample> &s, float gl, float gr, float pitch) {
+void Audio::start(const std::shared_ptr<const Sample>& s, float gl, float gr, float pitch) {
     if (!s || !lock_) {
         return;
     }
     SDL_LockMutex(lock_);
-    Voice *v = nullptr;
-    for (Voice &c : voices_) {
+    Voice* v = nullptr;
+    for (Voice& c : voices_) {
         if (!c.active) {
             v = &c;
             break;
@@ -174,7 +174,7 @@ void Audio::start(const std::shared_ptr<const Sample> &s, float gl, float gr, fl
     }
     if (!v) {
         double best = -1;
-        for (Voice &c : voices_) {
+        for (Voice& c : voices_) {
             const double f = c.pos / std::max<size_t>(1, c.s->pcm.size());
             if (f > best) {
                 best = f;
@@ -192,7 +192,7 @@ void Audio::start(const std::shared_ptr<const Sample> &s, float gl, float gr, fl
     SDL_UnlockMutex(lock_);
 }
 
-void Audio::play(const std::string &name, float volume, float pitch) {
+void Audio::play(const std::string& name, float volume, float pitch) {
     if (!ok() || gain_.load() <= 0.f) {
         return;
     }
@@ -207,8 +207,8 @@ void Audio::setListener(const float pos[3], float yaw) {
     lyaw_ = yaw;
 }
 
-void Audio::play3d(
-    const std::string &name, const float pos[3], float volume, float attenuation, float pitch) {
+void Audio::play3d(const std::string& name, const float pos[3], float volume, float attenuation,
+                   float pitch) {
     if (!ok() || gain_.load() <= 0.f) {
         return;
     }
@@ -230,20 +230,20 @@ void Audio::stopAll() {
         return;
     }
     SDL_LockMutex(lock_);
-    for (Voice &v : voices_) {
+    for (Voice& v : voices_) {
         v.active = false;
         v.s.reset();
     }
     SDL_UnlockMutex(lock_);
 }
 
-void SDLCALL Audio::callback(void *ud, SDL_AudioStream *st, int additional, int) {
+void SDLCALL Audio::callback(void* ud, SDL_AudioStream* st, int additional, int) {
     if (additional > 0) {
-        static_cast<Audio *>(ud)->mix(st, additional);
+        static_cast<Audio*>(ud)->mix(st, additional);
     }
 }
 
-void Audio::mix(SDL_AudioStream *st, int bytes) {
+void Audio::mix(SDL_AudioStream* st, int bytes) {
     int frames = bytes / int(2 * sizeof(float));
     const float master = gain_.load() / 32768.f;
     float buf[kChunk * 2];
@@ -251,11 +251,11 @@ void Audio::mix(SDL_AudioStream *st, int bytes) {
         const int n = std::min(frames, kChunk);
         std::memset(buf, 0, sizeof(float) * size_t(n) * 2);
         SDL_LockMutex(lock_);
-        for (Voice &v : voices_) {
+        for (Voice& v : voices_) {
             if (!v.active) {
                 continue;
             }
-            const int16_t *p = v.s->pcm.data();
+            const int16_t* p = v.s->pcm.data();
             const double size = double(v.s->pcm.size());
             for (int i = 0; i < n; ++i) {
                 if (v.pos >= size - 1) {

@@ -13,14 +13,14 @@ struct Result {
     int model = 0;   // 1..4 = class picked
 };
 
-void init(SDL_Renderer *r, const std::string &assets);
+void init(SDL_Renderer* r, const std::string& assets);
 void shutdown();
-bool openBuy(const Game &g, int w, int h);
+bool openBuy(const Game& g, int w, int h);
 bool openTeam(int w, int h);
 bool isOpen();
 bool isBuyOpen();
 void close();
-void draw(int w, int h, const Game &g);
+void draw(int w, int h, const Game& g);
 Result pointer(float x, float y, bool down);
 Result key(SDL_Scancode sc);
 } // namespace vgui

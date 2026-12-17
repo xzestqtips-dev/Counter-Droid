@@ -8,7 +8,7 @@
 namespace retro {
 inline bool enabled() {
     static const bool on = [] {
-        const char *e = std::getenv("CS16_RETRO_TEX");
+        const char* e = std::getenv("CS16_RETRO_TEX");
         return !(e && e[0] == '0');
     }();
     return on;
@@ -16,14 +16,14 @@ inline bool enabled() {
 
 inline int maxDim() {
     static const int m = [] {
-        const char *e = std::getenv("CS16_RETRO_MAX");
+        const char* e = std::getenv("CS16_RETRO_MAX");
         const int v = e ? std::atoi(e) : 128;
         return v >= 8 ? v : 128;
     }();
     return m;
 }
 
-inline void quantize565(std::vector<uint8_t> &rgba) {
+inline void quantize565(std::vector<uint8_t>& rgba) {
     for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
         const int r = rgba[i] >> 3, g = rgba[i + 1] >> 2, b = rgba[i + 2] >> 3;
         rgba[i] = uint8_t((r << 3) | (r >> 2));
@@ -32,7 +32,7 @@ inline void quantize565(std::vector<uint8_t> &rgba) {
     }
 }
 
-inline void shrink(std::vector<uint8_t> &rgba, int &w, int &h) {
+inline void shrink(std::vector<uint8_t>& rgba, int& w, int& h) {
     const int lim = maxDim();
     while ((w > lim || h > lim) && w >= 2 && h >= 2) {
         const int nw = w / 2, nh = h / 2;
@@ -54,7 +54,7 @@ inline void shrink(std::vector<uint8_t> &rgba, int &w, int &h) {
     }
 }
 
-inline void apply(std::vector<uint8_t> &rgba, int &w, int &h) {
+inline void apply(std::vector<uint8_t>& rgba, int& w, int& h) {
     if (!enabled()) {
         return;
     }
@@ -62,7 +62,7 @@ inline void apply(std::vector<uint8_t> &rgba, int &w, int &h) {
     quantize565(rgba);
 }
 
-inline void applyNoResize(std::vector<uint8_t> &rgba) {
+inline void applyNoResize(std::vector<uint8_t>& rgba) {
     if (enabled()) {
         quantize565(rgba);
     }

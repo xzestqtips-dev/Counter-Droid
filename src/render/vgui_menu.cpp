@@ -10,27 +10,27 @@
 
 namespace vgui {
 namespace {
-SDL_Renderer *ren = nullptr;
+SDL_Renderer* ren = nullptr;
 std::string root;
 csui::Context ctx;
 csui::InGameMenus menus;
-std::map<std::string, SDL_Texture *> images;
+std::map<std::string, SDL_Texture*> images;
 int sw = 0, sh = 0;
 bool buying = false;
 
-bool readOne(const std::string &p, std::string &out) {
+bool readOne(const std::string& p, std::string& out) {
     size_t n = 0;
-    void *d = gfs::load(p.c_str(), &n);
+    void* d = gfs::load(p.c_str(), &n);
     if (!d) {
         return false;
     }
-    out.assign(static_cast<const char *>(d), n);
+    out.assign(static_cast<const char*>(d), n);
     SDL_free(d);
     return true;
 }
 
 // APK assets are case sensitive; .res files refer to "Resource/UI/..." in mixed case.
-bool readAny(const std::string &path, std::string &out) {
+bool readAny(const std::string& path, std::string& out) {
     if (readOne(path, out)) {
         return true;
     }
@@ -44,24 +44,24 @@ bool readAny(const std::string &path, std::string &out) {
     if (readOne(root + rel, out)) {
         return true;
     }
-    for (char &c : rel) {
+    for (char& c : rel) {
         c = char(std::tolower((unsigned char)c));
     }
     return readOne(root + rel, out);
 }
 
-SDL_Texture *image(const std::string &path) {
+SDL_Texture* image(const std::string& path) {
     auto it = images.find(path);
     if (it != images.end()) {
         return it->second;
     }
-    SDL_Texture *t = nullptr;
+    SDL_Texture* t = nullptr;
     std::string file;
     int w, h, ch;
     if (readAny(root + path, file)) {
-        if (unsigned char *px = stbi_load_from_memory(
-                (const unsigned char *)file.data(), int(file.size()), &w, &h, &ch, 4)) {
-            if (SDL_Surface *s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4)) {
+        if (unsigned char* px = stbi_load_from_memory((const unsigned char*)file.data(),
+                                                      int(file.size()), &w, &h, &ch, 4)) {
+            if (SDL_Surface* s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4)) {
                 t = SDL_CreateTextureFromSurface(ren, s);
                 SDL_DestroySurface(s);
             }
@@ -72,27 +72,24 @@ SDL_Texture *image(const std::string &path) {
     return t;
 }
 
-SDL_FRect fr(const csui::Rect &r) {
+SDL_FRect fr(const csui::Rect& r) {
     return {r.x, r.y, r.w, r.h};
 }
 
 struct Sdl : csui::Renderer {
-    void FillRect(const csui::Rect &px, csui::Color c) override {
+    void FillRect(const csui::Rect& px, csui::Color c) override {
         SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
         const SDL_FRect f = fr(px);
         SDL_RenderFillRect(ren, &f);
     }
 
-    void StrokeRect(const csui::Rect &px, csui::Color c) override {
+    void StrokeRect(const csui::Rect& px, csui::Color c) override {
         SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
         const SDL_FRect f = fr(px);
         SDL_RenderRect(ren, &f);
     }
 
-    void DrawText(const std::string &s,
-                  const csui::Rect &px,
-                  csui::Align a,
-                  csui::Color c,
+    void DrawText(const std::string& s, const csui::Rect& px, csui::Align a, csui::Color c,
                   int fontPx) override {
         const int sc = std::max(1, (fontPx + 4) / 8);
         const int align = a == csui::Align::Center ? 1 : a == csui::Align::East ? 2 : 0;
@@ -100,15 +97,15 @@ struct Sdl : csui::Renderer {
         retro::text(ren, s, x, px.y + (px.h - 8.f * sc) * .5f, sc, {c.r, c.g, c.b, c.a}, align);
     }
 
-    void DrawImage(const std::string &path, const csui::Rect &px) override {
-        if (SDL_Texture *t = image(path)) {
+    void DrawImage(const std::string& path, const csui::Rect& px) override {
+        if (SDL_Texture* t = image(path)) {
             const SDL_FRect f = fr(px);
             SDL_RenderTexture(ren, t, nullptr, &f);
         }
     }
 
-    bool ImageSize(const std::string &path, int &w, int &h) override {
-        SDL_Texture *t = image(path);
+    bool ImageSize(const std::string& path, int& w, int& h) override {
+        SDL_Texture* t = image(path);
         if (!t) {
             return false;
         }
@@ -118,9 +115,9 @@ struct Sdl : csui::Renderer {
     }
 };
 
-Result take(const csui::Action &a, Result &out) {
+Result take(const csui::Action& a, Result& out) {
     std::string c = a.cmd;
-    for (char &ch : c) {
+    for (char& ch : c) {
         ch = char(std::tolower((unsigned char)ch));
     }
     if (c.rfind("jointeam", 0) == 0) {
@@ -144,7 +141,7 @@ void resize(int w, int h) {
 }
 } // namespace
 
-void init(SDL_Renderer *r, const std::string &assets) {
+void init(SDL_Renderer* r, const std::string& assets) {
     ren = r;
     root = assets;
     csui::SetReadFn(readAny);
@@ -153,7 +150,7 @@ void init(SDL_Renderer *r, const std::string &assets) {
 }
 
 void shutdown() {
-    for (auto &i : images) {
+    for (auto& i : images) {
         if (i.second) {
             SDL_DestroyTexture(i.second);
         }
@@ -161,7 +158,7 @@ void shutdown() {
     images.clear();
 }
 
-bool openBuy(const Game &g, int w, int h) {
+bool openBuy(const Game& g, int w, int h) {
     resize(w, h);
     menus.Layout(w, h);
     menus.SetTeam(g.team() == eco::Team::CT ? 2 : 1);
@@ -190,7 +187,7 @@ void close() {
     menus.Close();
 }
 
-void draw(int w, int h, const Game &g) {
+void draw(int w, int h, const Game& g) {
     if (!menus.IsOpen()) {
         return;
     }
@@ -206,7 +203,7 @@ void draw(int w, int h, const Game &g) {
 
 Result pointer(float x, float y, bool down) {
     Result out;
-    menus.Pointer(x, y, down, [&](const csui::Action &a) { take(a, out); });
+    menus.Pointer(x, y, down, [&](const csui::Action& a) { take(a, out); });
     return out;
 }
 
@@ -216,7 +213,7 @@ Result key(SDL_Scancode sc) {
         menus.Back();
     } else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_0) {
         const char c = sc == SDL_SCANCODE_0 ? '0' : char('1' + (sc - SDL_SCANCODE_1));
-        menus.Key(c, [&](const csui::Action &a) { take(a, out); });
+        menus.Key(c, [&](const csui::Action& a) { take(a, out); });
     }
     return out;
 }

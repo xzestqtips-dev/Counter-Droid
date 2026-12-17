@@ -10,8 +10,8 @@
 
 using map::Tri;
 
-static bool readFile(const std::string &p, std::vector<uint8_t> &out) {
-    FILE *f = std::fopen(p.c_str(), "rb");
+static bool readFile(const std::string& p, std::vector<uint8_t>& out) {
+    FILE* f = std::fopen(p.c_str(), "rb");
     if (!f) {
         return false;
     }
@@ -34,10 +34,10 @@ struct Bvh {
 
     std::vector<Node> nodes;
     std::vector<int> idx;
-    const std::vector<Tri> *T = nullptr;
+    const std::vector<Tri>* T = nullptr;
     std::vector<std::array<float, 3>> cen_;
 
-    void build(const std::vector<Tri> &tris) {
+    void build(const std::vector<Tri>& tris) {
         T = &tris;
         idx.clear();
         for (size_t i = 0; i < tris.size(); ++i) {
@@ -60,7 +60,7 @@ struct Bvh {
         }
         float cmn[3] = {1e30f, 1e30f, 1e30f}, cmx[3] = {-1e30f, -1e30f, -1e30f};
         for (int i = a; i < b; ++i) {
-            const Tri &t = (*T)[size_t(idx[size_t(i)])];
+            const Tri& t = (*T)[size_t(idx[size_t(i)])];
             float c[3] = {};
             for (int v = 0; v < 3; ++v) {
                 for (int k = 0; k < 3; ++k) {
@@ -87,13 +87,12 @@ struct Bvh {
             }
         }
         auto cen = [&](int i) {
-            const Tri &t = (*T)[size_t(i)];
+            const Tri& t = (*T)[size_t(i)];
             return (t.p[0][ax] + t.p[1][ax] + t.p[2][ax]) / 3;
         };
         int m = (a + b) / 2;
-        std::nth_element(idx.begin() + a, idx.begin() + m, idx.begin() + b, [&](int x, int y) {
-            return cen(x) < cen(y);
-        });
+        std::nth_element(idx.begin() + a, idx.begin() + m, idx.begin() + b,
+                         [&](int x, int y) { return cen(x) < cen(y); });
         int l = rec(a, m), r = rec(m, b);
         n.l = l;
         n.r = r;
@@ -101,11 +100,11 @@ struct Bvh {
         return id;
     }
 
-    static bool hitTri(const Tri &t, const float *o, const float *d, float tmax) {
+    static bool hitTri(const Tri& t, const float* o, const float* d, float tmax) {
         float e1[3] = {t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1], t.p[1][2] - t.p[0][2]};
         float e2[3] = {t.p[2][0] - t.p[0][0], t.p[2][1] - t.p[0][1], t.p[2][2] - t.p[0][2]};
-        float p[3] = {
-            d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
+        float p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2],
+                      d[0] * e2[1] - d[1] * e2[0]};
         float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
         if (std::fabs(det) < 1e-9f) {
             return false;
@@ -115,8 +114,7 @@ struct Bvh {
         if (u < -kEps || u > 1 + kEps) {
             return false;
         }
-        float q[3] = {tv[1] * e1[2] - tv[2] * e1[1],
-                      tv[2] * e1[0] - tv[0] * e1[2],
+        float q[3] = {tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2],
                       tv[0] * e1[1] - tv[1] * e1[0]};
         float v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) * inv;
         if (v < -kEps || u + v > 1 + kEps) {
@@ -126,14 +124,14 @@ struct Bvh {
         return tt > 0.05f && tt < tmax;
     }
 
-    bool anyHit(const float *o, const float *d, float tmax) const {
+    bool anyHit(const float* o, const float* d, float tmax) const {
         int stack[64], sp = 0;
         stack[sp++] = 0;
         const float id[3] = {1.f / (std::fabs(d[0]) > 1e-12f ? d[0] : 1e-12f),
                              1.f / (std::fabs(d[1]) > 1e-12f ? d[1] : 1e-12f),
                              1.f / (std::fabs(d[2]) > 1e-12f ? d[2] : 1e-12f)};
         while (sp) {
-            const Node &n = nodes[size_t(stack[--sp])];
+            const Node& n = nodes[size_t(stack[--sp])];
             float t0 = 0, t1 = tmax;
             for (int k = 0; k < 3; ++k) {
                 float a = (n.mn[k] - o[k]) * id[k], b = (n.mx[k] - o[k]) * id[k];
@@ -170,12 +168,12 @@ static uint32_t hash(uint32_t x) {
     return x;
 }
 
-static float rnd(uint32_t &s) {
+static float rnd(uint32_t& s) {
     s = hash(s + 0x9e3779b9u);
     return (s & 0xFFFFFF) / float(0x1000000);
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc < 3) {
         std::printf("usage: lightbake <maps dir/> <name> [sunI ambI]\n");
         return 2;
@@ -188,10 +186,10 @@ int main(int argc, char **argv) {
         std::printf("load failed: %s\n", err.c_str());
         return 1;
     }
-    const auto &tris = m.tris();
-    const auto &fr = m.lmFrames();
+    const auto& tris = m.tris();
+    const auto& fr = m.lmFrames();
     uint32_t total = 0;
-    for (auto &f : fr) {
+    for (auto& f : fr) {
         total += uint32_t(2 * f.w * f.h);
     }
     std::printf("%zu tris, %u luxels\n", tris.size(), total);
@@ -200,7 +198,7 @@ int main(int argc, char **argv) {
     float L[3] = {0.407f, 0.291f, 0.866f};
     {
         float l = std::sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
-        for (float &c : L) {
+        for (float& c : L) {
             c /= l;
         }
     }
@@ -210,21 +208,21 @@ int main(int argc, char **argv) {
     std::vector<uint8_t> out(size_t(total) * 3);
     auto t0 = std::chrono::steady_clock::now();
     for (size_t ti = 0; ti < tris.size(); ++ti) {
-        const Tri &t = tris[ti];
-        const map::TriLM &f = fr[ti];
+        const Tri& t = tris[ti];
+        const map::TriLM& f = fr[ti];
         float c0[3] = {t.n[0], t.n[1], t.n[2]};
         for (int side = 0; side < 2; ++side) {
             float nl[3] = {c0[0], c0[1], c0[2]};
             if (side) {
-                for (float &x : nl) {
+                for (float& x : nl) {
                     x = -x;
                 }
             }
             const float lam = std::max(0.f, nl[0] * L[0] + nl[1] * L[1] + nl[2] * L[2]);
 
-            float bt[3] = {f.s[0], f.s[1], f.s[2]}, bb[3] = {nl[1] * bt[2] - nl[2] * bt[1],
-                                                             nl[2] * bt[0] - nl[0] * bt[2],
-                                                             nl[0] * bt[1] - nl[1] * bt[0]};
+            float bt[3] = {f.s[0], f.s[1], f.s[2]},
+                  bb[3] = {nl[1] * bt[2] - nl[2] * bt[1], nl[2] * bt[0] - nl[0] * bt[2],
+                           nl[0] * bt[1] - nl[1] * bt[0]};
 
             float vs[3], vt[3];
             for (int v = 0; v < 3; ++v) {
@@ -255,9 +253,9 @@ int main(int argc, char **argv) {
                     uint32_t sd = hash(uint32_t(ti) * 7919u + uint32_t(j * 131 + i) + 17u);
                     float sun = 0.f;
                     if (lam > 0.f) {
-                        auto sunAt = [&](const float *q, int rays) {
-                            const float o2[3] = {
-                                q[0] + nl[0] * 1.5f, q[1] + nl[1] * 1.5f, q[2] + nl[2] * 1.5f};
+                        auto sunAt = [&](const float* q, int rays) {
+                            const float o2[3] = {q[0] + nl[0] * 1.5f, q[1] + nl[1] * 1.5f,
+                                                 q[2] + nl[2] * 1.5f};
                             int lit = 0;
                             for (int k = 0; k < rays; ++k) {
                                 float d[3] = {L[0] + (rnd(sd) - .5f) * 0.09f,
@@ -313,30 +311,26 @@ int main(int argc, char **argv) {
                         }
                     }
                     const float ao = float(open) / kAO;
-                    uint8_t *o =
+                    uint8_t* o =
                         &out[(size_t(f.off) + size_t(side) * f.w * f.h + size_t(j) * f.w + i) * 3];
                     for (int ch = 0; ch < 3; ++ch) {
                         float lin = sunCol[ch] * sun + ambCol[ch] * (0.30f + 0.70f * ao * ao);
-                        o[ch] = uint8_t(
-                            std::min(255.f,
-                                     std::max(0.f,
-                                              255.f * std::pow(std::min(1.f, std::max(0.f, lin)),
-                                                               1.f / 2.2f) +
-                                                  0.5f)));
+                        o[ch] = uint8_t(std::min(
+                            255.f, std::max(0.f, 255.f * std::pow(std::min(1.f, std::max(0.f, lin)),
+                                                                  1.f / 2.2f) +
+                                                     0.5f)));
                     }
                 }
             }
         }
         if (ti % 1000 == 0) {
             std::printf(
-                "  %zu/%zu  %.0fs\n",
-                ti,
-                tris.size(),
+                "  %zu/%zu  %.0fs\n", ti, tris.size(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
         }
     }
     std::string path = std::string(argv[1]) + argv[2] + ".lm";
-    FILE *fo = std::fopen(path.c_str(), "wb");
+    FILE* fo = std::fopen(path.c_str(), "wb");
     if (!fo) {
         std::printf("cannot write %s\n", path.c_str());
         return 1;

@@ -15,16 +15,16 @@ struct S {
 };
 
 struct Lm {
-    const uint8_t *rgb;
+    const uint8_t* rgb;
     int w, h;
-    const uint16_t *lut;
+    const uint16_t* lut;
 };
 
 inline uint32_t pack(int r, int g, int b) {
     return uint32_t(r) | (uint32_t(g) << 8) | (uint32_t(b) << 16) | 0xFF000000u;
 }
 
-void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, const Lm *lm) {
+void raster(Framebuffer& fb, const S* s, const map::Texture& tx, float shade, const Lm* lm) {
     float minx = std::min({s[0].sx, s[1].sx, s[2].sx}),
           maxx = std::max({s[0].sx, s[1].sx, s[2].sx});
     float miny = std::min({s[0].sy, s[1].sy, s[2].sy}),
@@ -44,7 +44,7 @@ void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, co
     const float A1 = (s[2].sy - s[0].sy) * ia;
     const int sh = int(shade * 256);
     const int tw = tx.w, th = tx.h;
-    const uint8_t *tp = tx.rgba.data();
+    const uint8_t* tp = tx.rgba.data();
     const bool masked = tx.masked;
     const float lwMax = lm ? lm->w - 1.001f : 0.f, lhMax = lm ? lm->h - 1.001f : 0.f;
     const bool potW = (tw & (tw - 1)) == 0, potH = (th & (th - 1)) == 0;
@@ -56,8 +56,8 @@ void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, co
         float py = y + 0.5f, px0 = x0 + 0.5f;
         float w0 = ((s[1].sx - px0) * (s[2].sy - py) - (s[1].sy - py) * (s[2].sx - px0)) * ia;
         float w1 = ((s[2].sx - px0) * (s[0].sy - py) - (s[2].sy - py) * (s[0].sx - px0)) * ia;
-        uint32_t *row = &fb.px[size_t(y) * fb.w];
-        float *zrow = &fb.invz[size_t(y) * fb.w];
+        uint32_t* row = &fb.px[size_t(y) * fb.w];
+        float* zrow = &fb.invz[size_t(y) * fb.w];
 
         float lo = 0.f, hi = float(x1 - x0);
         auto narrow = [&](float w, float d) {
@@ -106,7 +106,7 @@ void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, co
                     tv += th;
                 }
             }
-            const uint8_t *t = tp + (size_t(tv) * tw + tu) * 4;
+            const uint8_t* t = tp + (size_t(tv) * tw + tu) * 4;
             if (masked && t[3] < 128) {
                 continue;
             }
@@ -118,18 +118,17 @@ void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, co
                 ft = ft < 0.f ? 0.f : (ft > lhMax ? lhMax : ft);
                 int lx = int(fs), ly = int(ft), fx = int((fs - lx) * 256.f),
                     fy = int((ft - ly) * 256.f);
-                const uint8_t *a = lm->rgb + (size_t(ly) * lm->w + lx) * 3;
-                const uint8_t *b = a + 3;
-                const uint8_t *c = a + size_t(lm->w) * 3;
-                const uint8_t *d = c + 3;
+                const uint8_t* a = lm->rgb + (size_t(ly) * lm->w + lx) * 3;
+                const uint8_t* b = a + 3;
+                const uint8_t* c = a + size_t(lm->w) * 3;
+                const uint8_t* d = c + 3;
                 int M[3];
                 for (int k = 0; k < 3; ++k) {
                     int top = lm->lut[a[k]] * (256 - fx) + lm->lut[b[k]] * fx,
                         bot = lm->lut[c[k]] * (256 - fx) + lm->lut[d[k]] * fx;
                     M[k] = (top * (256 - fy) + bot * fy) >> 16;
                 }
-                row[x] = pack(std::min(255, (t[0] * M[0]) >> 8),
-                              std::min(255, (t[1] * M[1]) >> 8),
+                row[x] = pack(std::min(255, (t[0] * M[0]) >> 8), std::min(255, (t[1] * M[1]) >> 8),
                               std::min(255, (t[2] * M[2]) >> 8));
             } else {
                 row[x] = pack((t[0] * sh) >> 8, (t[1] * sh) >> 8, (t[2] * sh) >> 8);
@@ -138,12 +137,12 @@ void raster(Framebuffer &fb, const S *s, const map::Texture &tx, float shade, co
     }
 }
 
-float envf(const char *n, float d) {
-    const char *e = std::getenv(n);
+float envf(const char* n, float d) {
+    const char* e = std::getenv(n);
     return e && *e ? float(std::atof(e)) : d;
 }
 
-const uint16_t *lightLut(const Look &lk) {
+const uint16_t* lightLut(const Look& lk) {
     static uint16_t lut[256];
     static float lutG = -1.f, lutB = -1.f;
     if (lutG != lk.lightGamma || lutB != lk.lightBright) {
@@ -156,20 +155,15 @@ const uint16_t *lightLut(const Look &lk) {
     return lut;
 }
 
-void drawDecals(const Camera &cam,
-                Framebuffer &fb,
-                const float f[3],
-                const float r[3],
-                const float u[3],
-                float F,
-                const std::vector<decal::Instance> &list,
-                const decal::Textures &dt) {
+void drawDecals(const Camera& cam, Framebuffer& fb, const float f[3], const float r[3],
+                const float u[3], float F, const std::vector<decal::Instance>& list,
+                const decal::Textures& dt) {
     const float cx = fb.w * 0.5f, cy = fb.h * 0.5f, nearZ = 2.f, iF = 1.f / F;
-    auto dot = [](const float *a, const float *b) {
+    auto dot = [](const float* a, const float* b) {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     };
-    for (const decal::Instance &d : list) {
-        const decal::Texture *tx = dt.slot(d.variant);
+    for (const decal::Instance& d : list) {
+        const decal::Texture* tx = dt.slot(d.variant);
         if (!tx) {
             continue;
         }
@@ -178,20 +172,18 @@ void drawDecals(const Camera &cam,
             continue;
         }
 
-        const float ref[3] = {
-            std::fabs(d.n[2]) > 0.9f ? 1.f : 0.f, 0.f, std::fabs(d.n[2]) > 0.9f ? 0.f : 1.f};
-        float T[3] = {ref[1] * d.n[2] - ref[2] * d.n[1],
-                      ref[2] * d.n[0] - ref[0] * d.n[2],
+        const float ref[3] = {std::fabs(d.n[2]) > 0.9f ? 1.f : 0.f, 0.f,
+                              std::fabs(d.n[2]) > 0.9f ? 0.f : 1.f};
+        float T[3] = {ref[1] * d.n[2] - ref[2] * d.n[1], ref[2] * d.n[0] - ref[0] * d.n[2],
                       ref[0] * d.n[1] - ref[1] * d.n[0]};
         const float tl = std::sqrt(dot(T, T));
         if (tl < 1e-6f) {
             continue;
         }
-        for (float &c : T) {
+        for (float& c : T) {
             c /= tl;
         }
-        const float B0[3] = {d.n[1] * T[2] - d.n[2] * T[1],
-                             d.n[2] * T[0] - d.n[0] * T[2],
+        const float B0[3] = {d.n[1] * T[2] - d.n[2] * T[1], d.n[2] * T[0] - d.n[0] * T[2],
                              d.n[0] * T[1] - d.n[1] * T[0]};
         const float cr = std::cos(d.roll), sr = std::sin(d.roll);
         float Tr[3], Br[3];
@@ -245,8 +237,8 @@ void drawDecals(const Camera &cam,
         const float invW = 1.f / (hw * 2.f), invH = 1.f / (hh * 2.f), ax0 = ((x0 + 0.5f) - cx) * iF;
         for (int y = y0; y <= y1; ++y) {
             const float by = (cy - (y + 0.5f)) * iF;
-            const float *zrow = &fb.invz[size_t(y) * fb.w];
-            uint32_t *row = &fb.px[size_t(y) * fb.w];
+            const float* zrow = &fb.invz[size_t(y) * fb.w];
+            uint32_t* row = &fb.px[size_t(y) * fb.w];
 
             int xa = x0, xb = x1;
             if (!behind) {
@@ -293,7 +285,7 @@ void drawDecals(const Camera &cam,
                 if (tu < 0.f || tu >= 1.f || tv < 0.f || tv >= 1.f) {
                     continue;
                 }
-                const uint8_t *t =
+                const uint8_t* t =
                     &tx->rgba[(size_t(int(tv * tx->h)) * tx->w + size_t(int(tu * tx->w))) * 4];
                 const int al = t[3];
                 if (al == 0) {
@@ -302,29 +294,23 @@ void drawDecals(const Camera &cam,
                 const uint32_t dst = row[x];
                 const int dr = int(dst & 255), dg = int((dst >> 8) & 255),
                           db = int((dst >> 16) & 255);
-                row[x] = pack(dr + (((t[0] - dr) * al) >> 8),
-                              dg + (((t[1] - dg) * al) >> 8),
+                row[x] = pack(dr + (((t[0] - dr) * al) >> 8), dg + (((t[1] - dg) * al) >> 8),
                               db + (((t[2] - db) * al) >> 8));
             }
         }
     }
 }
 
-void drawPuffs(const Camera &cam,
-               Framebuffer &fb,
-               const float f[3],
-               const float r[3],
-               const float u[3],
-               float F,
-               const std::vector<puff::Instance> &list,
-               const puff::Sprites &sp) {
-    for (const puff::Instance &p : list) {
-        const spr::Sprite &s = sp.s[unsigned(p.variant) % puff::kVariants];
+void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float r[3],
+               const float u[3], float F, const std::vector<puff::Instance>& list,
+               const puff::Sprites& sp) {
+    for (const puff::Instance& p : list) {
+        const spr::Sprite& s = sp.s[unsigned(p.variant) % puff::kVariants];
         const int n = puff::frameOf(p);
         if (n < 0 || n >= int(s.frames.size())) {
             continue;
         }
-        const spr::Frame &fr = s.frames[size_t(n)];
+        const spr::Frame& fr = s.frames[size_t(n)];
         float d[3];
         for (int i = 0; i < 3; ++i) {
             d[i] = p.pos[i] - cam.eye[i];
@@ -350,7 +336,7 @@ void drawPuffs(const Camera &cam,
                     continue;
                 }
                 const int tu = std::min(fr.w - 1, std::max(0, int((x + 0.5f - left) / k)));
-                const uint8_t *t = &fr.rgba[(size_t(tv) * fr.w + tu) * 4];
+                const uint8_t* t = &fr.rgba[(size_t(tv) * fr.w + tu) * 4];
                 const uint32_t c = fb.px[i];
                 if (p.dark) {
                     const int a =
@@ -376,7 +362,7 @@ void drawPuffs(const Camera &cam,
 }
 } // namespace
 
-Look &look() {
+Look& look() {
     static Look L = [] {
         Look l;
         l.lightGamma = envf("CS16_LIGHTGAMMA", l.lightGamma);
@@ -390,24 +376,19 @@ Look &look() {
     return L;
 }
 
-Stats render(const map::Map &m,
-             const Camera &cam,
-             Framebuffer &fb,
-             const Skybox *skybox,
-             const std::vector<decal::Instance> *decals,
-             const decal::Textures *decalTex,
-             const std::vector<puff::Instance> *puffs,
-             const puff::Sprites *puffSpr) {
+Stats render(const map::Map& m, const Camera& cam, Framebuffer& fb, const Skybox* skybox,
+             const std::vector<decal::Instance>* decals, const decal::Textures* decalTex,
+             const std::vector<puff::Instance>* puffs, const puff::Sprites* puffSpr) {
     Stats st;
     if (fb.w <= 0 || fb.h <= 0) {
         return st;
     }
     std::fill(fb.invz.begin(), fb.invz.end(), 0.f);
-    const Look &lk = look();
-    const uint16_t *lut = lightLut(lk);
+    const Look& lk = look();
+    const uint16_t* lut = lightLut(lk);
     const bool useLm = lk.lightmaps && m.hasLightmaps();
-    const uint8_t *lmData = m.lmData();
-    const auto &frames = m.lmFrames();
+    const uint8_t* lmData = m.lmData();
+    const auto& frames = m.lmFrames();
     float f[3], r[3], u[3];
     vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
     const float F = (fb.w * 0.5f) / std::tan(cam.fov * 0.5f * 0.01745329252f);
@@ -415,12 +396,12 @@ Stats render(const map::Map &m,
     const float nearZ = 2.f;
     const float L[3] = {0.42f, 0.30f, 0.86f};
     const float Ll = std::sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
-    const auto &tex = m.textures();
-    const auto &tris = m.tris();
+    const auto& tex = m.textures();
+    const auto& tris = m.tris();
     for (size_t ti = 0; ti < tris.size(); ++ti) {
-        const map::Tri &t = tris[ti];
+        const map::Tri& t = tris[ti];
         ++st.trisIn;
-        const map::TriLM *fr = useLm ? &frames[ti] : nullptr;
+        const map::TriLM* fr = useLm ? &frames[ti] : nullptr;
         V cv[3];
         bool allBehind = true;
         for (int k = 0; k < 3; ++k) {
@@ -462,8 +443,8 @@ Stats render(const map::Map &m,
         V poly[4];
         int n = 0;
         for (int k = 0; k < 3; ++k) {
-            const V &a = cv[k];
-            const V &b = cv[(k + 1) % 3];
+            const V& a = cv[k];
+            const V& b = cv[(k + 1) % 3];
             bool ain = a.x >= nearZ, bin = b.x >= nearZ;
             if (ain) {
                 poly[n++] = a;
@@ -494,17 +475,13 @@ Stats render(const map::Map &m,
         S sv[4];
         for (int k = 0; k < n; ++k) {
             float iz = 1.f / poly[k].x;
-            sv[k] = {cx - poly[k].y * F * iz,
-                     cy - poly[k].z * F * iz,
-                     iz,
-                     poly[k].u * iz,
-                     poly[k].v * iz,
-                     poly[k].ls * iz,
+            sv[k] = {cx - poly[k].y * F * iz, cy - poly[k].z * F * iz, iz,
+                     poly[k].u * iz,          poly[k].v * iz,          poly[k].ls * iz,
                      poly[k].lt * iz};
         }
-        const map::Texture &tx = tex[size_t(t.tex) < tex.size() ? size_t(t.tex) : 0];
+        const map::Texture& tx = tex[size_t(t.tex) < tex.size() ? size_t(t.tex) : 0];
         Lm lmv{};
-        const Lm *lp = nullptr;
+        const Lm* lp = nullptr;
         if (fr) {
             const float side = t.n[0] * (cam.eye[0] - t.p[0][0]) +
                                t.n[1] * (cam.eye[1] - t.p[0][1]) +
@@ -528,25 +505,24 @@ Stats render(const map::Map &m,
         const float ix = 1.f / F;
         for (int y = 0; y < fb.h; ++y) {
             const float by = (cy - (y + 0.5f)) * ix;
-            const float *zrow = &fb.invz[size_t(y) * fb.w];
-            uint32_t *row = &fb.px[size_t(y) * fb.w];
+            const float* zrow = &fb.invz[size_t(y) * fb.w];
+            uint32_t* row = &fb.px[size_t(y) * fb.w];
             for (int x = 0; x < fb.w; ++x) {
                 if (zrow[x] > 0.f) {
                     continue;
                 }
                 const float ax = ((x + 0.5f) - cx) * ix;
-                row[x] = skybox->sample(f[0] + r[0] * ax + u[0] * by,
-                                        f[1] + r[1] * ax + u[1] * by,
+                row[x] = skybox->sample(f[0] + r[0] * ax + u[0] * by, f[1] + r[1] * ax + u[1] * by,
                                         f[2] + r[2] * ax + u[2] * by);
             }
         }
     } else {
-        const uint8_t *sky = m.sky();
+        const uint8_t* sky = m.sky();
         for (int y = 0; y < fb.h; ++y) {
             float k = 0.75f + 0.25f * float(y) / fb.h;
             uint32_t c = pack(int(sky[0] * k), int(sky[1] * k), int(sky[2] * k));
-            const float *zrow = &fb.invz[size_t(y) * fb.w];
-            uint32_t *row = &fb.px[size_t(y) * fb.w];
+            const float* zrow = &fb.invz[size_t(y) * fb.w];
+            uint32_t* row = &fb.px[size_t(y) * fb.w];
             for (int x = 0; x < fb.w; ++x) {
                 if (zrow[x] <= 0.f) {
                     row[x] = c;
@@ -565,7 +541,7 @@ Stats render(const map::Map &m,
             c = ((c - 0.5f) * lk.contrast + 0.5f) * lk.bright;
             tone[i] = uint8_t(std::min(255.f, std::max(0.f, c * 255.f + 0.5f)));
         }
-        for (uint32_t &p : fb.px) {
+        for (uint32_t& p : fb.px) {
             p = (p & 0xFF000000u) | tone[p & 255] | (uint32_t(tone[(p >> 8) & 255]) << 8) |
                 (uint32_t(tone[(p >> 16) & 255]) << 16);
         }
@@ -573,16 +549,16 @@ Stats render(const map::Map &m,
     return st;
 }
 
-bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
-    const Look &lk = look();
+bool lightAtPoint(const map::Map& m, const float p[3], float rgb[3]) {
+    const Look& lk = look();
     if (!lk.lightmaps || !m.hasLightmaps()) {
         return false;
     }
-    const auto &tris = m.tris();
-    const auto &frames = m.lmFrames();
+    const auto& tris = m.tris();
+    const auto& frames = m.lmFrames();
 
     struct Grid {
-        const void *key = nullptr;
+        const void* key = nullptr;
         size_t n = 0;
         float x0 = 0, y0 = 0;
         int nx = 0, ny = 0;
@@ -601,7 +577,7 @@ bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
         g.ny = std::max(1, int((m.maxs()[1] - g.y0) / kCell) + 2);
         std::vector<std::vector<uint32_t>> cells(size_t(g.nx) * g.ny);
         for (size_t i = 0; i < tris.size(); ++i) {
-            const map::Tri &t = tris[i];
+            const map::Tri& t = tris[i];
             if (!t.solid || std::fabs(t.n[2]) < 0.05f) {
                 continue;
             }
@@ -635,7 +611,7 @@ bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
     float bestZ = -1e30f;
     for (uint32_t gi = g.start[cell]; gi < g.start[cell + 1]; ++gi) {
         const size_t i = g.items[gi];
-        const map::Tri &t = tris[i];
+        const map::Tri& t = tris[i];
         if (!t.solid || std::fabs(t.n[2]) < 0.05f) {
             continue;
         }
@@ -661,8 +637,8 @@ bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
     if (best == size_t(-1)) {
         return false;
     }
-    const map::Tri &t = tris[best];
-    const map::TriLM &f = frames[best];
+    const map::Tri& t = tris[best];
+    const map::TriLM& f = frames[best];
     const float P[3] = {p[0], p[1], bestZ};
     const float w[3] = {P[0] - f.o[0], P[1] - f.o[1], P[2] - f.o[2]};
     float fs = ((w[0] * f.s[0] + w[1] * f.s[1] + w[2] * f.s[2]) - f.smin) / f.lux,
@@ -674,8 +650,8 @@ bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
     const bool back =
         t.n[0] * (p[0] - t.p[0][0]) + t.n[1] * (p[1] - t.p[0][1]) + t.n[2] * (p[2] - t.p[0][2]) <
         0.f;
-    const uint8_t *base = m.lmData() + (size_t(f.off) + (back ? size_t(f.w) * f.h : 0)) * 3;
-    const uint16_t *lut = lightLut(lk);
+    const uint8_t* base = m.lmData() + (size_t(f.off) + (back ? size_t(f.w) * f.h : 0)) * 3;
+    const uint16_t* lut = lightLut(lk);
     for (int k = 0; k < 3; ++k) {
         auto at = [&](int x, int y) { return lut[base[(size_t(y) * f.w + x) * 3 + k]] / 256.f; };
         rgb[k] = (at(lx, ly) * (1 - fx) + at(lx + 1, ly) * fx) * (1 - fy) +
@@ -684,8 +660,8 @@ bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]) {
     return true;
 }
 
-void addDlight(
-    Framebuffer &fb, const Camera &cam, const float pos[3], float radius, const float col[3]) {
+void addDlight(Framebuffer& fb, const Camera& cam, const float pos[3], float radius,
+               const float col[3]) {
     if (radius <= 0.f || fb.w <= 0 || fb.h <= 0) {
         return;
     }
@@ -732,8 +708,8 @@ void addDlight(
         return false;
     };
     for (int y = 0; y < fb.h; ++y) {
-        uint32_t *row = &fb.px[size_t(y) * fb.w];
-        const float *zrow = &fb.invz[size_t(y) * fb.w];
+        uint32_t* row = &fb.px[size_t(y) * fb.w];
+        const float* zrow = &fb.invz[size_t(y) * fb.w];
         const float ny = (fb.h * 0.5f - (y + .5f)) / F;
         for (int x = 0; x < fb.w; ++x) {
             const float iz = zrow[x];
@@ -751,8 +727,7 @@ void addDlight(
             const float c[3] = {nx * z, ny * z, z};
             float tx[3], ty[3];
             if (dist > 1e-3f && tangent(x, y, c, 1, 0, tx) && tangent(x, y, c, 0, 1, ty)) {
-                float n[3] = {tx[1] * ty[2] - tx[2] * ty[1],
-                              tx[2] * ty[0] - tx[0] * ty[2],
+                float n[3] = {tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2],
                               tx[0] * ty[1] - tx[1] * ty[0]};
                 const float nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
                 if (nl > 1e-6f) {

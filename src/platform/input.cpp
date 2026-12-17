@@ -25,7 +25,7 @@ void Input::closePad() {
     std::fill(std::begin(pbtn_), std::end(pbtn_), false);
 }
 
-void Input::handleEvent(const SDL_Event &e) {
+void Input::handleEvent(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
@@ -55,14 +55,12 @@ void Input::handleEvent(const SDL_Event &e) {
         }
         break;
     }
-    case SDL_EVENT_GAMEPAD_ADDED:
-        openPad(e.gdevice.which);
-        break;
+    case SDL_EVENT_GAMEPAD_ADDED: openPad(e.gdevice.which); break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (pad_ && SDL_GetGamepadID(pad_) == e.gdevice.which) {
             closePad();
             int n = 0;
-            SDL_JoystickID *ids = SDL_GetGamepads(&n);
+            SDL_JoystickID* ids = SDL_GetGamepads(&n);
             if (ids) {
                 if (n > 0) {
                     openPad(ids[0]);
@@ -86,38 +84,24 @@ void Input::handleEvent(const SDL_Event &e) {
         pbtn_[e.gbutton.button] = e.gbutton.down;
         if (e.gbutton.down) {
             switch (e.gbutton.button) {
-            case SDL_GAMEPAD_BUTTON_DPAD_UP:
-                cmds_.push_back("slot1");
-                break;
-            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-                cmds_.push_back("slot2");
-                break;
-            case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-                cmds_.push_back("slot3");
-                break;
-            case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-                cmds_.push_back("slot4");
-                break;
-            case SDL_GAMEPAD_BUTTON_BACK:
-                cmds_.push_back("buy");
-                break;
-            case SDL_GAMEPAD_BUTTON_START:
-                cmds_.push_back("menu");
-                break;
-            default:
-                break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: cmds_.push_back("slot1"); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: cmds_.push_back("slot2"); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: cmds_.push_back("slot3"); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: cmds_.push_back("slot4"); break;
+            case SDL_GAMEPAD_BUTTON_BACK: cmds_.push_back("buy"); break;
+            case SDL_GAMEPAD_BUTTON_START: cmds_.push_back("menu"); break;
+            default: break;
             }
         }
         break;
 
-    default:
-        break;
+    default: break;
     }
 }
 
 namespace {
 
-void stick(float x, float y, float dz, float &ox, float &oy) {
+void stick(float x, float y, float dz, float& ox, float& oy) {
     const float m = std::sqrt(x * x + y * y);
     if (m <= dz) {
         ox = oy = 0.f;

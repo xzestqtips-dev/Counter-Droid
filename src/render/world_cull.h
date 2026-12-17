@@ -32,13 +32,10 @@ struct Frustum {
 
 class WorldCull {
 public:
-    void build(const std::vector<map::Tri> &tris,
-               const std::vector<map::Texture> &tex,
-               std::vector<uint32_t> &order);
+    void build(const std::vector<map::Tri>& tris, const std::vector<map::Texture>& tex,
+               std::vector<uint32_t>& order);
 
-    bool built() const {
-        return !nodes_.empty();
-    }
+    bool built() const { return !nodes_.empty(); }
 
     struct Options {
         bool frustum = true, occlusion = true;
@@ -46,23 +43,17 @@ public:
         float nearZ = 2.f;
     };
 
-    void cull(const float vp[16], const float eye[3], const Options &o);
+    void cull(const float vp[16], const float eye[3], const Options& o);
 
     int numTextures() const {
         return int(texRunBegin_.size()) - 1 < 0 ? 0 : int(texRunBegin_.size()) - 1;
     }
 
-    const Run *runsBegin(int tex) const {
-        return visRuns_.data() + texRunBegin_[size_t(tex)];
-    }
+    const Run* runsBegin(int tex) const { return visRuns_.data() + texRunBegin_[size_t(tex)]; }
 
-    const Run *runsEnd(int tex) const {
-        return visRuns_.data() + texRunBegin_[size_t(tex) + 1];
-    }
+    const Run* runsEnd(int tex) const { return visRuns_.data() + texRunBegin_[size_t(tex) + 1]; }
 
-    const Stats &stats() const {
-        return stats_;
-    }
+    const Stats& stats() const { return stats_; }
 
     bool boxVisible(const float mn[3], const float mx[3]) const;
 
@@ -85,15 +76,13 @@ private:
         uint32_t first, count;
     };
 
-    int buildNode(std::vector<uint32_t> &idx,
-                  size_t b,
-                  size_t e,
-                  const std::vector<std::array<float, 3>> &cen);
-    bool project(const float p[3], float &x, float &y, float &w) const;
+    int buildNode(std::vector<uint32_t>& idx, size_t b, size_t e,
+                  const std::vector<std::array<float, 3>>& cen);
+    bool project(const float p[3], float& x, float& y, float& w) const;
     bool boxOccluded(const float mn[3], const float mx[3]) const;
     void rasterOccluder(const float a[3], const float b[3], const float c[3]);
 
-    const std::vector<map::Tri> *tris_ = nullptr;
+    const std::vector<map::Tri>* tris_ = nullptr;
     std::vector<uint8_t> texOpaque_;
     std::vector<Node> nodes_;
     std::vector<Leaf> leaves_;

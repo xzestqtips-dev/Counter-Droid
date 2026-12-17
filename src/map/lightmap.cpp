@@ -9,18 +9,18 @@ constexpr float kLux = 16.f;
 constexpr float kMaxSteps = 62.f;
 } // namespace
 
-uint32_t buildLightFrames(const std::vector<Tri> &tris, std::vector<TriLM> &out) {
+uint32_t buildLightFrames(const std::vector<Tri>& tris, std::vector<TriLM>& out) {
     out.clear();
     out.reserve(tris.size());
     uint32_t total = 0;
-    for (const Tri &t : tris) {
+    for (const Tri& t : tris) {
         TriLM f{};
 
         int best = 0;
         float bl = -1.f;
         for (int i = 0; i < 3; ++i) {
-            const float *a = t.p[i];
-            const float *b = t.p[(i + 1) % 3];
+            const float* a = t.p[i];
+            const float* b = t.p[(i + 1) % 3];
             float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
             float l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
             if (l > bl) {
@@ -28,8 +28,8 @@ uint32_t buildLightFrames(const std::vector<Tri> &tris, std::vector<TriLM> &out)
                 best = i;
             }
         }
-        const float *a = t.p[best];
-        const float *b = t.p[(best + 1) % 3];
+        const float* a = t.p[best];
+        const float* b = t.p[(best + 1) % 3];
         float l = std::sqrt(bl);
         for (int k = 0; k < 3; ++k) {
             f.s[k] = (b[k] - a[k]) / l;

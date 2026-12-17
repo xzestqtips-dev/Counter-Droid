@@ -5,12 +5,12 @@
 namespace nade {
 
 namespace {
-inline float dot3(const float *a, const float *b) {
+inline float dot3(const float* a, const float* b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 } // namespace
 
-void step(const PmWorld &w, Grenade &g, float ms) {
+void step(const PmWorld& w, Grenade& g, float ms) {
     if (g.rest) {
         return;
     }
@@ -23,8 +23,8 @@ void step(const PmWorld &w, Grenade &g, float ms) {
     }
     g.vel[2] -= kGravity * dt;
     const float mn[3] = {-kHull, -kHull, -kHull}, mx[3] = {kHull, kHull, kHull};
-    const float to[3] = {
-        g.pos[0] + g.vel[0] * dt, g.pos[1] + g.vel[1] * dt, g.pos[2] + g.vel[2] * dt};
+    const float to[3] = {g.pos[0] + g.vel[0] * dt, g.pos[1] + g.vel[1] * dt,
+                         g.pos[2] + g.vel[2] * dt};
     const SweepResult r = sweepWorld(w, g.pos, to, mn, mx);
     if (r.startsolid) {
         g.vel[0] = g.vel[1] = g.vel[2] = 0.f;
@@ -62,15 +62,8 @@ void step(const PmWorld &w, Grenade &g, float ms) {
     }
 }
 
-void World::throwNade(const PmWorld &w,
-                      const float eye[3],
-                      const float forward[3],
-                      float speed,
-                      double born,
-                      int owner,
-                      cs::Id id,
-                      unsigned uid,
-                      bool mirror,
+void World::throwNade(const PmWorld& w, const float eye[3], const float forward[3], float speed,
+                      double born, int owner, cs::Id id, unsigned uid, bool mirror,
                       float catchUpMs) {
     Grenade g;
     g.owner = owner;
@@ -79,8 +72,8 @@ void World::throwNade(const PmWorld &w,
     g.uid = uid;
     g.mirror = mirror;
     const float z[3] = {0, 0, 0};
-    const float ahead[3] = {
-        eye[0] + forward[0] * 12.f, eye[1] + forward[1] * 12.f, eye[2] + forward[2] * 12.f};
+    const float ahead[3] = {eye[0] + forward[0] * 12.f, eye[1] + forward[1] * 12.f,
+                            eye[2] + forward[2] * 12.f};
     const SweepResult r = sweepWorld(w, eye, ahead, z, z);
     for (int i = 0; i < 3; ++i) {
         g.pos[i] = (r.startsolid || r.hit) ? eye[i] : ahead[i];
@@ -102,7 +95,7 @@ void World::throwNade(const PmWorld &w,
     nades.push_back(g);
 }
 
-void World::update(const PmWorld &w, double now, std::vector<Blast> &out) {
+void World::update(const PmWorld& w, double now, std::vector<Blast>& out) {
     if (last < 0) {
         last = now;
     }
@@ -110,7 +103,7 @@ void World::update(const PmWorld &w, double now, std::vector<Blast> &out) {
     last = now;
     while (accum >= kStepMs) {
         accum -= kStepMs;
-        for (Grenade &g : nades) {
+        for (Grenade& g : nades) {
             step(w, g, kStepMs);
         }
     }
@@ -133,7 +126,7 @@ void World::update(const PmWorld &w, double now, std::vector<Blast> &out) {
     }
 }
 
-bool World::take(unsigned uid, Grenade &out) {
+bool World::take(unsigned uid, Grenade& out) {
     if (!uid) {
         return false;
     }
@@ -147,7 +140,7 @@ bool World::take(unsigned uid, Grenade &out) {
     return false;
 }
 
-void blastImpulse(const BlastHit &h, float out[3]) {
+void blastImpulse(const BlastHit& h, float out[3]) {
     out[0] = out[1] = out[2] = 0.f;
     if (!h.hit) {
         return;
@@ -174,8 +167,8 @@ BlastHit blastOnBody(const float blast[3], const float body[3]) {
     return h;
 }
 
-FlashResult
-flashExposure(const float flash[3], const float eye[3], float yaw, float pitch, bool seen) {
+FlashResult flashExposure(const float flash[3], const float eye[3], float yaw, float pitch,
+                          bool seen) {
     FlashResult r;
     if (!seen) {
         return r;
@@ -203,9 +196,8 @@ void Smoke::add(const float pos[3], double born, int owner) {
 
 void Smoke::update(double nowS) {
     now = nowS;
-    clouds.erase(std::remove_if(clouds.begin(),
-                                clouds.end(),
-                                [&](const SmokeCloud &c) { return now - c.born >= kSmokeLife; }),
+    clouds.erase(std::remove_if(clouds.begin(), clouds.end(),
+                                [&](const SmokeCloud& c) { return now - c.born >= kSmokeLife; }),
                  clouds.end());
 }
 
@@ -226,7 +218,7 @@ float Smoke::density(double age) {
 }
 
 bool Smoke::blocks(const float a[3], const float b[3]) const {
-    for (const SmokeCloud &c : clouds) {
+    for (const SmokeCloud& c : clouds) {
         const double age = now - c.born;
         if (density(age) < 0.4f) {
             continue;
@@ -242,8 +234,8 @@ bool Smoke::blocks(const float a[3], const float b[3]) const {
             const float ca[3] = {c.pos[0] - a[0], c.pos[1] - a[1], c.pos[2] - a[2]};
             t = std::clamp(dot3(ca, ab) / len2, 0.f, 1.f);
         }
-        const float p[3] = {
-            a[0] + ab[0] * t - c.pos[0], a[1] + ab[1] * t - c.pos[1], a[2] + ab[2] * t - c.pos[2]};
+        const float p[3] = {a[0] + ab[0] * t - c.pos[0], a[1] + ab[1] * t - c.pos[1],
+                            a[2] + ab[2] * t - c.pos[2]};
         if (dot3(p, p) < r * r) {
             return true;
         }
@@ -253,7 +245,7 @@ bool Smoke::blocks(const float a[3], const float b[3]) const {
 
 float Smoke::thicknessAt(const float p[3]) const {
     float best = 0.f;
-    for (const SmokeCloud &c : clouds) {
+    for (const SmokeCloud& c : clouds) {
         const double age = now - c.born;
         const float r = radiusAt(age);
         if (r < 8.f) {

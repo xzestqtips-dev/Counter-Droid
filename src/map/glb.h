@@ -7,7 +7,7 @@
 
 namespace glb {
 
-using FileReader = std::function<bool(const std::string &path, std::vector<uint8_t> &out)>;
+using FileReader = std::function<bool(const std::string& path, std::vector<uint8_t>& out)>;
 
 struct Primitive {
     std::vector<float> pos;
@@ -45,12 +45,10 @@ struct Image {
 
 class Model {
 public:
-    bool
-    load(const std::string &path, std::string *err = nullptr, const FileReader &rd = FileReader());
-    bool loadFromMemory(const std::vector<uint8_t> &data,
-                        const std::string &basePath,
-                        std::string *err = nullptr,
-                        const FileReader &rd = FileReader());
+    bool load(const std::string& path, std::string* err = nullptr,
+              const FileReader& rd = FileReader());
+    bool loadFromMemory(const std::vector<uint8_t>& data, const std::string& basePath,
+                        std::string* err = nullptr, const FileReader& rd = FileReader());
     std::vector<Mesh> meshes;
     std::vector<Node> nodes;
     std::vector<Material> materials;
@@ -59,7 +57,7 @@ public:
     std::vector<int> roots;
 
     void
-    forEachPrimitive(const std::function<void(const Primitive &, const float *world)> &fn) const;
+    forEachPrimitive(const std::function<void(const Primitive&, const float* world)>& fn) const;
 };
 
 } // namespace glb

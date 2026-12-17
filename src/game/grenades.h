@@ -50,25 +50,18 @@ struct Blast {
     bool mirror = false;
 };
 
-void step(const PmWorld &w, Grenade &g, float ms);
+void step(const PmWorld& w, Grenade& g, float ms);
 
 struct World {
     std::vector<Grenade> nades;
     double last = -1;
     float accum = 0;
 
-    void throwNade(const PmWorld &w,
-                   const float eye[3],
-                   const float forward[3],
-                   float speed,
-                   double born,
-                   int owner,
-                   cs::Id id,
-                   unsigned uid = 0,
-                   bool mirror = false,
+    void throwNade(const PmWorld& w, const float eye[3], const float forward[3], float speed,
+                   double born, int owner, cs::Id id, unsigned uid = 0, bool mirror = false,
                    float catchUpMs = 0.f);
-    void update(const PmWorld &w, double now, std::vector<Blast> &out);
-    bool take(unsigned uid, Grenade &out);
+    void update(const PmWorld& w, double now, std::vector<Blast>& out);
+    bool take(unsigned uid, Grenade& out);
 
     void clear() {
         nades.clear();
@@ -85,18 +78,16 @@ struct BlastHit {
 
 BlastHit blastOnBody(const float blast[3], const float body[3]);
 
-void blastImpulse(const BlastHit &h, float out[3]);
+void blastImpulse(const BlastHit& h, float out[3]);
 
 struct FlashResult {
     float hold = 0, total = 0;
 
-    bool hit() const {
-        return total > 0.f;
-    }
+    bool hit() const { return total > 0.f; }
 };
 
-FlashResult
-flashExposure(const float flash[3], const float eye[3], float yaw, float pitch, bool seen);
+FlashResult flashExposure(const float flash[3], const float eye[3], float yaw, float pitch,
+                          bool seen);
 
 struct SmokeCloud {
     float pos[3];
@@ -111,9 +102,7 @@ struct Smoke {
     void add(const float pos[3], double born, int owner = -1);
     void update(double nowS);
 
-    void clear() {
-        clouds.clear();
-    }
+    void clear() { clouds.clear(); }
 
     static float radiusAt(double age);
     static float density(double age);

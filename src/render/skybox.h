@@ -16,7 +16,7 @@ struct Skybox {
     Img face[6];
     bool ready = false;
 
-    bool setFace(Face f, const uint8_t *bytes, int size);
+    bool setFace(Face f, const uint8_t* bytes, int size);
     void finish();
     uint32_t sample(float dx, float dy, float dz) const;
 };

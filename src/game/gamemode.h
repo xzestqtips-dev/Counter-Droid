@@ -47,9 +47,7 @@ struct Config {
     bool friendlyFire = false;
     bool botKnivesOnly = false;
 
-    int bots() const {
-        return teamSized(mode) ? 2 * perTeam - 1 : dmPlayers - 1;
-    }
+    int bots() const { return teamSized(mode) ? 2 * perTeam - 1 : dmPlayers - 1; }
 
     void clamp() {
         perTeam = perTeam < 1 ? 1 : (perTeam > kMaxPerTeam ? kMaxPerTeam : perTeam);
@@ -79,32 +77,20 @@ constexpr int kDefaultOptions[kNumOptions] = {2, 2, 2, 1, 1, 0, 0, 0};
 
 inline int optionCount(int i) {
     switch (i) {
-    case OptRoundTime:
-        return int(sizeof kRoundTimes / sizeof kRoundTimes[0]);
-    case OptFreezeTime:
-        return int(sizeof kFreezeTimes / sizeof kFreezeTimes[0]);
-    case OptWinRounds:
-        return int(sizeof kWinRounds / sizeof kWinRounds[0]);
-    case OptFragLimit:
-        return int(sizeof kFragLimits / sizeof kFragLimits[0]);
-    case OptTimeLimit:
-        return int(sizeof kTimeLimits / sizeof kTimeLimits[0]);
-    case OptStartMoney:
-        return int(sizeof kStartMoneys / sizeof kStartMoneys[0]);
-    default:
-        return 2;
+    case OptRoundTime: return int(sizeof kRoundTimes / sizeof kRoundTimes[0]);
+    case OptFreezeTime: return int(sizeof kFreezeTimes / sizeof kFreezeTimes[0]);
+    case OptWinRounds: return int(sizeof kWinRounds / sizeof kWinRounds[0]);
+    case OptFragLimit: return int(sizeof kFragLimits / sizeof kFragLimits[0]);
+    case OptTimeLimit: return int(sizeof kTimeLimits / sizeof kTimeLimits[0]);
+    case OptStartMoney: return int(sizeof kStartMoneys / sizeof kStartMoneys[0]);
+    default: return 2;
     }
 }
 
-inline const char *optionName(int i) {
-    static const char *const n[kNumOptions] = {"Round time",
-                                               "Freeze time",
-                                               "Rounds to win",
-                                               "Frag limit",
-                                               "Time limit",
-                                               "Start money",
-                                               "Friendly fire",
-                                               "Bot knives only"};
+inline const char* optionName(int i) {
+    static const char* const n[kNumOptions] = {"Round time",    "Freeze time",    "Rounds to win",
+                                               "Frag limit",    "Time limit",     "Start money",
+                                               "Friendly fire", "Bot knives only"};
     return n[i < 0 ? 0 : (i >= kNumOptions ? kNumOptions - 1 : i)];
 }
 
@@ -118,28 +104,17 @@ inline std::string optionValue(int i, int idx) {
         std::snprintf(b, sizeof b, "%d:%02d", s / 60, s % 60);
         break;
     }
-    case OptFreezeTime:
-        std::snprintf(b, sizeof b, "%d sec", int(kFreezeTimes[idx]));
-        break;
-    case OptWinRounds:
-        std::snprintf(b, sizeof b, "%d", kWinRounds[idx]);
-        break;
-    case OptFragLimit:
-        std::snprintf(b, sizeof b, "%d", kFragLimits[idx]);
-        break;
-    case OptTimeLimit:
-        std::snprintf(b, sizeof b, "%d min", int(kTimeLimits[idx]) / 60);
-        break;
-    case OptStartMoney:
-        std::snprintf(b, sizeof b, "$%d", kStartMoneys[idx]);
-        break;
-    default:
-        return idx ? "On" : "Off";
+    case OptFreezeTime: std::snprintf(b, sizeof b, "%d sec", int(kFreezeTimes[idx])); break;
+    case OptWinRounds: std::snprintf(b, sizeof b, "%d", kWinRounds[idx]); break;
+    case OptFragLimit: std::snprintf(b, sizeof b, "%d", kFragLimits[idx]); break;
+    case OptTimeLimit: std::snprintf(b, sizeof b, "%d min", int(kTimeLimits[idx]) / 60); break;
+    case OptStartMoney: std::snprintf(b, sizeof b, "$%d", kStartMoneys[idx]); break;
+    default: return idx ? "On" : "Off";
     }
     return b;
 }
 
-inline void applyOptions(Config &c, const int *o) {
+inline void applyOptions(Config& c, const int* o) {
     auto at = [&](int i) {
         const int n = optionCount(i);
         return o[i] < 0 ? 0 : (o[i] >= n ? n - 1 : o[i]);
@@ -154,18 +129,13 @@ inline void applyOptions(Config &c, const int *o) {
     c.botKnivesOnly = at(OptBotKnives) != 0;
 }
 
-inline const char *name(Mode m) {
+inline const char* name(Mode m) {
     switch (m) {
-    case Mode::Classic:
-        return "Classic";
-    case Mode::Deathmatch:
-        return "Deathmatch";
-    case Mode::TeamDeathmatch:
-        return "Team Deathmatch";
-    case Mode::LastManStanding:
-        return "Last Man Standing";
-    case Mode::Vip:
-        return "VIP Escort";
+    case Mode::Classic: return "Classic";
+    case Mode::Deathmatch: return "Deathmatch";
+    case Mode::TeamDeathmatch: return "Team Deathmatch";
+    case Mode::LastManStanding: return "Last Man Standing";
+    case Mode::Vip: return "VIP Escort";
     }
     return "Classic";
 }

@@ -10,11 +10,11 @@ struct RedScreen {
     static constexpr float kGrace = 1.5f;
     static constexpr float kFade = 0.14f;
     static constexpr float kMaxAlpha = 0.6f;
-    SDL_Texture *vig = nullptr;
+    SDL_Texture* vig = nullptr;
     float level = 0.f, sinceHit = 99.f;
     int lastHealth = -1;
 
-    void init(SDL_Renderer *r) {
+    void init(SDL_Renderer* r) {
         const int n = 128;
         std::vector<uint8_t> px(size_t(n) * n * 4);
         for (int y = 0; y < n; ++y) {
@@ -22,7 +22,7 @@ struct RedScreen {
                 const float dx = (x + .5f) / n * 2.f - 1.f, dy = (y + .5f) / n * 2.f - 1.f;
                 const float d = std::min(1.f, std::sqrt(dx * dx + dy * dy) / 1.2f);
                 const float a = std::clamp((d - .25f) / .75f, 0.f, 1.f);
-                uint8_t *p = &px[(size_t(y) * n + x) * 4];
+                uint8_t* p = &px[(size_t(y) * n + x) * 4];
                 p[0] = 190;
                 p[1] = 0;
                 p[2] = 0;
@@ -56,7 +56,7 @@ struct RedScreen {
         lastHealth = health;
     }
 
-    void draw(SDL_Renderer *r, int w, int h, float dt) {
+    void draw(SDL_Renderer* r, int w, int h, float dt) {
         sinceHit += dt;
         if (sinceHit > kGrace) {
             level = std::max(0.f, level - kFade * dt);

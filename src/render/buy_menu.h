@@ -8,12 +8,10 @@ class Game;
 
 class BuyMenu {
 public:
-    void init(SDL_Renderer *r, const std::string &assets);
+    void init(SDL_Renderer* r, const std::string& assets);
     void shutdown();
 
-    bool isOpen() const {
-        return open_;
-    }
+    bool isOpen() const { return open_; }
 
     void open() {
         open_ = true;
@@ -21,9 +19,7 @@ public:
         sel_ = 0;
     }
 
-    void close() {
-        open_ = false;
-    }
+    void close() { open_ = false; }
 
     void toggle() {
         if (open_) {
@@ -33,16 +29,16 @@ public:
         }
     }
 
-    void setToast(const std::string &s, bool good) {
+    void setToast(const std::string& s, bool good) {
         toast_ = s;
         toastGood_ = good;
         toastT_ = 2.5f;
     }
 
-    std::string onKey(SDL_Scancode sc, const Game &g);
-    void onMove(float px, float py, int w, int h, const Game &g);
-    std::string onTap(float px, float py, int w, int h, const Game &g);
-    void draw(SDL_Renderer *r, int w, int h, const Game &g, float dt);
+    std::string onKey(SDL_Scancode sc, const Game& g);
+    void onMove(float px, float py, int w, int h, const Game& g);
+    std::string onTap(float px, float py, int w, int h, const Game& g);
+    void draw(SDL_Renderer* r, int w, int h, const Game& g, float dt);
 
 private:
     struct Item {
@@ -54,7 +50,7 @@ private:
     };
 
     struct Icon {
-        SDL_Texture *tex = nullptr;
+        SDL_Texture* tex = nullptr;
         SDL_FRect src{};
     };
 
@@ -70,15 +66,9 @@ private:
     std::vector<SDL_FRect> rows_;
     SDL_FRect panel_{}, btn_{};
 
-    std::vector<Item> items(const Game &g) const;
-    int rowCount(const Game &g) const;
-    std::string activate(int row, const Game &g);
-    void text(SDL_Renderer *r,
-              const std::string &s,
-              float x,
-              float y,
-              int sc,
-              SDL_Color c,
-              int align = 0,
-              bool shadow = true);
+    std::vector<Item> items(const Game& g) const;
+    int rowCount(const Game& g) const;
+    std::string activate(int row, const Game& g);
+    void text(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c,
+              int align = 0, bool shadow = true);
 };

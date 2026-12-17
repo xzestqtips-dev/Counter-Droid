@@ -5,7 +5,7 @@
 namespace ui {
 
 struct Res {
-    const char *label;
+    const char* label;
     int w, h;
 };
 
@@ -36,7 +36,7 @@ inline int resIndexOf(int w, int h) {
     return 0;
 }
 
-inline int availableRes(int nativeW, int nativeH, int *out) {
+inline int availableRes(int nativeW, int nativeH, int* out) {
     int n = 0;
     for (int i = 1; i < kNumRes; ++i) {
         if (nativeW <= 0 || (kRes[i].w <= nativeW && kRes[i].h <= nativeH)) {
@@ -48,19 +48,16 @@ inline int availableRes(int nativeW, int nativeH, int *out) {
 }
 
 struct CrossColor {
-    const char *name;
+    const char* name;
     unsigned char r, g, b;
 };
 
-constexpr CrossColor kCrossColors[] = {{"Green", 50, 250, 50},
-                                       {"Red", 250, 50, 50},
-                                       {"Blue", 60, 90, 255},
-                                       {"Yellow", 250, 250, 50},
-                                       {"Cyan", 50, 250, 250},
-                                       {"Pink", 250, 80, 250},
+constexpr CrossColor kCrossColors[] = {{"Green", 50, 250, 50},  {"Red", 250, 50, 50},
+                                       {"Blue", 60, 90, 255},   {"Yellow", 250, 250, 50},
+                                       {"Cyan", 50, 250, 250},  {"Pink", 250, 80, 250},
                                        {"White", 255, 255, 255}};
 constexpr int kNumCrossColors = int(sizeof kCrossColors / sizeof kCrossColors[0]);
-constexpr const char *kCrossSizes[] = {"Very Small", "Small", "Medium", "Large"};
+constexpr const char* kCrossSizes[] = {"Very Small", "Small", "Medium", "Large"};
 constexpr int kNumCrossSizes = 4;
 constexpr int kFovs[] = {90, 100, 110, 120};
 constexpr int kNumFovs = 4;
@@ -74,8 +71,8 @@ inline float sensScale(int i) {
 
 constexpr int kNumDifficulties = 7, kDifficultyMixed = 6;
 constexpr int kDifficultyOrder[kNumDifficulties] = {4, 3, 2, 1, 0, 5, kDifficultyMixed};
-constexpr const char *kDifficultyNames[kNumDifficulties] = {
-    "Best", "Good", "Medium", "Worse", "Bad", "Expert", "Mixed"};
+constexpr const char* kDifficultyNames[kNumDifficulties] = {"Best", "Good",   "Medium", "Worse",
+                                                            "Bad",  "Expert", "Mixed"};
 
 inline int stepDifficulty(int v, int d) {
     int pos = 0;
@@ -109,18 +106,9 @@ enum Bind {
     kNumBinds
 };
 
-constexpr const char *kBindNames[kNumBinds] = {"Move forward",
-                                               "Move back",
-                                               "Move left",
-                                               "Move right",
-                                               "Jump",
-                                               "Duck",
-                                               "Walk",
-                                               "Use / pick up",
-                                               "Buy menu",
-                                               "Drop weapon",
-                                               "Chat",
-                                               "Voice chat"};
+constexpr const char* kBindNames[kNumBinds] = {
+    "Move forward", "Move back",     "Move left", "Move right",  "Jump", "Duck",
+    "Walk",         "Use / pick up", "Buy menu",  "Drop weapon", "Chat", "Voice chat"};
 
 constexpr int kMaxVolume = 10;
 // Voice page values are 0..kMaxVolume steps (10 % each).
@@ -141,7 +129,7 @@ inline int micGate(int sens) {
 
 constexpr int kMaxNameLen = 15;
 
-inline std::string sanitizeName(const std::string &in) {
+inline std::string sanitizeName(const std::string& in) {
     std::string out;
     for (char c : in) {
         if (c >= 32 && c < 127 && c != '=' && c != ';' && int(out.size()) < kMaxNameLen) {

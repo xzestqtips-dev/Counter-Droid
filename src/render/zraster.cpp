@@ -19,7 +19,7 @@ void Target::begin(int rx, int ry, int rw, int rh, float scale) {
     depth_.assign(size_t(bw_) * bh_, 0.f);
 }
 
-void Target::tri(const Vert &A, const Vert &B, const Vert &C, const Tex &t) {
+void Target::tri(const Vert& A, const Vert& B, const Vert& C, const Tex& t) {
     if (!t.rgba || t.w <= 0 || t.h <= 0 || cw_ <= 0) {
         return;
     }
@@ -60,8 +60,8 @@ void Target::tri(const Vert &A, const Vert &B, const Vert &C, const Tex &t) {
 
     for (int y = y0; y <= y1; ++y, r0 += dy0, r1 += dy1, r2 += dy2) {
         float l0 = r0, l1 = r1, l2 = r2;
-        uint8_t *row = &color_[size_t(y) * bw_ * 4];
-        float *drow = &depth_[size_t(y) * bw_];
+        uint8_t* row = &color_[size_t(y) * bw_ * 4];
+        float* drow = &depth_[size_t(y) * bw_];
         for (int x = x0; x <= x1; ++x, l0 += dx0, l1 += dx1, l2 += dx2) {
             if (l0 < eps || l1 < eps || l2 < eps) {
                 continue;
@@ -81,10 +81,10 @@ void Target::tri(const Vert &A, const Vert &B, const Vert &C, const Tex &t) {
             tx1 = tx1 < 0 ? 0 : (tx1 >= t.w ? t.w - 1 : tx1);
             ty0 = ty0 < 0 ? 0 : (ty0 >= t.h ? t.h - 1 : ty0);
             ty1 = ty1 < 0 ? 0 : (ty1 >= t.h ? t.h - 1 : ty1);
-            const uint8_t *q00 = t.rgba + (size_t(ty0) * t.w + tx0) * 4;
-            const uint8_t *q10 = t.rgba + (size_t(ty0) * t.w + tx1) * 4;
-            const uint8_t *q01 = t.rgba + (size_t(ty1) * t.w + tx0) * 4;
-            const uint8_t *q11 = t.rgba + (size_t(ty1) * t.w + tx1) * 4;
+            const uint8_t* q00 = t.rgba + (size_t(ty0) * t.w + tx0) * 4;
+            const uint8_t* q10 = t.rgba + (size_t(ty0) * t.w + tx1) * 4;
+            const uint8_t* q01 = t.rgba + (size_t(ty1) * t.w + tx0) * 4;
+            const uint8_t* q11 = t.rgba + (size_t(ty1) * t.w + tx1) * 4;
             const float w00 = (1.f - ax1) * (1.f - ay1) * q00[3], w10 = ax1 * (1.f - ay1) * q10[3];
             const float w01 = (1.f - ax1) * ay1 * q01[3], w11 = ax1 * ay1 * q11[3];
             const float wsum = w00 + w10 + w01 + w11;
@@ -100,7 +100,7 @@ void Target::tri(const Vert &A, const Vert &B, const Vert &C, const Tex &t) {
             const float fr = std::min(255.f, pc[0] * s * tint_[0]);
             const float fg = std::min(255.f, pc[1] * s * tint_[1]);
             const float fb = std::min(255.f, pc[2] * s * tint_[2]);
-            uint8_t *o = row + x * 4;
+            uint8_t* o = row + x * 4;
             if (t.additive) {
                 const int r = std::min(255, o[0] + int(fr)), g = std::min(255, o[1] + int(fg)),
                           b = std::min(255, o[2] + int(fb));

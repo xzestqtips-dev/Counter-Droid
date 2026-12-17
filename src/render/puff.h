@@ -30,7 +30,7 @@ constexpr float kDarkGain = 4.8f;
 // Dark puffs closer than this fill the whole screen; the in-smoke overlay already hides the view.
 constexpr float kDarkNearSkip = 40.f;
 
-inline int frameOf(const Instance &p) {
+inline int frameOf(const Instance& p) {
     return int(p.age * kFps / (p.life > 0.01f ? p.life : 1.f));
 }
 

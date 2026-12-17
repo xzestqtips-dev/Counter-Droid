@@ -3,9 +3,9 @@
 #include <cstdlib>
 #include <string>
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
-    const char *out = argc > 2 ? argv[2] : "bot.bmp";
+    const char* out = argc > 2 ? argv[2] : "bot.bmp";
     const int model = argc > 3 ? atoi(argv[3]) : 4;
     const std::string weapon = argc > 4 ? argv[4] : "ak47";
     const float yaw = argc > 5 ? float(atof(argv[5])) : 90.f;
@@ -44,8 +44,8 @@ int main(int argc, char **argv) {
     const wr::Camera cam{{0.f, 0.f, 0.f}, 0.f, 0.f, 0.f, 36.f};
     const int n = v.render(nullptr, {a}, cam, fb);
     SDL_Log("actors drawn: %d, weapon bones matched: %d", n, v.matchedBones());
-    SDL_Surface *s = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, fb.px.data(), W * 4);
-    SDL_Surface *big = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
+    SDL_Surface* s = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, fb.px.data(), W * 4);
+    SDL_Surface* big = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
     SDL_BlitSurfaceScaled(s, nullptr, big, nullptr, SDL_SCALEMODE_NEAREST);
     SDL_SaveBMP(big, out);
     return 0;

@@ -6,12 +6,12 @@
 
 namespace mdl {
 namespace {
-std::string trim(const std::string &s) {
+std::string trim(const std::string& s) {
     size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
     return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
 }
 
-std::vector<std::string> tokens(const std::string &s) {
+std::vector<std::string> tokens(const std::string& s) {
     std::vector<std::string> t;
     std::istringstream is(s);
     std::string w;
@@ -21,7 +21,7 @@ std::vector<std::string> tokens(const std::string &s) {
     return t;
 }
 
-bool parseNum(const std::string &s, float &out) {
+bool parseNum(const std::string& s, float& out) {
     if (s == "true") {
         out = 1.f;
         return true;
@@ -33,7 +33,7 @@ bool parseNum(const std::string &s, float &out) {
     if (s.empty()) {
         return false;
     }
-    char *end = nullptr;
+    char* end = nullptr;
     double v = std::strtod(s.c_str(), &end);
     if (end == s.c_str() || *end) {
         return false;
@@ -42,7 +42,7 @@ bool parseNum(const std::string &s, float &out) {
     return true;
 }
 
-std::string lineErr(int line, const std::string &msg) {
+std::string lineErr(int line, const std::string& msg) {
     return "line " + std::to_string(line) + ": " + msg;
 }
 
@@ -60,7 +60,7 @@ struct RawTrans {
 };
 } // namespace
 
-int AnimGraph::findParam(const std::string &n) const {
+int AnimGraph::findParam(const std::string& n) const {
     for (size_t i = 0; i < params.size(); ++i) {
         if (params[i].name == n) {
             return (int)i;
@@ -69,7 +69,7 @@ int AnimGraph::findParam(const std::string &n) const {
     return -1;
 }
 
-int AnimGraph::findState(const std::string &n) const {
+int AnimGraph::findState(const std::string& n) const {
     for (size_t i = 0; i < states.size(); ++i) {
         if (states[i].name == n) {
             return (int)i;
@@ -78,10 +78,8 @@ int AnimGraph::findState(const std::string &n) const {
     return -1;
 }
 
-bool AnimGraph::load(const std::string &path,
-                     const Model &model,
-                     std::string *err,
-                     const FileReader &rdr) {
+bool AnimGraph::load(const std::string& path, const Model& model, std::string* err,
+                     const FileReader& rdr) {
     FileReader reader = rdr ? rdr : defaultFileReader();
     std::vector<uint8_t> data;
     if (!reader(path, data)) {
@@ -93,7 +91,7 @@ bool AnimGraph::load(const std::string &path,
     return parse(std::string(data.begin(), data.end()), model, err);
 }
 
-bool AnimGraph::parse(const std::string &text, const Model &model, std::string *err) {
+bool AnimGraph::parse(const std::string& text, const Model& model, std::string* err) {
     params.clear();
     states.clear();
     transitions.clear();
@@ -101,7 +99,7 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
     std::string defaultName;
     int defaultLine = 0;
     std::vector<RawTrans> raws;
-    auto bad = [&](int line, const std::string &m) {
+    auto bad = [&](int line, const std::string& m) {
         if (err) {
             *err = lineErr(line, m);
         }
@@ -126,7 +124,7 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
             continue;
         }
         std::vector<std::string> tk = tokens(raw);
-        const std::string &kw = tk[0];
+        const std::string& kw = tk[0];
 
         if (kw == "param") {
             if (tk.size() < 3 || tk.size() > 4) {
@@ -216,9 +214,8 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
             if (!blendName.empty()) {
                 s.blendParam = findParam(blendName);
                 if (s.blendParam < 0) {
-                    return bad(line,
-                               "blend= refers to unknown parameter '" + blendName +
-                                   "' (declare params first)");
+                    return bad(line, "blend= refers to unknown parameter '" + blendName +
+                                         "' (declare params first)");
                 }
                 if (s.blendMax == s.blendMin) {
                     return bad(line, "blendmin and blendmax must differ");
@@ -281,17 +278,13 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
                     RawCond rc;
 
                     static const struct {
-                        const char *s;
+                        const char* s;
                         CondOp op;
-                    } ops[] = {{">=", CondOp::Ge},
-                               {"<=", CondOp::Le},
-                               {"==", CondOp::Eq},
-                               {"!=", CondOp::Ne},
-                               {">", CondOp::Gt},
-                               {"<", CondOp::Lt}};
+                    } ops[] = {{">=", CondOp::Ge}, {"<=", CondOp::Le}, {"==", CondOp::Eq},
+                               {"!=", CondOp::Ne}, {">", CondOp::Gt},  {"<", CondOp::Lt}};
 
                     bool found = false;
-                    for (auto &o : ops) {
+                    for (auto& o : ops) {
                         size_t at = part.find(o.s);
                         if (at == std::string::npos) {
                             continue;
@@ -340,7 +333,7 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
             return bad(defaultLine, "default state '" + defaultName + "' does not exist");
         }
     }
-    for (RawTrans &rt : raws) {
+    for (RawTrans& rt : raws) {
         if (rt.from == "any") {
             rt.t.from = -1;
         } else if ((rt.t.from = findState(rt.from)) < 0) {
@@ -349,7 +342,7 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
         if ((rt.t.to = findState(rt.to)) < 0) {
             return bad(rt.line, "unknown state '" + rt.to + "'");
         }
-        for (const RawCond &rc : rt.conds) {
+        for (const RawCond& rc : rt.conds) {
             Cond c;
             c.param = findParam(rc.param);
             c.op = rc.op;
@@ -364,7 +357,7 @@ bool AnimGraph::parse(const std::string &text, const Model &model, std::string *
     return true;
 }
 
-void AnimController::init(const Model *model, const AnimGraph *graph) {
+void AnimController::init(const Model* model, const AnimGraph* graph) {
     model_ = model;
     g_ = graph;
     reset();
@@ -393,16 +386,16 @@ bool AnimController::set(int i, float v) {
     return true;
 }
 
-bool AnimController::setFloat(const std::string &n, float v) {
+bool AnimController::setFloat(const std::string& n, float v) {
     return g_ && set(g_->findParam(n), v);
 }
 
-float AnimController::get(const std::string &n) const {
+float AnimController::get(const std::string& n) const {
     int i = g_ ? g_->findParam(n) : -1;
     return i >= 0 ? values_[i] : 0.f;
 }
 
-const std::string &AnimController::stateName() const {
+const std::string& AnimController::stateName() const {
     static const std::string none;
     return (g_ && cur_ >= 0) ? g_->states[cur_].name : none;
 }
@@ -419,7 +412,7 @@ float AnimController::normalizedTime() const {
     return nf <= 1 ? 1.f : std::min(frame_ / (float)(nf - 1), 1.f);
 }
 
-float AnimController::blendOf(const AnimGraph::State &st) const {
+float AnimController::blendOf(const AnimGraph::State& st) const {
     if (st.blendParam < 0) {
         return 0.f;
     }
@@ -427,11 +420,11 @@ float AnimController::blendOf(const AnimGraph::State &st) const {
     return std::min(std::max(t, 0.f), 1.f);
 }
 
-void AnimController::fireEvents(const AnimGraph::State &st, float lo, float hi, bool inclusiveLo) {
+void AnimController::fireEvents(const AnimGraph::State& st, float lo, float hi, bool inclusiveLo) {
     if (!cb_) {
         return;
     }
-    for (const SeqEvent &e : model_->sequences()[st.seq].events) {
+    for (const SeqEvent& e : model_->sequences()[st.seq].events) {
         float f = (float)e.frame;
         if ((inclusiveLo ? f >= lo : f > lo) && f <= hi) {
             cb_({"mdl", e.event, e.options, st.name});
@@ -459,7 +452,7 @@ void AnimController::enter(int state, float fade) {
     }
 }
 
-bool AnimController::forceState(const std::string &name, float fade) {
+bool AnimController::forceState(const std::string& name, float fade) {
     int s = g_ ? g_->findState(name) : -1;
     if (s < 0) {
         return false;
@@ -468,35 +461,19 @@ bool AnimController::forceState(const std::string &name, float fade) {
     return true;
 }
 
-bool AnimController::condsPass(const AnimGraph::Transition &t) const {
-    for (const AnimGraph::Cond &c : t.conds) {
+bool AnimController::condsPass(const AnimGraph::Transition& t) const {
+    for (const AnimGraph::Cond& c : t.conds) {
         float v = values_[c.param];
         bool ok = false;
         switch (c.op) {
-        case CondOp::Truthy:
-            ok = v != 0.f;
-            break;
-        case CondOp::Falsy:
-            ok = v == 0.f;
-            break;
-        case CondOp::Gt:
-            ok = v > c.value;
-            break;
-        case CondOp::Lt:
-            ok = v < c.value;
-            break;
-        case CondOp::Ge:
-            ok = v >= c.value;
-            break;
-        case CondOp::Le:
-            ok = v <= c.value;
-            break;
-        case CondOp::Eq:
-            ok = std::fabs(v - c.value) < 1e-4f;
-            break;
-        case CondOp::Ne:
-            ok = std::fabs(v - c.value) >= 1e-4f;
-            break;
+        case CondOp::Truthy: ok = v != 0.f; break;
+        case CondOp::Falsy: ok = v == 0.f; break;
+        case CondOp::Gt: ok = v > c.value; break;
+        case CondOp::Lt: ok = v < c.value; break;
+        case CondOp::Ge: ok = v >= c.value; break;
+        case CondOp::Le: ok = v <= c.value; break;
+        case CondOp::Eq: ok = std::fabs(v - c.value) < 1e-4f; break;
+        case CondOp::Ne: ok = std::fabs(v - c.value) >= 1e-4f; break;
         }
         if (!ok) {
             return false;
@@ -510,8 +487,8 @@ void AnimController::update(float dt) {
         return;
     }
     dt = std::max(dt, 0.f);
-    const AnimGraph::State &st = g_->states[cur_];
-    const Sequence &sq = model_->sequences()[st.seq];
+    const AnimGraph::State& st = g_->states[cur_];
+    const Sequence& sq = model_->sequences()[st.seq];
     const float last = (float)std::max(sq.numFrames - 1, 0);
 
     frame_ += dt * sq.fps * st.speed;
@@ -533,8 +510,8 @@ void AnimController::update(float dt) {
     lastEventFrame_ = frame_;
 
     if (prev_ >= 0) {
-        const AnimGraph::State &ps = g_->states[prev_];
-        const Sequence &psq = model_->sequences()[ps.seq];
+        const AnimGraph::State& ps = g_->states[prev_];
+        const Sequence& psq = model_->sequences()[ps.seq];
         float pl = (float)std::max(psq.numFrames - 1, 0);
         prevFrame_ += dt * psq.fps * ps.speed;
         if (prevFrame_ > pl) {
@@ -547,7 +524,7 @@ void AnimController::update(float dt) {
     }
 
     const float norm = normalizedTime();
-    for (const AnimGraph::Transition &t : g_->transitions) {
+    for (const AnimGraph::Transition& t : g_->transitions) {
         if (t.from >= 0 && t.from != cur_) {
             continue;
         }
@@ -573,18 +550,18 @@ void AnimController::update(float dt) {
     }
 }
 
-void AnimController::evaluate(std::vector<Mat34> &bones) const {
+void AnimController::evaluate(std::vector<Mat34>& bones) const {
     if (!g_ || !model_ || cur_ < 0) {
         if (model_) {
             model_->pose(-1, 0.f, bones);
         }
         return;
     }
-    const AnimGraph::State &st = g_->states[cur_];
+    const AnimGraph::State& st = g_->states[cur_];
     if (prev_ >= 0 && fadeDur_ > 0.f) {
         float t = std::min(fadeT_ / fadeDur_, 1.f);
         t = t * t * (3.f - 2.f * t);
-        const AnimGraph::State &ps = g_->states[prev_];
+        const AnimGraph::State& ps = g_->states[prev_];
         model_->poseMix(ps.seq, prevFrame_, blendOf(ps), st.seq, frame_, blendOf(st), t, bones);
     } else {
         model_->pose(st.seq, frame_, bones, blendOf(st));

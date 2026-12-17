@@ -36,8 +36,7 @@ public:
 
     void fallDamage(float dmg) {
         px_ += std::min(dmg * tune.fallPitchPerDmg, tune.fallPitchMax);
-        shake(std::min(tune.fallShakeBase + dmg * tune.fallShakePerDmg, tune.fallShakeMax),
-              25.f,
+        shake(std::min(tune.fallShakeBase + dmg * tune.fallShakePerDmg, tune.fallShakeMax), 25.f,
               tune.fallShakeTime + std::min(dmg * 0.01f, 0.5f));
     }
 
@@ -54,11 +53,7 @@ public:
         nextAt_ = 0.f;
     }
 
-    void blast(float distance,
-               float radius,
-               float amplitude,
-               float frequency,
-               float duration,
+    void blast(float distance, float radius, float amplitude, float frequency, float duration,
                bool onGround) {
         if (!onGround || radius <= 0.f || distance >= radius) {
             return;
@@ -79,7 +74,7 @@ public:
             nextAt_ -= dt;
             if (nextAt_ <= 0.f) {
                 nextAt_ = 1.f / freq_;
-                for (float &o : off_) {
+                for (float& o : off_) {
                     o = rnd() * amplitude_;
                 }
                 roll_ = rnd() * amplitude_;
@@ -87,7 +82,7 @@ public:
             if (left_ <= 0.f) {
                 left_ = 0.f;
                 amplitude_ = 0.f;
-                for (float &o : off_) {
+                for (float& o : off_) {
                     o = 0.f;
                 }
                 roll_ = 0.f;
@@ -98,19 +93,15 @@ public:
     void reset() {
         px_ = pz_ = 0.f;
         left_ = amplitude_ = 0.f;
-        for (float &o : off_) {
+        for (float& o : off_) {
             o = 0.f;
         }
         roll_ = 0.f;
     }
 
-    float punchPitch() const {
-        return px_;
-    }
+    float punchPitch() const { return px_; }
 
-    float punchRoll() const {
-        return pz_ + shakeRoll();
-    }
+    float punchRoll() const { return pz_ + shakeRoll(); }
 
     void offset(float o[3]) const {
         const float f = fade() * tune.shakeOffsetScale;
@@ -119,18 +110,12 @@ public:
         }
     }
 
-    bool active() const {
-        return left_ > 0.f || std::fabs(px_) > 1e-3f || std::fabs(pz_) > 1e-3f;
-    }
+    bool active() const { return left_ > 0.f || std::fabs(px_) > 1e-3f || std::fabs(pz_) > 1e-3f; }
 
 private:
-    float fade() const {
-        return dur_ > 0.f && left_ > 0.f ? left_ / dur_ : 0.f;
-    }
+    float fade() const { return dur_ > 0.f && left_ > 0.f ? left_ / dur_ : 0.f; }
 
-    float shakeRoll() const {
-        return roll_ * fade() * tune.shakeRollScale;
-    }
+    float shakeRoll() const { return roll_ * fade() * tune.shakeRollScale; }
 
     float rnd() {
         s_ ^= s_ << 13;

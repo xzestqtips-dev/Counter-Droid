@@ -9,20 +9,16 @@ class Chat {
 public:
     enum class Key { None, Send, Close };
 
-    bool isOpen() const {
-        return open_;
-    }
+    bool isOpen() const { return open_; }
 
-    void add(const std::string &text, SDL_Color c = {255, 255, 255, 255}) {
+    void add(const std::string& text, SDL_Color c = {255, 255, 255, 255}) {
         lines_.push_back({text, c, 0.f});
         if (lines_.size() > 100) {
             lines_.erase(lines_.begin());
         }
     }
 
-    void clear() {
-        lines_.clear();
-    }
+    void clear() { lines_.clear(); }
 
     void openBox() {
         open_ = true;
@@ -38,12 +34,12 @@ public:
     }
 
     void update(float dt) {
-        for (Line &l : lines_) {
+        for (Line& l : lines_) {
             l.age += dt;
         }
     }
 
-    void onText(const char *t) {
+    void onText(const char* t) {
         if (!open_ || !t) {
             return;
         }
@@ -101,9 +97,7 @@ public:
         return Key::None;
     }
 
-    void wheel(float dy) {
-        scroll_ = std::max(0, scroll_ + int(dy * 3));
-    }
+    void wheel(float dy) { scroll_ = std::max(0, scroll_ + int(dy * 3)); }
 
     std::string takeSent() {
         std::string s;
@@ -115,7 +109,7 @@ public:
         return x >= box_.x && x <= box_.x + box_.w && y >= box_.y && y <= box_.y + box_.h;
     }
 
-    void draw(SDL_Renderer *r, int w, int h) {
+    void draw(SDL_Renderer* r, int w, int h) {
         const int sc = std::clamp(h / 360, 1, 3);
         const float S = float(sc), lh = 9.f * S;
         const int cols = std::clamp(int((float(w) * .6f) / (8.f * S)), 20, 70);
@@ -128,7 +122,7 @@ public:
         };
 
         std::vector<Row> rows;
-        for (const Line &l : lines_) {
+        for (const Line& l : lines_) {
             if (!open_ && l.age > 10.f) {
                 continue;
             }
@@ -175,12 +169,7 @@ public:
                 shown = shown.substr(shown.size() - cap);
             }
             blink_ = int(float(SDL_GetTicks()) / 300.f) & 1;
-            put(r,
-                shown + (blink_ ? "_" : ""),
-                4.f * S,
-                by + 2.f * S,
-                S,
-                {255, 255, 255, 255},
+            put(r, shown + (blink_ ? "_" : ""), 4.f * S, by + 2.f * S, S, {255, 255, 255, 255},
                 1.f);
             box_.h = float(h) - box_.y;
         }
@@ -193,8 +182,8 @@ private:
         float age;
     };
 
-    static void
-    put(SDL_Renderer *r, const std::string &s, float x, float y, float k, SDL_Color c, float a) {
+    static void put(SDL_Renderer* r, const std::string& s, float x, float y, float k, SDL_Color c,
+                    float a) {
         SDL_SetRenderScale(r, k, k);
         SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(200 * a));
         SDL_RenderDebugText(r, std::floor(x / k) + 1.f, std::floor(y / k) + 1.f, s.c_str());

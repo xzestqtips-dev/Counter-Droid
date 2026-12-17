@@ -68,11 +68,11 @@ enum Msg : unsigned char {
     kVoiceDown = 23
 };
 
-constexpr const char *kMagicAsk = "CS16?1";
-constexpr const char *kMagicAns = "CS16!1";
-constexpr const char *kProto = "CS16NET8";
+constexpr const char* kMagicAsk = "CS16?1";
+constexpr const char* kMagicAns = "CS16!1";
+constexpr const char* kProto = "CS16NET8";
 
-bool sane(const std::string &s) {
+bool sane(const std::string& s) {
     for (char c : s) {
         if (c == '|' || c == '\n' || (unsigned char)c < 32) {
             return false;
@@ -82,7 +82,7 @@ bool sane(const std::string &s) {
 }
 
 std::string clean(std::string s) {
-    for (char &c : s) {
+    for (char& c : s) {
         if (c == '|' || c == '\n' || (unsigned char)c < 32) {
             c = '_';
         }
@@ -90,7 +90,7 @@ std::string clean(std::string s) {
     return s;
 }
 
-std::vector<std::string> split(const std::string &s, char d) {
+std::vector<std::string> split(const std::string& s, char d) {
     std::vector<std::string> v;
     size_t p = 0;
     for (;;) {
@@ -131,16 +131,16 @@ struct WNade {
 
 #pragma pack(pop)
 
-template <class T> std::string pack(const T &v, int idPrefix = -1) {
+template <class T> std::string pack(const T& v, int idPrefix = -1) {
     std::string s;
     if (idPrefix >= 0) {
         s += char(idPrefix);
     }
-    s.append((const char *)&v, sizeof v);
+    s.append((const char*)&v, sizeof v);
     return s;
 }
 
-template <class T> bool unpack(const std::string &b, size_t off, T &v) {
+template <class T> bool unpack(const std::string& b, size_t off, T& v) {
     if (b.size() < off + sizeof v) {
         return false;
     }
@@ -148,7 +148,7 @@ template <class T> bool unpack(const std::string &b, size_t off, T &v) {
     return true;
 }
 
-bool finite3(const void *p) {
+bool finite3(const void* p) {
     float v[3];
     std::memcpy(v, p, sizeof v);
     for (int i = 0; i < 3; ++i) {
@@ -204,8 +204,8 @@ bool critical(unsigned char t) {
 } // namespace
 
 struct Net::Impl {
-    ENetHost *host = nullptr;
-    ENetPeer *server = nullptr;
+    ENetHost* host = nullptr;
+    ENetPeer* server = nullptr;
     SOCKET dsock = kBadSock;
     SOCKET ssock = kBadSock;
     bool enetUp = false;
@@ -231,9 +231,9 @@ Net::~Net() {
 static std::vector<std::string> broadcastTargets() {
     std::vector<std::string> out;
 #ifndef _WIN32
-    ifaddrs *ifa = nullptr;
+    ifaddrs* ifa = nullptr;
     if (getifaddrs(&ifa) == 0) {
-        for (ifaddrs *i = ifa; i; i = i->ifa_next) {
+        for (ifaddrs* i = ifa; i; i = i->ifa_next) {
             if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_UP) ||
                 (i->ifa_flags & IFF_LOOPBACK)) {
                 continue;
@@ -241,8 +241,8 @@ static std::vector<std::string> broadcastTargets() {
             if (!i->ifa_netmask) {
                 continue;
             }
-            const uint32_t ip = ((sockaddr_in *)i->ifa_addr)->sin_addr.s_addr,
-                           mask = ((sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr, b = ip | ~mask;
+            const uint32_t ip = ((sockaddr_in*)i->ifa_addr)->sin_addr.s_addr,
+                           mask = ((sockaddr_in*)i->ifa_netmask)->sin_addr.s_addr, b = ip | ~mask;
             char buf[INET_ADDRSTRLEN];
             in_addr a;
             a.s_addr = b;
@@ -268,17 +268,17 @@ static std::vector<std::string> broadcastTargets() {
 
 std::string Net::localIp() const {
 #ifndef _WIN32
-    ifaddrs *ifa = nullptr;
+    ifaddrs* ifa = nullptr;
     std::string best;
     int bestScore = -1;
     if (getifaddrs(&ifa) == 0) {
-        for (ifaddrs *i = ifa; i; i = i->ifa_next) {
+        for (ifaddrs* i = ifa; i; i = i->ifa_next) {
             if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_UP) ||
                 (i->ifa_flags & IFF_LOOPBACK)) {
                 continue;
             }
             char buf[INET_ADDRSTRLEN];
-            if (!inet_ntop(AF_INET, &((sockaddr_in *)i->ifa_addr)->sin_addr, buf, sizeof buf)) {
+            if (!inet_ntop(AF_INET, &((sockaddr_in*)i->ifa_addr)->sin_addr, buf, sizeof buf)) {
                 continue;
             }
             const std::string s = buf;
@@ -306,15 +306,15 @@ static SOCKET udpSocket(bool bindDiscovery, bool broadcast) {
         return s;
     }
     int on = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof on);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof on);
     if (broadcast) {
-        setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&on, sizeof on);
+        setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char*)&on, sizeof on);
     }
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     a.sin_port = htons(bindDiscovery ? Net::kDiscoveryPort : 0);
-    if (bind(s, (sockaddr *)&a, sizeof a) != 0) {
+    if (bind(s, (sockaddr*)&a, sizeof a) != 0) {
         closeSock(s);
         return kBadSock;
     }
@@ -322,7 +322,7 @@ static SOCKET udpSocket(bool bindDiscovery, bool broadcast) {
     return s;
 }
 
-bool Net::host(const std::string &playerName, const std::string &map, std::string &err) {
+bool Net::host(const std::string& playerName, const std::string& map, std::string& err) {
     stop();
     error_.clear();
     if (!p_->enetUp) {
@@ -351,10 +351,8 @@ bool Net::host(const std::string &playerName, const std::string &map, std::strin
     return true;
 }
 
-bool Net::connect(const std::string &ip,
-                  int port,
-                  const std::string &playerName,
-                  std::string &err) {
+bool Net::connect(const std::string& ip, int port, const std::string& playerName,
+                  std::string& err) {
     stop();
     if (!p_->enetUp) {
         err = "network unavailable";
@@ -441,13 +439,12 @@ void Net::scan() {
         scanning_ = false;
         return;
     }
-    for (const std::string &t : broadcastTargets()) {
+    for (const std::string& t : broadcastTargets()) {
         sockaddr_in to{};
         to.sin_family = AF_INET;
         to.sin_port = htons(kDiscoveryPort);
         if (inet_pton(AF_INET, t.c_str(), &to.sin_addr) == 1) {
-            sendto(
-                p_->ssock, kMagicAsk, (int)std::strlen(kMagicAsk), 0, (sockaddr *)&to, sizeof to);
+            sendto(p_->ssock, kMagicAsk, (int)std::strlen(kMagicAsk), 0, (sockaddr*)&to, sizeof to);
         }
     }
     scanning_ = true;
@@ -460,8 +457,7 @@ void Net::discoveryPoll() {
         for (int n = 0; n < 8; ++n) {
             sockaddr_in from{};
             socklen_t fl = sizeof from;
-            const int len =
-                (int)recvfrom(p_->dsock, buf, sizeof buf - 1, 0, (sockaddr *)&from, &fl);
+            const int len = (int)recvfrom(p_->dsock, buf, sizeof buf - 1, 0, (sockaddr*)&from, &fl);
             if (len <= 0) {
                 break;
             }
@@ -472,15 +468,14 @@ void Net::discoveryPoll() {
             const std::string ans = std::string(kMagicAns) + "|" + name_ + "|" + map_ + "|" +
                                     std::to_string(players_.size()) + "|" +
                                     std::to_string(kMaxPlayers) + "|" + std::to_string(kGamePort);
-            sendto(p_->dsock, ans.c_str(), (int)ans.size(), 0, (sockaddr *)&from, fl);
+            sendto(p_->dsock, ans.c_str(), (int)ans.size(), 0, (sockaddr*)&from, fl);
         }
     }
     if (p_->ssock != kBadSock) {
         for (int n = 0; n < 16; ++n) {
             sockaddr_in from{};
             socklen_t fl = sizeof from;
-            const int len =
-                (int)recvfrom(p_->ssock, buf, sizeof buf - 1, 0, (sockaddr *)&from, &fl);
+            const int len = (int)recvfrom(p_->ssock, buf, sizeof buf - 1, 0, (sockaddr*)&from, &fl);
             if (len <= 0) {
                 break;
             }
@@ -499,7 +494,7 @@ void Net::discoveryPoll() {
             s.max = std::atoi(f[4].c_str());
             s.port = std::atoi(f[5].c_str());
             bool dup = false;
-            for (const Server &o : found_) {
+            for (const Server& o : found_) {
                 if (o.ip == s.ip && o.port == s.port) {
                     dup = true;
                 }
@@ -519,7 +514,7 @@ void Net::discoveryPoll() {
     }
 }
 
-static void sendTo(ENetPeer *peer, Msg t, const std::string &body, bool reliable = true) {
+static void sendTo(ENetPeer* peer, Msg t, const std::string& body, bool reliable = true) {
     std::string d(1, char(t));
     d += body;
     if (reliable && critical(t)) {
@@ -531,17 +526,17 @@ static void sendTo(ENetPeer *peer, Msg t, const std::string &body, bool reliable
         enet_peer_send(peer, 0, enet_packet_create(w.data(), w.size(), ENET_PACKET_FLAG_RELIABLE));
         enet_host_flush(
             peer->host); // ENet bundles queued commands: send the twin in its own datagram
-        enet_peer_send(
-            peer, 1, enet_packet_create(w.data(), w.size(), ENET_PACKET_FLAG_UNSEQUENCED));
+        enet_peer_send(peer, 1,
+                       enet_packet_create(w.data(), w.size(), ENET_PACKET_FLAG_UNSEQUENCED));
         return;
     }
-    ENetPacket *pk =
+    ENetPacket* pk =
         enet_packet_create(d.data(), d.size(), reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
     enet_peer_send(peer, reliable ? 0 : 1, pk);
 }
 
-static Net::Player *findPlayer(std::vector<Net::Player> &v, int id) {
-    for (auto &p : v) {
+static Net::Player* findPlayer(std::vector<Net::Player>& v, int id) {
+    for (auto& p : v) {
         if (p.id == id) {
             return &p;
         }
@@ -549,13 +544,13 @@ static Net::Player *findPlayer(std::vector<Net::Player> &v, int id) {
     return nullptr;
 }
 
-static ENetPeer *peerOf(ENetHost *host, const std::vector<Net::Player> &players, int id) {
+static ENetPeer* peerOf(ENetHost* host, const std::vector<Net::Player>& players, int id) {
     for (size_t i = 0; i < host->peerCount; ++i) {
-        ENetPeer *pr = &host->peers[i];
+        ENetPeer* pr = &host->peers[i];
         if (pr->state != ENET_PEER_STATE_CONNECTED || int(pr->incomingPeerID) + 1 != id) {
             continue;
         }
-        for (const auto &p : players) {
+        for (const auto& p : players) {
             if (p.id == id) {
                 return pr;
             }
@@ -564,19 +559,15 @@ static ENetPeer *peerOf(ENetHost *host, const std::vector<Net::Player> &players,
     return nullptr;
 }
 
-static void toClients(ENetHost *host,
-                      const std::vector<Net::Player> &players,
-                      Msg t,
-                      const std::string &body,
-                      bool reliable,
-                      ENetPeer *skip = nullptr) {
+static void toClients(ENetHost* host, const std::vector<Net::Player>& players, Msg t,
+                      const std::string& body, bool reliable, ENetPeer* skip = nullptr) {
     for (size_t i = 0; i < host->peerCount; ++i) {
-        ENetPeer *pr = &host->peers[i];
+        ENetPeer* pr = &host->peers[i];
         if (pr == skip || pr->state != ENET_PEER_STATE_CONNECTED) {
             continue;
         }
         bool known = false;
-        for (const auto &p : players) {
+        for (const auto& p : players) {
             if (p.id == int(pr->incomingPeerID) + 1) {
                 known = true;
             }
@@ -593,7 +584,7 @@ void Net::sendRoster() {
     }
     std::string body;
     for (size_t i = 0; i < players_.size(); ++i) {
-        const Player &p = players_[i];
+        const Player& p = players_[i];
         if (i) {
             body += '\n';
         }
@@ -607,14 +598,13 @@ void Net::setLocal(bool ct, int model) {
     localCt_ = ct;
     localModel_ = model;
     if (mode_ == Mode::Host) {
-        if (Player *me = findPlayer(players_, 0)) {
+        if (Player* me = findPlayer(players_, 0)) {
             me->ct = ct;
             me->model = model;
         }
         sendRoster();
     } else if (mode_ == Mode::Client && connected_) {
-        sendTo(p_->server,
-               kInfo,
+        sendTo(p_->server, kInfo,
                std::string(ct ? "1" : "0") + "|" + std::to_string(model) + "|" +
                    (localReady_ ? "1" : "0"));
     }
@@ -623,23 +613,22 @@ void Net::setLocal(bool ct, int model) {
 void Net::setReady(bool r) {
     localReady_ = r;
     if (mode_ == Mode::Host) {
-        if (Player *me = findPlayer(players_, 0)) {
+        if (Player* me = findPlayer(players_, 0)) {
             me->ready = r;
         }
         sendRoster();
     } else if (mode_ == Mode::Client && connected_) {
-        sendTo(p_->server,
-               kInfo,
+        sendTo(p_->server, kInfo,
                std::string(localCt_ ? "1" : "0") + "|" + std::to_string(localModel_) + "|" +
                    (r ? "1" : "0"));
     }
 }
 
-static std::string packState(const Net::State &s) {
-    return std::string((const char *)&s, sizeof s);
+static std::string packState(const Net::State& s) {
+    return std::string((const char*)&s, sizeof s);
 }
 
-static bool unpackState(const unsigned char *d, size_t n, Net::State &out) {
+static bool unpackState(const unsigned char* d, size_t n, Net::State& out) {
     if (n < sizeof(Net::State)) {
         return false;
     }
@@ -659,22 +648,19 @@ void Net::update() {
         case ENET_EVENT_TYPE_CONNECT:
             p_->dedup.erase(mode_ == Mode::Host ? int(ev.peer->incomingPeerID) : -1);
             enet_peer_timeout(ev.peer, 16, 5000, 18000);
-            enet_peer_throttle_configure(ev.peer,
-                                         ENET_PEER_PACKET_THROTTLE_INTERVAL,
-                                         ENET_PEER_PACKET_THROTTLE_ACCELERATION,
-                                         0);
+            enet_peer_throttle_configure(ev.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,
+                                         ENET_PEER_PACKET_THROTTLE_ACCELERATION, 0);
             if (mode_ == Mode::Host) {
-                ev.peer->data = (void *)(uintptr_t)(SDL_GetTicks() | 1u);
+                ev.peer->data = (void*)(uintptr_t)(SDL_GetTicks() | 1u);
             }
             if (mode_ == Mode::Client) {
-                sendTo(p_->server,
-                       kHello,
+                sendTo(p_->server, kHello,
                        std::string(kProto) + "|" + name_ + "|" + (localCt_ ? "1" : "0") + "|" +
                            std::to_string(localModel_));
             }
             break;
         case ENET_EVENT_TYPE_RECEIVE: {
-            const unsigned char *d = ev.packet->data;
+            const unsigned char* d = ev.packet->data;
             size_t n = ev.packet->dataLength;
             bool twin = false;
             if (n >= 4 && d[0] == kDup) {
@@ -687,10 +673,10 @@ void Net::update() {
                 }
             }
             if (!twin && n >= 1) {
-                const std::string body((const char *)d + 1, n - 1);
+                const std::string body((const char*)d + 1, n - 1);
                 if (mode_ == Mode::Host) {
                     const int id = int(ev.peer->incomingPeerID) + 1;
-                    Player *pl = findPlayer(players_, id);
+                    Player* pl = findPlayer(players_, id);
                     if (d[0] == kHello && !pl) {
                         const std::vector<std::string> f = split(body, '|');
                         if (f.size() != 4 || f[0] != kProto || !sane(f[1]) || f[1].empty() ||
@@ -699,8 +685,8 @@ void Net::update() {
                         } else {
                             std::string nm = f[1];
                             int k = 2;
-                            auto taken = [&](const std::string &s) {
-                                for (const auto &q : players_) {
+                            auto taken = [&](const std::string& s) {
+                                for (const auto& q : players_) {
                                     if (q.name == s) {
                                         return true;
                                     }
@@ -722,11 +708,7 @@ void Net::update() {
                             }
                             sendRoster();
                             chat_.push_back(nm + " joined the game");
-                            toClients(p_->host,
-                                      players_,
-                                      kChatDown,
-                                      nm + " joined the game",
-                                      true,
+                            toClients(p_->host, players_, kChatDown, nm + " joined the game", true,
                                       ev.peer);
                         }
                     } else if (pl) {
@@ -754,8 +736,8 @@ void Net::update() {
                             if (inVoice_.size() < 64) {
                                 inVoice_.push_back({id, body});
                             }
-                            toClients(
-                                p_->host, players_, kVoiceDown, char(id) + body, false, ev.peer);
+                            toClients(p_->host, players_, kVoiceDown, char(id) + body, false,
+                                      ev.peer);
                         } else if (d[0] == kShotUp) {
                             WShot w;
                             if (unpack(body, 0, w) && finite3(w.o) && finite3(w.f)) {
@@ -765,8 +747,8 @@ void Net::update() {
                                 std::memcpy(is.s.o, w.o, sizeof w.o);
                                 std::memcpy(is.s.f, w.f, sizeof w.f);
                                 inShots_.push_back(is);
-                                toClients(
-                                    p_->host, players_, kShotDown, pack(w, id), true, ev.peer);
+                                toClients(p_->host, players_, kShotDown, pack(w, id), true,
+                                          ev.peer);
                             }
                         } else if (d[0] == kHitUp) {
                             WHit w;
@@ -780,7 +762,7 @@ void Net::update() {
                                     h.hitgroup = w.hitgroup;
                                     h.weapon = w.weapon;
                                     inHits_.push_back(h);
-                                } else if (ENetPeer *vp = peerOf(p_->host, players_, victim)) {
+                                } else if (ENetPeer* vp = peerOf(p_->host, players_, victim)) {
                                     sendTo(vp, kHitDown, pack(w), true);
                                 }
                             }
@@ -810,8 +792,8 @@ void Net::update() {
                                     inNades_.push_back(in);
                                 }
                                 w.delayMs = (unsigned short)std::min(rtt * 0.5f, 5000.f);
-                                toClients(
-                                    p_->host, players_, kNadeDown, pack(w, id), true, ev.peer);
+                                toClients(p_->host, players_, kNadeDown, pack(w, id), true,
+                                          ev.peer);
                             }
                         } else if (d[0] == kKillUp) {
                             WKill w;
@@ -832,7 +814,7 @@ void Net::update() {
                         selfId_ = std::atoi(body.c_str());
                     } else if (d[0] == kRoster) {
                         std::vector<Player> np;
-                        for (const std::string &line : split(body, '\n')) {
+                        for (const std::string& line : split(body, '\n')) {
                             const std::vector<std::string> f = split(line, '|');
                             if (f.size() != 5) {
                                 continue;
@@ -843,7 +825,7 @@ void Net::update() {
                             q.ct = f[2] == "1";
                             q.model = std::clamp(std::atoi(f[3].c_str()), 0, 7);
                             q.ready = f[4] == "1";
-                            if (const Player *old = findPlayer(players_, q.id)) {
+                            if (const Player* old = findPlayer(players_, q.id)) {
                                 q.hasState = old->hasState;
                                 q.st = old->st;
                                 q.stSeq = old->stSeq;
@@ -931,12 +913,12 @@ void Net::update() {
                     } else if (d[0] == kWorld && n >= 2) {
                         const size_t cnt = d[1], rec = 1 + sizeof(State);
                         for (size_t i = 0; i < cnt && 2 + (i + 1) * rec <= n; ++i) {
-                            const unsigned char *r = d + 2 + i * rec;
+                            const unsigned char* r = d + 2 + i * rec;
                             State s;
                             if (!unpackState(r + 1, sizeof(State), s)) {
                                 continue;
                             }
-                            if (Player *q = findPlayer(players_, r[0])) {
+                            if (Player* q = findPlayer(players_, r[0])) {
                                 if (q->id != selfId_ &&
                                     (!q->hasState || s.sendMs != q->st.sendMs)) {
                                     q->st = s;
@@ -979,14 +961,13 @@ void Net::update() {
                 return;
             }
             break;
-        default:
-            break;
+        default: break;
         }
     }
     if (mode_ == Mode::Host) {
         const unsigned t = (unsigned)SDL_GetTicks();
         for (size_t i = 0; i < p_->host->peerCount; ++i) {
-            ENetPeer *pr = &p_->host->peers[i];
+            ENetPeer* pr = &p_->host->peers[i];
             if (pr->state != ENET_PEER_STATE_CONNECTED || !pr->data) {
                 continue;
             }
@@ -1010,14 +991,14 @@ void Net::update() {
             sendTo(p_->server, kState, packState(local_), false);
         } else {
             if (hasLocal_) {
-                if (Player *me = findPlayer(players_, 0)) {
+                if (Player* me = findPlayer(players_, 0)) {
                     me->st = local_;
                     me->hasState = true;
                 }
             }
             std::string body;
             unsigned cnt = 0;
-            for (const Player &q : players_) {
+            for (const Player& q : players_) {
                 if (q.hasState) {
                     body += char(q.id);
                     body += packState(q.st);
@@ -1033,7 +1014,7 @@ void Net::update() {
     enet_host_flush(p_->host);
 }
 
-void Net::sendChat(const std::string &text) {
+void Net::sendChat(const std::string& text) {
     if (text.empty() || !p_->host) {
         return;
     }
@@ -1047,7 +1028,7 @@ void Net::sendChat(const std::string &text) {
     }
 }
 
-void Net::sendVoice(const std::string &data) {
+void Net::sendVoice(const std::string& data) {
     if (!connected_ || data.empty()) {
         return;
     }
@@ -1058,7 +1039,7 @@ void Net::sendVoice(const std::string &data) {
     }
 }
 
-bool Net::popVoice(int &from, std::string &data) {
+bool Net::popVoice(int& from, std::string& data) {
     if (inVoice_.empty()) {
         return false;
     }
@@ -1068,7 +1049,7 @@ bool Net::popVoice(int &from, std::string &data) {
     return true;
 }
 
-void Net::sendShot(const Shot &s) {
+void Net::sendShot(const Shot& s) {
     if (!connected_) {
         return;
     }
@@ -1084,7 +1065,7 @@ void Net::sendShot(const Shot &s) {
     enet_host_flush(p_->host);
 }
 
-void Net::sendHit(const Hit &h) {
+void Net::sendHit(const Hit& h) {
     if (!connected_ || h.other < 0 || h.other > 255) {
         return;
     }
@@ -1095,7 +1076,7 @@ void Net::sendHit(const Hit &h) {
     w.dmg = h.dmg;
     if (mode_ == Mode::Host) {
         w.other = 0;
-        if (ENetPeer *vp = peerOf(p_->host, players_, h.other)) {
+        if (ENetPeer* vp = peerOf(p_->host, players_, h.other)) {
             sendTo(vp, kHitDown, pack(w), true);
         }
     } else if (mode_ == Mode::Client) {
@@ -1121,13 +1102,13 @@ void Net::sendKill(int killerId, unsigned char weapon, bool headshot) {
     enet_host_flush(p_->host);
 }
 
-void Net::sendRound(const RoundMsg &m, bool reliable) {
+void Net::sendRound(const RoundMsg& m, bool reliable) {
     if (mode_ == Mode::Host) {
         toClients(p_->host, players_, kRound, pack(m), reliable);
     }
 }
 
-void Net::sendCfg(const CfgMsg &m) {
+void Net::sendCfg(const CfgMsg& m) {
     if (mode_ != Mode::Host) {
         return;
     }
@@ -1135,7 +1116,7 @@ void Net::sendCfg(const CfgMsg &m) {
     toClients(p_->host, players_, kCfg, cfgBlob_, true);
 }
 
-void Net::sendDrop(const DropMsg &m) {
+void Net::sendDrop(const DropMsg& m) {
     if (!connected_) {
         return;
     }
@@ -1146,7 +1127,7 @@ void Net::sendDrop(const DropMsg &m) {
     }
 }
 
-void Net::sendNade(const NadeMsg &m) {
+void Net::sendNade(const NadeMsg& m) {
     if (!connected_) {
         return;
     }
@@ -1167,7 +1148,7 @@ void Net::sendNade(const NadeMsg &m) {
     enet_host_flush(p_->host);
 }
 
-bool Net::popNade(int &from, NadeMsg &m, float &delaySec) {
+bool Net::popNade(int& from, NadeMsg& m, float& delaySec) {
     if (inNades_.empty()) {
         return false;
     }
@@ -1178,7 +1159,7 @@ bool Net::popNade(int &from, NadeMsg &m, float &delaySec) {
     return true;
 }
 
-bool Net::popRound(RoundMsg &m) {
+bool Net::popRound(RoundMsg& m) {
     if (inRound_.empty()) {
         return false;
     }
@@ -1187,7 +1168,7 @@ bool Net::popRound(RoundMsg &m) {
     return true;
 }
 
-bool Net::popCfg(CfgMsg &m) {
+bool Net::popCfg(CfgMsg& m) {
     if (inCfg_.empty()) {
         return false;
     }
@@ -1196,7 +1177,7 @@ bool Net::popCfg(CfgMsg &m) {
     return true;
 }
 
-bool Net::popDrop(DropMsg &m) {
+bool Net::popDrop(DropMsg& m) {
     if (inDrops_.empty()) {
         return false;
     }
@@ -1205,7 +1186,7 @@ bool Net::popDrop(DropMsg &m) {
     return true;
 }
 
-bool Net::popShot(int &from, Shot &s) {
+bool Net::popShot(int& from, Shot& s) {
     if (inShots_.empty()) {
         return false;
     }
@@ -1215,7 +1196,7 @@ bool Net::popShot(int &from, Shot &s) {
     return true;
 }
 
-bool Net::popHit(Hit &h) {
+bool Net::popHit(Hit& h) {
     if (inHits_.empty()) {
         return false;
     }
@@ -1224,7 +1205,7 @@ bool Net::popHit(Hit &h) {
     return true;
 }
 
-bool Net::popKill(Kill &k) {
+bool Net::popKill(Kill& k) {
     if (inKills_.empty()) {
         return false;
     }
@@ -1233,7 +1214,7 @@ bool Net::popKill(Kill &k) {
     return true;
 }
 
-bool Net::popChat(std::string &line) {
+bool Net::popChat(std::string& line) {
     if (chat_.empty()) {
         return false;
     }
@@ -1266,7 +1247,7 @@ int Net::pingMs() const {
     }
     int worst = -1;
     for (size_t i = 0; i < p_->host->peerCount; ++i) {
-        const ENetPeer *pr = &p_->host->peers[i];
+        const ENetPeer* pr = &p_->host->peers[i];
         if (pr->state == ENET_PEER_STATE_CONNECTED) {
             worst = std::max(worst, int(pr->roundTripTime));
         }
@@ -1319,7 +1300,7 @@ std::string Net::status() const {
         return "Searching the network...";
     }
     if (!found_.empty()) {
-        const Server &s = found_[0];
+        const Server& s = found_[0];
         return "Found " + std::to_string(found_.size()) + ": " + s.name + " (" + s.ip + ") " +
                s.map + " " + std::to_string(s.players) + "/" + std::to_string(s.max);
     }

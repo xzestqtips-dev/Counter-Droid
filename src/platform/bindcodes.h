@@ -23,23 +23,17 @@ inline bool valid(int c) {
 
 inline int fromButton(int b) {
     switch (b) {
-    case SDL_BUTTON_LEFT:
-        return kMouseLeft;
-    case SDL_BUTTON_MIDDLE:
-        return kMouseMiddle;
-    case SDL_BUTTON_RIGHT:
-        return kMouseRight;
-    case SDL_BUTTON_X1:
-        return kMouseX1;
-    case SDL_BUTTON_X2:
-        return kMouseX2;
-    default:
-        return 0;
+    case SDL_BUTTON_LEFT: return kMouseLeft;
+    case SDL_BUTTON_MIDDLE: return kMouseMiddle;
+    case SDL_BUTTON_RIGHT: return kMouseRight;
+    case SDL_BUTTON_X1: return kMouseX1;
+    case SDL_BUTTON_X2: return kMouseX2;
+    default: return 0;
     }
 }
 
 // Physical wheel direction (undoes the OS "natural scrolling" flip).
-inline int fromWheel(const SDL_MouseWheelEvent &w) {
+inline int fromWheel(const SDL_MouseWheelEvent& w) {
     const float y = w.direction == SDL_MOUSEWHEEL_FLIPPED ? -w.y : w.y;
     return y > 0.f ? kWheelUp : y < 0.f ? kWheelDown : 0;
 }
@@ -57,25 +51,17 @@ inline bool down(int c) {
 
 inline std::string name(int c) {
     switch (c) {
-    case kMouseLeft:
-        return "mouse left";
-    case kMouseMiddle:
-        return "mouse middle";
-    case kMouseRight:
-        return "mouse right";
-    case kMouseX1:
-        return "mouse 4";
-    case kMouseX2:
-        return "mouse 5";
-    case kWheelUp:
-        return "wheel up";
-    case kWheelDown:
-        return "wheel down";
-    default:
-        break;
+    case kMouseLeft: return "mouse left";
+    case kMouseMiddle: return "mouse middle";
+    case kMouseRight: return "mouse right";
+    case kMouseX1: return "mouse 4";
+    case kMouseX2: return "mouse 5";
+    case kWheelUp: return "wheel up";
+    case kWheelDown: return "wheel down";
+    default: break;
     }
     if (c > 0 && c < SDL_SCANCODE_COUNT) {
-        const char *n = SDL_GetScancodeName(SDL_Scancode(c));
+        const char* n = SDL_GetScancodeName(SDL_Scancode(c));
         return n ? n : "";
     }
     return "";

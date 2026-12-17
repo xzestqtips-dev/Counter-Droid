@@ -5,7 +5,7 @@
 #include <string>
 
 namespace killmsg {
-inline const char *const kVerbs[] = {
+inline const char* const kVerbs[] = {
     "killed",    "ripped",      "fragged",     "smoked",     "wrecked",     "dusted",
     "ended",     "dismantled",  "erased",      "shredded",   "gunned down", "took out",
     "cut down",  "mowed down",  "put down",    "dispatched", "eliminated",  "terminated",
@@ -15,7 +15,7 @@ inline const char *const kVerbs[] = {
     "flattened", "steamrolled", "outgunned",   "outplayed",  "snuffed out", "sent home",
     "shut down", "zeroed",      "bagged",      "tagged",     "dealt with",  "cleaned up",
     "dropped",   "ripped apart"};
-inline const char *const kEndings[] = {"",
+inline const char* const kEndings[] = {"",
                                        " in one clean burst",
                                        " without breaking a sweat",
                                        " from across the map",
@@ -77,11 +77,8 @@ inline uint32_t mix(uint32_t x) {
     return x;
 }
 
-inline std::string make(const std::string &killer,
-                        const std::string &victim,
-                        const std::string &weapon,
-                        bool headshot,
-                        uint32_t n) {
+inline std::string make(const std::string& killer, const std::string& victim,
+                        const std::string& weapon, bool headshot, uint32_t n) {
     const uint32_t h = mix(n * 2654435761u + 12345u);
     const int v = (h % 5 == 0) ? 0 : int((h >> 3) % std::size(kVerbs)),
               e = (v == 0 && h % 5 == 0) ? 0 : int((h >> 12) % std::size(kEndings));

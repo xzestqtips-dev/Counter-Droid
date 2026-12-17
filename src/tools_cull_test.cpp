@@ -7,8 +7,8 @@
 #include "render/viewmodel_math.h"
 #include "render/world_cull.h"
 
-static bool readFile(const std::string &p, std::vector<uint8_t> &out) {
-    FILE *f = std::fopen(p.c_str(), "rb");
+static bool readFile(const std::string& p, std::vector<uint8_t>& out) {
+    FILE* f = std::fopen(p.c_str(), "rb");
     if (!f) {
         return false;
     }
@@ -21,19 +21,13 @@ static bool readFile(const std::string &p, std::vector<uint8_t> &out) {
     return ok;
 }
 
-static void viewProj(const float eye[3],
-                     float pitch,
-                     float yaw,
-                     float fovDeg,
-                     float aspect,
-                     float nearZ,
-                     float farZ,
-                     float out[16]) {
+static void viewProj(const float eye[3], float pitch, float yaw, float fovDeg, float aspect,
+                     float nearZ, float farZ, float out[16]) {
     float f[3], r[3], u[3];
     vm::angleVectors(pitch, yaw, 0.f, f, r, u);
     const float fx = 1.f / std::tan(fovDeg * 0.5f * 0.01745329252f), fy = fx * aspect;
     const float a = (farZ + nearZ) / (nearZ - farZ), b = 2.f * farZ * nearZ / (nearZ - farZ);
-    const float *rows[3] = {r, u, f};
+    const float* rows[3] = {r, u, f};
     const float sg[3] = {1, 1, -1};
     float V[3][4];
     for (int i = 0; i < 3; ++i) {
@@ -60,13 +54,8 @@ struct CV {
     float x, y, w;
 };
 
-static void rasterTri(const CV *v,
-                      int W,
-                      int H,
-                      uint32_t id,
-                      std::vector<float> &zb,
-                      std::vector<uint32_t> *ids,
-                      const std::vector<float> *ref) {
+static void rasterTri(const CV* v, int W, int H, uint32_t id, std::vector<float>& zb,
+                      std::vector<uint32_t>* ids, const std::vector<float>* ref) {
     float area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
     if (std::fabs(area) < 1e-9f) {
         return;
@@ -97,30 +86,23 @@ static void rasterTri(const CV *v,
     }
 }
 
-static void drawTri(const map::Tri &t,
-                    const float vp[16],
-                    float nearZ,
-                    int W,
-                    int H,
-                    uint32_t id,
-                    std::vector<float> &zb,
-                    std::vector<uint32_t> *ids,
-                    const std::vector<float> *ref) {
+static void drawTri(const map::Tri& t, const float vp[16], float nearZ, int W, int H, uint32_t id,
+                    std::vector<float>& zb, std::vector<uint32_t>* ids,
+                    const std::vector<float>* ref) {
     struct C {
         float x, y, z, w;
     } c[3], out[8];
 
     int n = 0;
     for (int k = 0; k < 3; ++k) {
-        const float *p = t.p[k];
+        const float* p = t.p[k];
         c[k] = {vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12],
-                vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13],
-                0,
+                vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], 0,
                 vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]};
     }
     for (int k = 0; k < 3; ++k) {
-        const C &a = c[k];
-        const C &b = c[(k + 1) % 3];
+        const C& a = c[k];
+        const C& b = c[(k + 1) % 3];
         const bool ain = a.w >= nearZ, bin = b.w >= nearZ;
         if (ain) {
             out[n++] = a;
@@ -136,8 +118,7 @@ static void drawTri(const map::Tri &t,
     CV s[8];
     for (int i = 0; i < n; ++i) {
         s[i] = {(out[i].x / out[i].w * 0.5f + 0.5f) * W,
-                (1.f - (out[i].y / out[i].w * 0.5f + 0.5f)) * H,
-                out[i].w};
+                (1.f - (out[i].y / out[i].w * 0.5f + 0.5f)) * H, out[i].w};
     }
     for (int i = 1; i + 1 < n; ++i) {
         const CV tri[3] = {s[0], s[i], s[i + 1]};
@@ -145,7 +126,7 @@ static void drawTri(const map::Tri &t,
     }
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc < 3) {
         std::printf("usage: cull_test <maps dir/> <name> [cameras] [w h]\n");
         return 2;
@@ -158,19 +139,15 @@ int main(int argc, char **argv) {
     }
     const int N = argc > 3 ? std::atoi(argv[3]) : 300, W = argc > 5 ? std::atoi(argv[4]) : 480,
               H = argc > 5 ? std::atoi(argv[5]) : 270;
-    const auto &tris = m.tris();
+    const auto& tris = m.tris();
     wc::WorldCull wcull;
     std::vector<uint32_t> order;
     auto t0 = std::chrono::steady_clock::now();
     wcull.build(tris, m.textures(), order);
     const double buildMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("map %s: %zu tris -> %d leaves (<= %d tris), build %.1f ms\n",
-                argv[2],
-                tris.size(),
-                wcull.stats().leavesTotal,
-                wc::kLeafTris,
-                buildMs);
+    std::printf("map %s: %zu tris -> %d leaves (<= %d tris), build %.1f ms\n", argv[2], tris.size(),
+                wcull.stats().leavesTotal, wc::kLeafTris, buildMs);
 
     {
         std::vector<char> seen(tris.size(), 0);
@@ -200,14 +177,14 @@ int main(int argc, char **argv) {
     for (int ci = 0; ci < N; ++ci) {
         float eye[3];
         if (ci < int(m.spawns().size())) {
-            const auto &s = m.spawns()[size_t(ci)];
+            const auto& s = m.spawns()[size_t(ci)];
             eye[0] = s.origin[0];
             eye[1] = s.origin[1];
             eye[2] = s.origin[2] + 64.f;
         } else {
-            const map::Tri *t = nullptr;
+            const map::Tri* t = nullptr;
             for (int k = 0; k < 200 && !t; ++k) {
-                const map::Tri &c = tris[size_t(rand()) % tris.size()];
+                const map::Tri& c = tris[size_t(rand()) % tris.size()];
                 if (c.n[2] > 0.8f) {
                     t = &c;
                 }
@@ -233,7 +210,7 @@ int main(int argc, char **argv) {
                      .count();
         std::vector<char> kept(tris.size(), 0);
         for (int t = 0; t < wcull.numTextures(); ++t) {
-            for (const wc::Run *r = wcull.runsBegin(t); r != wcull.runsEnd(t); ++r) {
+            for (const wc::Run* r = wcull.runsBegin(t); r != wcull.runsEnd(t); ++r) {
                 for (uint32_t k = 0; k < r->count; ++k) {
                     kept[r->first + k] = 1;
                 }
@@ -256,14 +233,8 @@ int main(int argc, char **argv) {
             if (!kept[posOf[id]]) {
                 if (++bad <= 3 && fails < 12) {
                     std::printf(
-                        "  cam %d (%.0f %.0f %.0f p%.0f y%.0f): visible tri %u was culled\n",
-                        ci,
-                        eye[0],
-                        eye[1],
-                        eye[2],
-                        pitch,
-                        yaw,
-                        id);
+                        "  cam %d (%.0f %.0f %.0f p%.0f y%.0f): visible tri %u was culled\n", ci,
+                        eye[0], eye[1], eye[2], pitch, yaw, id);
                 }
             }
         }
@@ -276,16 +247,11 @@ int main(int argc, char **argv) {
     }
     std::printf("%d cameras: frustum keeps %.1f%% of leaves, frustum+occlusion keeps %.1f%% of "
                 "leaves / %.1f%% of triangles (avg %.0f tris, %.0f occluder tris)\n",
-                cams,
-                100.0 * sumLeafF / cams / wcull.stats().leavesTotal,
+                cams, 100.0 * sumLeafF / cams / wcull.stats().leavesTotal,
                 100.0 * sumLeaf / cams / wcull.stats().leavesTotal,
-                100.0 * sumTri / cams / double(tris.size()),
-                sumTri / cams,
-                sumOcc / cams);
+                100.0 * sumTri / cams / double(tris.size()), sumTri / cams, sumOcc / cams);
     std::printf("cull() %.3f ms per frame on average\n", sumMs / cams);
-    std::printf("%s: %ld visible triangles checked, %ld wrongly culled\n",
-                fails ? "FAIL" : "PASS",
-                checked,
-                fails);
+    std::printf("%s: %ld visible triangles checked, %ld wrongly culled\n", fails ? "FAIL" : "PASS",
+                checked, fails);
     return fails ? 1 : 0;
 }

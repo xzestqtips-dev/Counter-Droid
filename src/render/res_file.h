@@ -12,8 +12,8 @@ struct Node {
     std::string key, value;
     std::vector<Node> kids;
 
-    const Node *find(const char *k) const {
-        for (const Node &n : kids) {
+    const Node* find(const char* k) const {
+        for (const Node& n : kids) {
             if (!strcasecmp(n.key.c_str(), k)) {
                 return &n;
             }
@@ -21,17 +21,15 @@ struct Node {
         return nullptr;
     }
 
-    std::string str(const char *k) const {
-        const Node *n = find(k);
+    std::string str(const char* k) const {
+        const Node* n = find(k);
         return n ? n->value : std::string();
     }
 
-    int num(const char *k) const {
-        return SDL_atoi(str(k).c_str());
-    }
+    int num(const char* k) const { return SDL_atoi(str(k).c_str()); }
 };
 
-inline int token(const char *&p, const char *e, std::string &out) {
+inline int token(const char*& p, const char* e, std::string& out) {
     for (;;) {
         while (p < e && SDL_isspace((unsigned char)*p)) {
             ++p;
@@ -80,7 +78,7 @@ inline int token(const char *&p, const char *e, std::string &out) {
     return 1;
 }
 
-inline void parse(const char *&p, const char *e, Node &into, int depth = 0) {
+inline void parse(const char*& p, const char* e, Node& into, int depth = 0) {
     std::string t;
     for (;;) {
         int k = token(p, e, t);
@@ -103,13 +101,13 @@ inline void parse(const char *&p, const char *e, Node &into, int depth = 0) {
     }
 }
 
-inline Node load(const std::string &path) {
+inline Node load(const std::string& path) {
     size_t n = 0;
-    void *d = gfs::load(path.c_str(), &n);
+    void* d = gfs::load(path.c_str(), &n);
     if (!d) {
         return {};
     }
-    const char *p = static_cast<const char *>(d);
+    const char* p = static_cast<const char*>(d);
     Node root;
     parse(p, p + n, root);
     SDL_free(d);

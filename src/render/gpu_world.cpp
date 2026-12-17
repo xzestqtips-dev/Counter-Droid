@@ -13,7 +13,7 @@ using namespace gl;
 
 namespace {
 
-const char *kWorldVS = R"(
+const char* kWorldVS = R"(
 in vec3 aPos; in vec2 aUv; in vec2 aLm; in vec4 aRect; in vec3 aN;
 uniform mat4 uVP;
 out vec3 vPos; out vec2 vUv; out vec2 vLm; flat out vec4 vRect; flat out vec3 vN;
@@ -36,7 +36,7 @@ float shadowAt(vec3 p, vec3 n) {
     return mix(lit, 1.0, smoothstep(0.85, 1.0, max(abs(s.x), abs(s.y))));
 }
 )"
-const char *kWorldFS = CS16_SHADOW_FN R"(
+const char* kWorldFS = CS16_SHADOW_FN R"(
 in vec3 vPos; in vec2 vUv; in vec2 vLm; flat in vec4 vRect; flat in vec3 vN;
 uniform sampler2D uTex; uniform sampler2D uLm; uniform vec2 uAtlasInv; uniform vec3 uEye; uniform int uUseLm; uniform vec3 uSun; uniform vec4 uDl; uniform vec3 uDlCol;
 uniform int uSunOn; uniform vec3 uSunCol; uniform vec3 uAmb;
@@ -66,11 +66,11 @@ void main() {
 }
 )";
 
-const char *kSkyVS = R"(
+const char* kSkyVS = R"(
 out vec2 vNdc;
 void main() { vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); vNdc = p; gl_Position = vec4(p, 1.0, 1.0); }
 )";
-const char *kSkyFS = R"(
+const char* kSkyFS = R"(
 in vec2 vNdc;
 uniform sampler2DArray uSky; uniform int uHasSky; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform vec2 uInvF; uniform vec3 uFlat;
 out vec4 oColor;
@@ -86,7 +86,7 @@ void main() {
 }
 )";
 
-const char *kDecalVS = R"(
+const char* kDecalVS = R"(
 in vec3 aPos; in vec2 aUv;
 uniform mat4 uVP; uniform vec3 uEye; uniform float uSign;
 out vec2 vUv;
@@ -96,15 +96,15 @@ void main() {
     vUv = aUv; gl_Position = uVP * vec4(p, 1.0);
 }
 )";
-const char *kDecalFS = R"(
+const char* kDecalFS = R"(
 in vec2 vUv; uniform sampler2D uTex; out vec4 oColor;
 void main() { vec4 t = texture(uTex, vUv); if (t.a <= 0.0) discard; oColor = t; }
 )";
-const char *kPuffVS = R"(
+const char* kPuffVS = R"(
 in vec3 aPos; in vec2 aUv; uniform mat4 uVP; out vec2 vUv;
 void main() { vUv = aUv; gl_Position = uVP * vec4(aPos, 1.0); }
 )";
-const char *kPuffFS = R"(
+const char* kPuffFS = R"(
 in vec2 vUv; uniform sampler2D uTex; uniform float uGain; uniform float uDark; uniform vec3 uTint; out vec4 oColor;
 void main() {
     vec3 c = texture(uTex, vUv).rgb;
@@ -112,7 +112,7 @@ void main() {
     else oColor = vec4(c * uGain * uTint, 1.0);
 }
 )";
-const char *kMeshVS = R"(
+const char* kMeshVS = R"(
 in vec3 aPos; in vec3 aN; in vec2 aUv;
 uniform mat4 uVP; uniform mat3 uAxis; uniform vec3 uOrigin;
 uniform vec3 uLight; uniform int uLambert; uniform vec3 uL;
@@ -136,7 +136,7 @@ void main() {
     gl_Position = uVP * vec4(wp, 1.0);
 }
 )";
-const char *kMeshFS = CS16_SHADOW_FN R"(
+const char* kMeshFS = CS16_SHADOW_FN R"(
 in vec2 vUv; in vec3 vK; in vec3 vWp; in vec3 vNw;
 uniform sampler2D uTex; uniform float uAlpha; uniform int uFlags; uniform int uShOn; uniform float uShMin;
 out vec4 oColor;
@@ -149,24 +149,24 @@ void main() {
 }
 )";
 
-const char *kShadowWorldVS = R"(
+const char* kShadowWorldVS = R"(
 in vec3 aPos; in vec2 aUv; uniform mat4 uLVP; out vec2 vUv;
 void main() { vUv = aUv; gl_Position = uLVP * vec4(aPos, 1.0); }
 )";
-const char *kShadowMeshVS = R"(
+const char* kShadowMeshVS = R"(
 in vec3 aPos; in vec3 aN; in vec2 aUv; uniform mat4 uLVP; uniform mat3 uAxis; uniform vec3 uOrigin; out vec2 vUv;
 void main() { vUv = aUv; gl_Position = uLVP * vec4(uOrigin + uAxis * aPos, 1.0); }
 )";
-const char *kShadowFS = R"(
+const char* kShadowFS = R"(
 in vec2 vUv; uniform sampler2D uTex; uniform int uMasked; out vec4 oColor;
 void main() { if (uMasked != 0 && texture(uTex, vUv).a < 0.5) discard; oColor = vec4(0.0); }
 )";
 
-const char *kPostVS = R"(
+const char* kPostVS = R"(
 out vec2 vUv;
 void main() { vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }
 )";
-const char *kPostFS = R"(
+const char* kPostFS = R"(
 in vec2 vUv; uniform sampler2D uTex; uniform vec3 uTone; out vec4 oColor;
 void main() {
     vec3 c = texture(uTex, vUv).rgb;
@@ -176,7 +176,7 @@ void main() {
 }
 )";
 
-const char *kGunVS = R"(
+const char* kGunVS = R"(
 in vec3 aPos; in vec3 aUvS; uniform vec2 uScreen; out vec2 vUv; out float vS;
 void main() {
     float w = aPos.z;
@@ -186,7 +186,7 @@ void main() {
 }
 )";
 
-const char *kGunFS = R"(
+const char* kGunFS = R"(
 in vec2 vUv; in float vS; uniform sampler2D uTex; uniform vec3 uTint; uniform float uAlpha; out vec4 oColor;
 void main() {
     vec4 t = texture(uTex, vUv);
@@ -194,26 +194,19 @@ void main() {
     oColor = vec4(min(t.rgb * vS * uTint, vec3(1.0)), uAlpha);
 }
 )";
-const char *kGunPostFS = R"(
+const char* kGunPostFS = R"(
 in vec2 vUv; uniform sampler2D uTex; out vec4 oColor;
 void main() { oColor = texture(uTex, vUv); }
 )";
 
-void viewProj(const wr::Camera &cam,
-              float aspect,
-              float nearZ,
-              float farZ,
-              float out[16],
-              float f[3],
-              float r[3],
-              float u[3],
-              float *Fx) {
+void viewProj(const wr::Camera& cam, float aspect, float nearZ, float farZ, float out[16],
+              float f[3], float r[3], float u[3], float* Fx) {
     vm::angleVectors(cam.pitch, cam.yaw, cam.roll, f, r, u);
     const float fx = 1.f / std::tan(cam.fov * 0.5f * 0.01745329252f), fy = fx * aspect;
     *Fx = fx;
     const float a = (farZ + nearZ) / (nearZ - farZ), b = 2.f * farZ * nearZ / (nearZ - farZ);
 
-    const float *rows[3] = {r, u, f};
+    const float* rows[3] = {r, u, f};
     const float sg[3] = {1, 1, -1};
     float V[3][4];
     for (int i = 0; i < 3; ++i) {
@@ -239,14 +232,14 @@ void viewProj(const wr::Camera &cam,
 
 int sunMode() {
     static const int m = [] {
-        const char *e = std::getenv("CS16_SUN");
+        const char* e = std::getenv("CS16_SUN");
         return e && *e ? (*e == '0' ? 0 : 1) : -1;
     }();
     return m;
 }
 
-float envF(const char *name, float def, float lo, float hi) {
-    const char *e = std::getenv(name);
+float envF(const char* name, float def, float lo, float hi) {
+    const char* e = std::getenv(name);
     if (!e || !*e) {
         return def;
     }
@@ -256,13 +249,13 @@ float envF(const char *name, float def, float lo, float hi) {
 
 bool mipsOn() {
     static const bool on = [] {
-        const char *e = std::getenv("CS16_MIPS");
+        const char* e = std::getenv("CS16_MIPS");
         return !(e && *e == '0');
     }();
     return on;
 }
 
-GLuint makeTex(int w, int h, const void *rgba, bool repeat, bool mips = false) {
+GLuint makeTex(int w, int h, const void* rgba, bool repeat, bool mips = false) {
     GLuint t = 0;
     GenTextures(1, &t);
     BindTexture(TEXTURE_2D, t);
@@ -279,7 +272,7 @@ GLuint makeTex(int w, int h, const void *rgba, bool repeat, bool mips = false) {
 }
 } // namespace
 
-GLint GpuWorld::Prog::u(const char *n) {
+GLint GpuWorld::Prog::u(const char* n) {
     auto it = loc.find(n);
     if (it != loc.end()) {
         return it->second;
@@ -287,16 +280,14 @@ GLint GpuWorld::Prog::u(const char *n) {
     return loc[n] = GetUniformLocation(id, n);
 }
 
-bool GpuWorld::build(Prog &p,
-                     const char *vs,
-                     const char *fs,
-                     std::initializer_list<const char *> attribs) {
-    const char *head = es_ ? "#version 300 es\nprecision highp float;\nprecision highp "
+bool GpuWorld::build(Prog& p, const char* vs, const char* fs,
+                     std::initializer_list<const char*> attribs) {
+    const char* head = es_ ? "#version 300 es\nprecision highp float;\nprecision highp "
                              "int;\nprecision mediump sampler2DArray;\n"
                            : "#version 130\n";
-    auto compile = [&](GLenum type, const char *src) -> GLuint {
+    auto compile = [&](GLenum type, const char* src) -> GLuint {
         GLuint s = CreateShader(type);
-        const char *parts[2] = {head, src};
+        const char* parts[2] = {head, src};
         ShaderSource(s, 2, parts, nullptr);
         CompileShader(s);
         GLint ok = 0;
@@ -318,7 +309,7 @@ bool GpuWorld::build(Prog &p,
     AttachShader(p.id, v);
     AttachShader(p.id, f);
     GLuint i = 0;
-    for (const char *a : attribs) {
+    for (const char* a : attribs) {
         BindAttribLocation(p.id, i++, a);
     }
     LinkProgram(p.id);
@@ -335,7 +326,7 @@ bool GpuWorld::build(Prog &p,
     return true;
 }
 
-bool GpuWorld::init(char *why, size_t whyLen) {
+bool GpuWorld::init(char* why, size_t whyLen) {
     if (!gl::load(&es_, why, whyLen)) {
         return false;
     }
@@ -365,25 +356,25 @@ bool GpuWorld::init(char *why, size_t whyLen) {
         size_t off = 0;
         for (int a = 0; a < 5; ++a) {
             EnableVertexAttribArray(a);
-            VertexAttribPointer(a, wn[a], FLOAT, 0, ws, (const void *)(off * 4));
+            VertexAttribPointer(a, wn[a], FLOAT, 0, ws, (const void*)(off * 4));
             off += wn[a];
         }
         BindBuffer(ELEMENT_ARRAY_BUFFER, eboWorld_);
         BindVertexArray(vaoStream_);
         BindBuffer(ARRAY_BUFFER, vboStream_);
         EnableVertexAttribArray(0);
-        VertexAttribPointer(0, 3, FLOAT, 0, 20, (const void *)0);
+        VertexAttribPointer(0, 3, FLOAT, 0, 20, (const void*)0);
         EnableVertexAttribArray(1);
-        VertexAttribPointer(1, 2, FLOAT, 0, 20, (const void *)12);
+        VertexAttribPointer(1, 2, FLOAT, 0, 20, (const void*)12);
         BindVertexArray(vaoMesh_);
         BindBuffer(ARRAY_BUFFER, vboMesh_);
         static_assert(sizeof(mdl::DrawVertex) == 32, "DrawVertex layout");
         EnableVertexAttribArray(0);
-        VertexAttribPointer(0, 3, FLOAT, 0, 32, (const void *)0);
+        VertexAttribPointer(0, 3, FLOAT, 0, 32, (const void*)0);
         EnableVertexAttribArray(1);
-        VertexAttribPointer(1, 3, FLOAT, 0, 32, (const void *)12);
+        VertexAttribPointer(1, 3, FLOAT, 0, 32, (const void*)12);
         EnableVertexAttribArray(2);
-        VertexAttribPointer(2, 2, FLOAT, 0, 32, (const void *)24);
+        VertexAttribPointer(2, 2, FLOAT, 0, 32, (const void*)24);
         ml_.origin = mesh_.u("uOrigin");
         ml_.light = mesh_.u("uLight");
         ml_.alpha = mesh_.u("uAlpha");
@@ -409,7 +400,7 @@ void GpuWorld::shutdown() {
     }
     SavedState st;
     st.save();
-    for (Prog *p :
+    for (Prog* p :
          {&world_, &sky_p_, &decal_, &puff_, &mesh_, &post_, &shadowWorld_, &shadowMesh_}) {
         if (p->id) {
             DeleteProgram(p->id);
@@ -432,12 +423,12 @@ void GpuWorld::shutdown() {
             DeleteTextures(1, &t);
         }
     }
-    for (auto &v : puffGl_) {
+    for (auto& v : puffGl_) {
         if (!v.empty()) {
             DeleteTextures(GLsizei(v.size()), v.data());
         }
     }
-    for (auto &kv : meshTex_) {
+    for (auto& kv : meshTex_) {
         DeleteTextures(1, &kv.second);
     }
     if (depthRb_) {
@@ -466,9 +457,9 @@ void GpuWorld::uploadMap() {
     if (!map_) {
         return;
     }
-    const auto &tris = map_->tris();
-    const auto &tex = map_->textures();
-    for (const map::Texture &t : tex) {
+    const auto& tris = map_->tris();
+    const auto& tex = map_->textures();
+    for (const map::Texture& t : tex) {
         mapTex_.push_back(makeTex(t.w, t.h, t.rgba.data(), true, true));
     }
     if (mapTex_.empty()) {
@@ -480,13 +471,13 @@ void GpuWorld::uploadMap() {
     lmBlock_.assign(tris.size(), Block{0, 0});
     atlasW_ = atlasH_ = 0;
     if (hasLm_) {
-        const auto &fr = map_->lmFrames();
+        const auto& fr = map_->lmFrames();
         std::vector<uint32_t> idx(tris.size());
         for (size_t i = 0; i < idx.size(); ++i) {
             idx[i] = uint32_t(i);
         }
-        std::sort(
-            idx.begin(), idx.end(), [&](uint32_t a, uint32_t b) { return fr[a].h > fr[b].h; });
+        std::sort(idx.begin(), idx.end(),
+                  [&](uint32_t a, uint32_t b) { return fr[a].h > fr[b].h; });
         const int W = std::min(2048, int(maxTex_));
         int x = 0, y = 0, shelf = 0;
         for (uint32_t i : idx) {
@@ -504,8 +495,7 @@ void GpuWorld::uploadMap() {
         atlasH_ = y + shelf;
         if (atlasH_ > maxTex_) {
             SDL_Log("gpu_world: lightmap atlas %dx%d exceeds GL_MAX_TEXTURE_SIZE, lightmaps off",
-                    atlasW_,
-                    atlasH_);
+                    atlasW_, atlasH_);
             hasLm_ = false;
         }
         atlasGamma_ = -1;
@@ -514,7 +504,7 @@ void GpuWorld::uploadMap() {
     cull_.build(tris, tex, order_);
     shRuns_.clear();
     for (size_t i = 0; i < order_.size(); ++i) {
-        const map::Tri &t = tris[order_[i]];
+        const map::Tri& t = tris[order_[i]];
         if (!t.solid) {
             continue;
         }
@@ -531,34 +521,21 @@ void GpuWorld::uploadMap() {
     v.reserve(tris.size() * 3 * 14);
     float mn[3] = {1e30f, 1e30f, 1e30f}, mx[3] = {-1e30f, -1e30f, -1e30f};
     for (uint32_t ti : order_) {
-        const map::Tri &t = tris[ti];
-        const map::TriLM *f = hasLm_ ? &map_->lmFrames()[ti] : nullptr;
+        const map::Tri& t = tris[ti];
+        const map::TriLM* f = hasLm_ ? &map_->lmFrames()[ti] : nullptr;
         for (int k = 0; k < 3; ++k) {
-            const float *p = t.p[k];
+            const float* p = t.p[k];
             float ls = 0, lt = 0;
             if (f) {
                 const float w[3] = {p[0] - f->o[0], p[1] - f->o[1], p[2] - f->o[2]};
                 ls = ((w[0] * f->s[0] + w[1] * f->s[1] + w[2] * f->s[2]) - f->smin) / f->lux;
                 lt = ((w[0] * f->t[0] + w[1] * f->t[1] + w[2] * f->t[2]) - f->tmin) / f->lux;
             }
-            const float rect[4] = {f ? float(lmBlock_[ti].x) : 0.f,
-                                   f ? float(lmBlock_[ti].y) : 0.f,
-                                   f ? float(f->w) : 2.f,
-                                   f ? float(f->h) : 2.f};
-            const float row[14] = {p[0],
-                                   p[1],
-                                   p[2],
-                                   t.uv[k][0],
-                                   t.uv[k][1],
-                                   ls,
-                                   lt,
-                                   rect[0],
-                                   rect[1],
-                                   rect[2],
-                                   rect[3],
-                                   t.n[0],
-                                   t.n[1],
-                                   t.n[2]};
+            const float rect[4] = {f ? float(lmBlock_[ti].x) : 0.f, f ? float(lmBlock_[ti].y) : 0.f,
+                                   f ? float(f->w) : 2.f, f ? float(f->h) : 2.f};
+            const float row[14] = {p[0],    p[1],   p[2],    t.uv[k][0], t.uv[k][1],
+                                   ls,      lt,     rect[0], rect[1],    rect[2],
+                                   rect[3], t.n[0], t.n[1],  t.n[2]};
             v.insert(v.end(), row, row + 14);
             for (int a = 0; a < 3; ++a) {
                 mn[a] = std::min(mn[a], p[a]);
@@ -575,15 +552,11 @@ void GpuWorld::uploadMap() {
     }
     far_ = std::max(4096.f, std::sqrt(diag) * 1.1f + 512.f);
     SDL_Log("gpu_world: map uploaded: %d tris, %d BVH leaves, %zu textures, lightmap atlas %dx%d",
-            mapTris_,
-            cull_.stats().leavesTotal,
-            mapTex_.size(),
-            atlasW_,
-            atlasH_);
+            mapTris_, cull_.stats().leavesTotal, mapTex_.size(), atlasW_, atlasH_);
 }
 
 void GpuWorld::uploadAtlas() {
-    const wr::Look &lk = wr::look();
+    const wr::Look& lk = wr::look();
     atlasGamma_ = lk.lightGamma;
     atlasBright_ = lk.lightBright;
     float lut[256];
@@ -591,17 +564,17 @@ void GpuWorld::uploadAtlas() {
         lut[i] = float(int(256.f * wr::goldsrcLight(i, lk.lightGamma, lk.lightBright))) / 256.f;
     }
     std::vector<float> px(size_t(atlasW_) * atlasH_ * 4, 0.f);
-    const auto &fr = map_->lmFrames();
-    const uint8_t *data = map_->lmData();
+    const auto& fr = map_->lmFrames();
+    const uint8_t* data = map_->lmData();
     for (size_t i = 0; i < fr.size(); ++i) {
-        const map::TriLM &f = fr[i];
-        const Block &b = lmBlock_[i];
+        const map::TriLM& f = fr[i];
+        const Block& b = lmBlock_[i];
         for (int side = 0; side < 2; ++side) {
-            const uint8_t *src = data + (size_t(f.off) + size_t(side) * f.w * f.h) * 3;
+            const uint8_t* src = data + (size_t(f.off) + size_t(side) * f.w * f.h) * 3;
             for (int y = 0; y < f.h; ++y) {
                 for (int x = 0; x < f.w; ++x) {
-                    const uint8_t *s = src + (size_t(y) * f.w + x) * 3;
-                    float *d = &px[(size_t(b.y + side * f.h + y) * atlasW_ + size_t(b.x + x)) * 4];
+                    const uint8_t* s = src + (size_t(y) * f.w + x) * 3;
+                    float* d = &px[(size_t(b.y + side * f.h + y) * atlasW_ + size_t(b.x + x)) * 4];
                     d[0] = lut[s[0]];
                     d[1] = lut[s[1]];
                     d[2] = lut[s[2]];
@@ -631,18 +604,17 @@ void GpuWorld::uploadSky() {
         return;
     }
     int W = 0, H = 0;
-    for (const auto &f : sky_->face) {
+    for (const auto& f : sky_->face) {
         W = std::max(W, f.w);
         H = std::max(H, f.h);
     }
     std::vector<uint8_t> px(size_t(W) * H * 4 * 6);
     for (int i = 0; i < 6; ++i) {
-        const auto &f = sky_->face[i];
+        const auto& f = sky_->face[i];
         for (int y = 0; y < H; ++y) {
             for (int x = 0; x < W; ++x) {
                 std::memcpy(&px[((size_t(i) * H + y) * W + x) * 4],
-                            &f.rgba[(size_t(y * f.h / H) * f.w + size_t(x * f.w / W)) * 4],
-                            4);
+                            &f.rgba[(size_t(y * f.h / H) * f.w + size_t(x * f.w / W)) * 4], 4);
             }
         }
     }
@@ -657,7 +629,7 @@ void GpuWorld::uploadSky() {
 
 void GpuWorld::uploadDecals() {
     decalDirty_ = false;
-    for (GLuint &t : decalGl_) {
+    for (GLuint& t : decalGl_) {
         if (t) {
             DeleteTextures(1, &t);
         }
@@ -667,7 +639,7 @@ void GpuWorld::uploadDecals() {
         return;
     }
     for (int i = 0; i < decal::kSlots; ++i) {
-        const decal::Texture *t = decalTex_->slot(i);
+        const decal::Texture* t = decalTex_->slot(i);
         if (t && t->w > 0) {
             decalGl_[i] = makeTex(t->w, t->h, t->rgba.data(), false);
         }
@@ -676,7 +648,7 @@ void GpuWorld::uploadDecals() {
 
 void GpuWorld::uploadPuffs() {
     puffDirty_ = false;
-    for (auto &v : puffGl_) {
+    for (auto& v : puffGl_) {
         if (!v.empty()) {
             DeleteTextures(GLsizei(v.size()), v.data());
         }
@@ -686,13 +658,13 @@ void GpuWorld::uploadPuffs() {
         return;
     }
     for (int i = 0; i < puff::kVariants; ++i) {
-        for (const spr::Frame &f : puffSpr_->s[i].frames) {
+        for (const spr::Frame& f : puffSpr_->s[i].frames) {
             puffGl_[i].push_back(f.w > 0 ? makeTex(f.w, f.h, f.rgba.data(), false) : 0);
         }
     }
 }
 
-GLuint GpuWorld::meshTexture(const mdl::Texture &t) {
+GLuint GpuWorld::meshTexture(const mdl::Texture& t) {
     uint32_t h = 2166136261u;
     const size_t n = t.rgba.size();
     for (size_t i = 0; i < 64 && n; ++i) {
@@ -705,7 +677,7 @@ GLuint GpuWorld::meshTexture(const mdl::Texture &t) {
         return it->second;
     }
     if (meshTex_.size() > 512) {
-        for (auto &kv : meshTex_) {
+        for (auto& kv : meshTex_) {
             DeleteTextures(1, &kv.second);
         }
         meshTex_.clear();
@@ -716,9 +688,9 @@ GLuint GpuWorld::meshTexture(const mdl::Texture &t) {
     return g;
 }
 
-GLuint GpuWorld::meshTextureCached(const mdl::Texture &t) {
-    for (const TexMemo &m : frameTex_) {
-        if (m.p == static_cast<const void *>(t.rgba.data()) && m.w == t.width && m.h == t.height) {
+GLuint GpuWorld::meshTextureCached(const mdl::Texture& t) {
+    for (const TexMemo& m : frameTex_) {
+        if (m.p == static_cast<const void*>(t.rgba.data()) && m.w == t.width && m.h == t.height) {
             return m.g;
         }
     }
@@ -765,14 +737,7 @@ bool GpuWorld::ensureShadow() {
     TexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, NEAREST);
     TexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, CLAMP_TO_EDGE);
     TexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, CLAMP_TO_EDGE);
-    TexImage2D(TEXTURE_2D,
-               0,
-               DEPTH_COMPONENT24,
-               shSize_,
-               shSize_,
-               0,
-               DEPTH_COMPONENT,
-               UNSIGNED_INT,
+    TexImage2D(TEXTURE_2D, 0, DEPTH_COMPONENT24, shSize_, shSize_, 0, DEPTH_COMPONENT, UNSIGNED_INT,
                nullptr);
     GenFramebuffers(1, &shFbo_);
     BindFramebuffer(FRAMEBUFFER, shFbo_);
@@ -792,29 +757,26 @@ bool GpuWorld::ensureShadow() {
     return true;
 }
 
-void GpuWorld::shadowPass(const wr::Camera &cam,
-                          const float f[3],
-                          const std::vector<MeshItem> &items) {
-    const map::Sun &sun = map_->sun();
+void GpuWorld::shadowPass(const wr::Camera& cam, const float f[3],
+                          const std::vector<MeshItem>& items) {
+    const map::Sun& sun = map_->sun();
     const float R = envF("CS16_SHADOW_RANGE", 1600.f, 200.f, 20000.f), N = float(shSize_),
                 texel = 2.f * R / N;
-    auto dot3 = [](const float *a, const float *b) {
+    auto dot3 = [](const float* a, const float* b) {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     };
     const float ld[3] = {-sun.dir[0], -sun.dir[1], -sun.dir[2]};
-    const float ref[3] = {
-        std::fabs(ld[2]) > 0.95f ? 1.f : 0.f, 0.f, std::fabs(ld[2]) > 0.95f ? 0.f : 1.f};
-    float rt[3] = {ld[1] * ref[2] - ld[2] * ref[1],
-                   ld[2] * ref[0] - ld[0] * ref[2],
+    const float ref[3] = {std::fabs(ld[2]) > 0.95f ? 1.f : 0.f, 0.f,
+                          std::fabs(ld[2]) > 0.95f ? 0.f : 1.f};
+    float rt[3] = {ld[1] * ref[2] - ld[2] * ref[1], ld[2] * ref[0] - ld[0] * ref[2],
                    ld[0] * ref[1] - ld[1] * ref[0]};
     {
         const float l = std::sqrt(dot3(rt, rt));
-        for (float &c : rt) {
+        for (float& c : rt) {
             c /= l;
         }
     }
-    const float up[3] = {rt[1] * ld[2] - rt[2] * ld[1],
-                         rt[2] * ld[0] - rt[0] * ld[2],
+    const float up[3] = {rt[1] * ld[2] - rt[2] * ld[1], rt[2] * ld[0] - rt[0] * ld[2],
                          rt[0] * ld[1] - rt[1] * ld[0]};
     float c[3];
     for (int i = 0; i < 3; ++i) {
@@ -824,11 +786,11 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
                 cu = std::floor(dot3(up, c) / texel + 0.5f) * texel;
 
     float dmin = 1e30f, dmax = -1e30f;
-    const float *mn = map_->mins();
-    const float *mx = map_->maxs();
+    const float* mn = map_->mins();
+    const float* mx = map_->maxs();
     for (int k = 0; k < 8; ++k) {
-        const float p[3] = {
-            (k & 1) ? mx[0] : mn[0], (k & 2) ? mx[1] : mn[1], (k & 4) ? mx[2] : mn[2]};
+        const float p[3] = {(k & 1) ? mx[0] : mn[0], (k & 2) ? mx[1] : mn[1],
+                            (k & 4) ? mx[2] : mn[2]};
         const float d = dot3(ld, p);
         dmin = std::min(dmin, d);
         dmax = std::max(dmax, d);
@@ -878,7 +840,7 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
     Uniform1i(shadowWorld_.u("uTex"), 0);
     BindVertexArray(vaoWorld_);
     const GLint uMasked = shadowWorld_.u("uMasked");
-    for (const ShadowRun &r : shRuns_) {
+    for (const ShadowRun& r : shRuns_) {
         if (r.masked) {
             BindTexture(TEXTURE_2D, mapTex_[size_t(r.tex) < mapTex_.size() ? size_t(r.tex) : 0]);
         }
@@ -886,9 +848,9 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
         DrawArrays(TRIANGLES, GLint(r.first * 3u), GLsizei(r.count * 3u));
     }
 
-    std::vector<const MeshItem *> cast;
+    std::vector<const MeshItem*> cast;
     const float lim = R * 1.3f;
-    for (const MeshItem &it : items) {
+    for (const MeshItem& it : items) {
         if (!it.mesh || it.mesh->verts.empty() || !it.tex || it.alpha < 0.3f) {
             continue;
         }
@@ -899,10 +861,10 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
         cast.push_back(&it);
     }
     if (!cast.empty()) {
-        std::vector<const mdl::MeshBuffer *> meshes;
+        std::vector<const mdl::MeshBuffer*> meshes;
         std::vector<int> base;
         size_t total = 0;
-        for (const MeshItem *it : cast) {
+        for (const MeshItem* it : cast) {
             if (std::find(meshes.begin(), meshes.end(), it->mesh) == meshes.end()) {
                 meshes.push_back(it->mesh);
                 base.push_back(int(total));
@@ -913,8 +875,7 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
         BindBuffer(ARRAY_BUFFER, vboMesh_);
         BufferData(ARRAY_BUFFER, GLsizeiptr(total * sizeof(mdl::DrawVertex)), nullptr, STREAM_DRAW);
         for (size_t i = 0; i < meshes.size(); ++i) {
-            BufferSubData(ARRAY_BUFFER,
-                          GLintptr(size_t(base[i]) * sizeof(mdl::DrawVertex)),
+            BufferSubData(ARRAY_BUFFER, GLintptr(size_t(base[i]) * sizeof(mdl::DrawVertex)),
                           GLsizeiptr(meshes[i]->verts.size() * sizeof(mdl::DrawVertex)),
                           meshes[i]->verts.data());
         }
@@ -923,25 +884,19 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
         Uniform1i(shadowMesh_.u("uTex"), 0);
         Uniform1i(shadowMesh_.u("uMasked"), 1);
         GLuint lastTex = ~0u;
-        for (const MeshItem *it : cast) {
-            const float ax[9] = {it->axis[0][0],
-                                 it->axis[0][1],
-                                 it->axis[0][2],
-                                 it->axis[1][0],
-                                 it->axis[1][1],
-                                 it->axis[1][2],
-                                 it->axis[2][0],
-                                 it->axis[2][1],
-                                 it->axis[2][2]};
+        for (const MeshItem* it : cast) {
+            const float ax[9] = {it->axis[0][0], it->axis[0][1], it->axis[0][2],
+                                 it->axis[1][0], it->axis[1][1], it->axis[1][2],
+                                 it->axis[2][0], it->axis[2][1], it->axis[2][2]};
             Uniform3f(shadowMesh_.u("uOrigin"), it->pos[0], it->pos[1], it->pos[2]);
             UniformMatrix3fv(shadowMesh_.u("uAxis"), 1, 0, ax);
             const int b0 =
                 base[size_t(std::find(meshes.begin(), meshes.end(), it->mesh) - meshes.begin())];
-            for (const mdl::DrawBatch &b : it->mesh->batches) {
+            for (const mdl::DrawBatch& b : it->mesh->batches) {
                 if (b.texture < 0 || size_t(b.texture) >= it->tex->size() || !b.count) {
                     continue;
                 }
-                const mdl::Texture &mt = (*it->tex)[size_t(b.texture)];
+                const mdl::Texture& mt = (*it->tex)[size_t(b.texture)];
                 if (mt.flags & mdl::NF_ADDITIVE) {
                     continue;
                 }
@@ -958,14 +913,10 @@ void GpuWorld::shadowPass(const wr::Camera &cam,
     ColorMask(1, 1, 1, 1);
 }
 
-FrameStats GpuWorld::render(const wr::Camera &cam,
-                            int outW,
-                            int outH,
-                            int iw,
-                            int ih,
-                            const std::vector<decal::Instance> *decals,
-                            const std::vector<puff::Instance> *puffs,
-                            const std::vector<MeshItem> &items) {
+FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, int ih,
+                            const std::vector<decal::Instance>* decals,
+                            const std::vector<puff::Instance>* puffs,
+                            const std::vector<MeshItem>& items) {
     FrameStats fs;
     if (!ready_ || iw <= 0 || ih <= 0) {
         return fs;
@@ -1024,7 +975,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
     const bool cullOn = map_ && cull_.built() && cullFrustum_;
     frameTex_.clear();
     if (map_ && cull_.built()) {
-        const wr::Look &lk = wr::look();
+        const wr::Look& lk = wr::look();
         wc::WorldCull::Options co;
         co.frustum = cullFrustum_;
         co.occlusion = cullOcclusion_ && cullFrustum_;
@@ -1032,7 +983,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
         co.occW = 128;
         co.occH = std::max(8, int(128.f * float(ih) / float(iw) + 0.5f));
         cull_.cull(VP, cam.eye, co);
-        const wc::Stats &cs = cull_.stats();
+        const wc::Stats& cs = cull_.stats();
         fs.mapTris = cs.trisVisible;
         fs.mapTrisTotal = cs.trisTotal;
         fs.leavesDrawn = cs.leavesVisible;
@@ -1050,7 +1001,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
         idx16buf_.clear();
         for (int t = 0; t < cull_.numTextures(); ++t) {
             const size_t start = idx16_ ? idx16buf_.size() : idx32_.size();
-            for (const wc::Run *r = cull_.runsBegin(t); r != cull_.runsEnd(t); ++r) {
+            for (const wc::Run* r = cull_.runsBegin(t); r != cull_.runsEnd(t); ++r) {
                 const uint32_t v0 = r->first * 3u, v1 = (r->first + r->count) * 3u;
                 if (idx16_) {
                     for (uint32_t v = v0; v < v1; ++v) {
@@ -1080,7 +1031,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             Uniform3f(world_.u("uSun"), 0.42f / Ll, 0.30f / Ll, 0.86f / Ll);
             Uniform1i(world_.u("uSunOn"), sh_.on && !useLm ? 1 : 0);
             if (sh_.on && !useLm) {
-                const map::Sun &sun = map_->sun();
+                const map::Sun& sun = map_->sun();
                 Uniform3f(world_.u("uSun"), sun.dir[0], sun.dir[1], sun.dir[2]);
                 Uniform3f(world_.u("uSunCol"), sun.color[0], sun.color[1], sun.color[2]);
                 Uniform3f(world_.u("uAmb"), sun.ambient[0], sun.ambient[1], sun.ambient[2]);
@@ -1101,24 +1052,21 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             BindBuffer(ELEMENT_ARRAY_BUFFER, eboWorld_);
             const size_t isz = idx16_ ? sizeof(uint16_t) : sizeof(uint32_t),
                          total = idx16_ ? idx16buf_.size() : idx32_.size();
-            BufferData(ELEMENT_ARRAY_BUFFER,
-                       GLsizeiptr(total * isz),
-                       idx16_ ? static_cast<const void *>(idx16buf_.data())
-                              : static_cast<const void *>(idx32_.data()),
+            BufferData(ELEMENT_ARRAY_BUFFER, GLsizeiptr(total * isz),
+                       idx16_ ? static_cast<const void*>(idx16buf_.data())
+                              : static_cast<const void*>(idx32_.data()),
                        STREAM_DRAW);
-            for (const Dr &d : draws) {
+            for (const Dr& d : draws) {
                 BindTexture(TEXTURE_2D,
                             mapTex_[size_t(d.tex) < mapTex_.size() ? size_t(d.tex) : 0]);
-                DrawElements(TRIANGLES,
-                             d.count,
-                             idx16_ ? UNSIGNED_SHORT : UNSIGNED_INT,
-                             reinterpret_cast<const void *>(d.firstIdx * isz));
+                DrawElements(TRIANGLES, d.count, idx16_ ? UNSIGNED_SHORT : UNSIGNED_INT,
+                             reinterpret_cast<const void*>(d.firstIdx * isz));
                 ++fs.drawCalls;
             }
         }
     }
 
-    auto dot = [](const float *a, const float *b) {
+    auto dot = [](const float* a, const float* b) {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     };
 
@@ -1132,21 +1080,21 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
     };
 
     if (decals && !decals->empty() && map_) {
-        std::vector<float> &v = scratch_;
+        std::vector<float>& v = scratch_;
         v.clear();
         int first[decal::kSlots + 1] = {};
         for (int var = 0; var < decal::kSlots; ++var) {
             first[var] = int(v.size() / 5);
-            const decal::Texture *tx = decalTex_ ? decalTex_->slot(var) : nullptr;
+            const decal::Texture* tx = decalTex_ ? decalTex_->slot(var) : nullptr;
             if (!tx || !decalGl_[var]) {
                 continue;
             }
-            for (const decal::Instance &d : *decals) {
+            for (const decal::Instance& d : *decals) {
                 if (((d.variant % decal::kSlots) + decal::kSlots) % decal::kSlots != var) {
                     continue;
                 }
-                const float e[3] = {
-                    cam.eye[0] - d.pos[0], cam.eye[1] - d.pos[1], cam.eye[2] - d.pos[2]};
+                const float e[3] = {cam.eye[0] - d.pos[0], cam.eye[1] - d.pos[1],
+                                    cam.eye[2] - d.pos[2]};
                 if (dot(d.n, e) <= 0.01f) {
                     continue;
                 }
@@ -1154,21 +1102,18 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
                     ++fs.decalsCulled;
                     continue;
                 }
-                const float ref[3] = {std::fabs(d.n[2]) > 0.9f ? 1.f : 0.f,
-                                      0.f,
+                const float ref[3] = {std::fabs(d.n[2]) > 0.9f ? 1.f : 0.f, 0.f,
                                       std::fabs(d.n[2]) > 0.9f ? 0.f : 1.f};
-                float T[3] = {ref[1] * d.n[2] - ref[2] * d.n[1],
-                              ref[2] * d.n[0] - ref[0] * d.n[2],
+                float T[3] = {ref[1] * d.n[2] - ref[2] * d.n[1], ref[2] * d.n[0] - ref[0] * d.n[2],
                               ref[0] * d.n[1] - ref[1] * d.n[0]};
                 const float tl = std::sqrt(dot(T, T));
                 if (tl < 1e-6f) {
                     continue;
                 }
-                for (float &c : T) {
+                for (float& c : T) {
                     c /= tl;
                 }
-                const float B0[3] = {d.n[1] * T[2] - d.n[2] * T[1],
-                                     d.n[2] * T[0] - d.n[0] * T[2],
+                const float B0[3] = {d.n[1] * T[2] - d.n[2] * T[1], d.n[2] * T[0] - d.n[0] * T[2],
                                      d.n[0] * T[1] - d.n[1] * T[0]};
                 const float cr = std::cos(d.roll), sr = std::sin(d.roll);
                 float Tr[3], Br[3];
@@ -1231,9 +1176,9 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
         }
     }
 
-    std::vector<const MeshItem *> vis;
+    std::vector<const MeshItem*> vis;
     vis.reserve(items.size());
-    for (const MeshItem &it : items) {
+    for (const MeshItem& it : items) {
         if (!it.mesh || it.mesh->verts.empty() || !it.tex) {
             continue;
         }
@@ -1245,10 +1190,10 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
     }
     if (!vis.empty()) {
 
-        std::vector<const mdl::MeshBuffer *> meshes;
+        std::vector<const mdl::MeshBuffer*> meshes;
         std::vector<int> base;
         size_t total = 0;
-        for (const MeshItem *it : vis) {
+        for (const MeshItem* it : vis) {
             if (std::find(meshes.begin(), meshes.end(), it->mesh) == meshes.end()) {
                 meshes.push_back(it->mesh);
                 base.push_back(int(total));
@@ -1258,11 +1203,10 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
         if (total) {
             BindVertexArray(vaoMesh_);
             BindBuffer(ARRAY_BUFFER, vboMesh_);
-            BufferData(
-                ARRAY_BUFFER, GLsizeiptr(total * sizeof(mdl::DrawVertex)), nullptr, STREAM_DRAW);
+            BufferData(ARRAY_BUFFER, GLsizeiptr(total * sizeof(mdl::DrawVertex)), nullptr,
+                       STREAM_DRAW);
             for (size_t i = 0; i < meshes.size(); ++i) {
-                BufferSubData(ARRAY_BUFFER,
-                              GLintptr(size_t(base[i]) * sizeof(mdl::DrawVertex)),
+                BufferSubData(ARRAY_BUFFER, GLintptr(size_t(base[i]) * sizeof(mdl::DrawVertex)),
                               GLsizeiptr(meshes[i]->verts.size() * sizeof(mdl::DrawVertex)),
                               meshes[i]->verts.data());
             }
@@ -1289,13 +1233,13 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             }
             Uniform4f(mesh_.u("uDl"), dlPos_[0], dlPos_[1], dlPos_[2], dlRadius_);
             Uniform3f(mesh_.u("uDlCol"), dlCol_[0], dlCol_[1], dlCol_[2]);
-            std::vector<const MeshItem *> &order = vis;
-            auto depthOf = [&](const MeshItem *it) {
-                const float d[3] = {
-                    it->pos[0] - cam.eye[0], it->pos[1] - cam.eye[1], it->pos[2] - cam.eye[2]};
+            std::vector<const MeshItem*>& order = vis;
+            auto depthOf = [&](const MeshItem* it) {
+                const float d[3] = {it->pos[0] - cam.eye[0], it->pos[1] - cam.eye[1],
+                                    it->pos[2] - cam.eye[2]};
                 return dot(f, d);
             };
-            std::stable_sort(order.begin(), order.end(), [&](const MeshItem *a, const MeshItem *b) {
+            std::stable_sort(order.begin(), order.end(), [&](const MeshItem* a, const MeshItem* b) {
                 const bool ta = a->alpha < 1.f, tb = b->alpha < 1.f;
                 if (ta != tb) {
                     return tb;
@@ -1303,29 +1247,23 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
                 return ta && depthOf(a) > depthOf(b);
             });
             GLuint lastTex = ~0u;
-            auto texFlags = [](const MeshItem *it, const mdl::DrawBatch &b) {
+            auto texFlags = [](const MeshItem* it, const mdl::DrawBatch& b) {
                 return (*it->tex)[size_t(b.texture)].flags;
             };
-            auto setItem = [&](const MeshItem *it) {
-                const float ax[9] = {it->axis[0][0],
-                                     it->axis[0][1],
-                                     it->axis[0][2],
-                                     it->axis[1][0],
-                                     it->axis[1][1],
-                                     it->axis[1][2],
-                                     it->axis[2][0],
-                                     it->axis[2][1],
-                                     it->axis[2][2]};
+            auto setItem = [&](const MeshItem* it) {
+                const float ax[9] = {it->axis[0][0], it->axis[0][1], it->axis[0][2],
+                                     it->axis[1][0], it->axis[1][1], it->axis[1][2],
+                                     it->axis[2][0], it->axis[2][1], it->axis[2][2]};
                 Uniform3f(ml_.origin, it->pos[0], it->pos[1], it->pos[2]);
                 Uniform3f(ml_.light, it->light[0], it->light[1], it->light[2]);
                 Uniform1f(ml_.alpha, it->alpha);
                 Uniform1i(ml_.lambert, it->lambert ? 1 : 0);
                 UniformMatrix3fv(ml_.axis, 1, 0, ax);
             };
-            auto drawBatches = [&](const MeshItem *it, bool additive) {
+            auto drawBatches = [&](const MeshItem* it, bool additive) {
                 const int b0 = base[size_t(std::find(meshes.begin(), meshes.end(), it->mesh) -
                                            meshes.begin())];
-                for (const mdl::DrawBatch &b : it->mesh->batches) {
+                for (const mdl::DrawBatch& b : it->mesh->batches) {
                     if (b.texture < 0 || size_t(b.texture) >= it->tex->size() || !b.count) {
                         continue;
                     }
@@ -1338,16 +1276,15 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
                         BindTexture(TEXTURE_2D, g);
                         lastTex = g;
                     }
-                    Uniform1i(ml_.flags,
-                              ((tf & mdl::NF_CHROME) ? 2 : 0) |
-                                  ((tf & mdl::NF_FULLBRIGHT) ? 4 : 0));
+                    Uniform1i(ml_.flags, ((tf & mdl::NF_CHROME) ? 2 : 0) |
+                                             ((tf & mdl::NF_FULLBRIGHT) ? 4 : 0));
                     DrawArrays(TRIANGLES, b0 + int(b.first), int(b.count));
                     ++fs.drawCalls;
                 }
             };
 
             bool blendOn = false;
-            for (const MeshItem *it : order) {
+            for (const MeshItem* it : order) {
                 setItem(it);
                 const bool wantBlend = it->alpha < 1.f;
                 if (wantBlend != blendOn) {
@@ -1363,8 +1300,8 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             }
 
             bool anyAdd = false;
-            for (const MeshItem *it : order) {
-                for (const mdl::DrawBatch &b : it->mesh->batches) {
+            for (const MeshItem* it : order) {
+                for (const mdl::DrawBatch& b : it->mesh->batches) {
                     if (b.count && b.texture >= 0 && size_t(b.texture) < it->tex->size() &&
                         (texFlags(it, b) & mdl::NF_ADDITIVE)) {
                         anyAdd = true;
@@ -1376,7 +1313,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
                 Enable(BLEND);
                 BlendFuncSeparate(SRC_ALPHA, ONE, ZERO, ONE);
                 DepthMask(0);
-                for (const MeshItem *it : order) {
+                for (const MeshItem* it : order) {
                     setItem(it);
                     drawBatches(it, true);
                 }
@@ -1401,10 +1338,8 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
         Uniform3f(sky_p_.u("uR"), r[0], r[1], r[2]);
         Uniform3f(sky_p_.u("uU"), u[0], u[1], u[2]);
         Uniform2f(sky_p_.u("uInvF"), 1.f / Fx, 1.f / Fy);
-        const uint8_t *fl = map_ ? map_->sky() : nullptr;
-        Uniform3f(sky_p_.u("uFlat"),
-                  fl ? fl[0] / 255.f : 0.59f,
-                  fl ? fl[1] / 255.f : 0.67f,
+        const uint8_t* fl = map_ ? map_->sky() : nullptr;
+        Uniform3f(sky_p_.u("uFlat"), fl ? fl[0] / 255.f : 0.59f, fl ? fl[1] / 255.f : 0.67f,
                   fl ? fl[2] / 255.f : 0.77f);
         DrawArrays(TRIANGLES, 0, 3);
         ++fs.drawCalls;
@@ -1422,25 +1357,23 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
 
         std::vector<Q> qs[3], dk;
         qs[0].reserve(puffs->size());
-        for (const puff::Instance &p : *puffs) {
+        for (const puff::Instance& p : *puffs) {
             const int var = int(unsigned(p.variant) % puff::kVariants);
-            const spr::Sprite &s = puffSpr_->s[var];
+            const spr::Sprite& s = puffSpr_->s[var];
             const int n = puff::frameOf(p);
             if (n < 0 || n >= int(s.frames.size()) || size_t(n) >= puffGl_[var].size() ||
                 !puffGl_[var][size_t(n)]) {
                 continue;
             }
-            const spr::Frame &fr = s.frames[size_t(n)];
-            const float d[3] = {
-                p.pos[0] - cam.eye[0], p.pos[1] - cam.eye[1], p.pos[2] - cam.eye[2]};
+            const spr::Frame& fr = s.frames[size_t(n)];
+            const float d[3] = {p.pos[0] - cam.eye[0], p.pos[1] - cam.eye[1],
+                                p.pos[2] - cam.eye[2]};
             if (dot(f, d) < (p.dark ? puff::kDarkNearSkip : 4.f)) {
                 continue;
             }
             const float k = puff::kScale * p.scale;
-            const float ext = std::max({std::fabs(float(fr.ox)),
-                                        std::fabs(float(fr.ox + fr.w)),
-                                        std::fabs(float(fr.oy)),
-                                        std::fabs(float(fr.oy - fr.h))}) *
+            const float ext = std::max({std::fabs(float(fr.ox)), std::fabs(float(fr.ox + fr.w)),
+                                        std::fabs(float(fr.oy)), std::fabs(float(fr.oy - fr.h))}) *
                               k;
             if (!boxSeen(p.pos, ext + 1.f)) {
                 ++fs.puffsCulled;
@@ -1463,16 +1396,16 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             (p.dark ? dk : qs[unsigned(p.fire) % 3u]).push_back(q);
         }
         for (int kind = 0; kind < 3; ++kind) {
-            std::vector<Q> &add = qs[kind];
+            std::vector<Q>& add = qs[kind];
             if (add.empty()) {
                 continue;
             }
-            std::stable_sort(
-                add.begin(), add.end(), [](const Q &a, const Q &b) { return a.tex < b.tex; });
-            std::vector<float> &v = scratch_;
+            std::stable_sort(add.begin(), add.end(),
+                             [](const Q& a, const Q& b) { return a.tex < b.tex; });
+            std::vector<float>& v = scratch_;
             v.clear();
             v.reserve(add.size() * 30);
-            for (const Q &q : add) {
+            for (const Q& q : add) {
                 v.insert(v.end(), q.v, q.v + 30);
             }
             BindVertexArray(vaoStream_);
@@ -1483,9 +1416,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             Uniform1i(puff_.u("uTex"), 0);
             Uniform1f(puff_.u("uGain"), puff::kFireGain[kind]);
             Uniform1f(puff_.u("uDark"), 0.f);
-            Uniform3f(puff_.u("uTint"),
-                      puff::kFireTint[kind][0],
-                      puff::kFireTint[kind][1],
+            Uniform3f(puff_.u("uTint"), puff::kFireTint[kind][0], puff::kFireTint[kind][1],
                       puff::kFireTint[kind][2]);
             Enable(BLEND);
             BlendFuncSeparate(ONE, ONE, ZERO, ONE);
@@ -1504,12 +1435,12 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
             Disable(BLEND);
         }
         if (!dk.empty()) {
-            std::stable_sort(
-                dk.begin(), dk.end(), [](const Q &a, const Q &b) { return a.dist > b.dist; });
-            std::vector<float> &v = scratch_;
+            std::stable_sort(dk.begin(), dk.end(),
+                             [](const Q& a, const Q& b) { return a.dist > b.dist; });
+            std::vector<float>& v = scratch_;
             v.clear();
             v.reserve(dk.size() * 30);
-            for (const Q &q : dk) {
+            for (const Q& q : dk) {
                 v.insert(v.end(), q.v, q.v + 30);
             }
             BindVertexArray(vaoStream_);
@@ -1547,7 +1478,7 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
     BindVertexArray(vaoEmpty_);
     BindTexture(TEXTURE_2D, colorTex_);
     Uniform1i(post_.u("uTex"), 0);
-    const wr::Look &lk = wr::look();
+    const wr::Look& lk = wr::look();
     Uniform3f(post_.u("uTone"), std::max(0.1f, lk.gamma), lk.bright, lk.contrast);
     DrawArrays(TRIANGLES, 0, 3);
     ++fs.drawCalls;
@@ -1556,10 +1487,8 @@ FrameStats GpuWorld::render(const wr::Camera &cam,
     return fs;
 }
 
-bool GpuWorld::drawViewModel(const std::vector<vm::STri> &tris,
-                             const std::vector<mdl::Texture> &tex,
-                             int w,
-                             int h,
+bool GpuWorld::drawViewModel(const std::vector<vm::STri>& tris,
+                             const std::vector<mdl::Texture>& tex, int w, int h,
                              const float tint[3]) {
     if (!ready_ || w <= 0 || h <= 0) {
         return false;
@@ -1580,8 +1509,8 @@ bool GpuWorld::drawViewModel(const std::vector<vm::STri> &tris,
         EnableVertexAttribArray(0);
         VertexAttribPointer(0, 3, FLOAT, 0, 6 * sizeof(float), nullptr);
         EnableVertexAttribArray(1);
-        VertexAttribPointer(
-            1, 3, FLOAT, 0, 6 * sizeof(float), reinterpret_cast<const void *>(3 * sizeof(float)));
+        VertexAttribPointer(1, 3, FLOAT, 0, 6 * sizeof(float),
+                            reinterpret_cast<const void*>(3 * sizeof(float)));
     }
     if (w != gunW_ || h != gunH_) {
         if (gunColor_) {
@@ -1609,11 +1538,11 @@ bool GpuWorld::drawViewModel(const std::vector<vm::STri> &tris,
     };
 
     std::vector<Run> runs;
-    std::vector<float> &v = scratch_;
+    std::vector<float>& v = scratch_;
     v.clear();
     v.reserve(tris.size() * 18);
     for (int pass = 0; pass < 2; ++pass) {
-        for (const vm::STri &t : tris) {
+        for (const vm::STri& t : tris) {
             if (t.tex < 0 || t.tex >= int(tex.size())) {
                 continue;
             }
@@ -1652,7 +1581,7 @@ bool GpuWorld::drawViewModel(const std::vector<vm::STri> &tris,
     BindVertexArray(gunVao_);
     BindBuffer(ARRAY_BUFFER, gunVbo_);
     BufferData(ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), STREAM_DRAW);
-    for (const Run &r : runs) {
+    for (const Run& r : runs) {
         if (r.add) {
             Enable(BLEND);
             BlendFuncSeparate(ONE, ONE, ZERO, ONE);

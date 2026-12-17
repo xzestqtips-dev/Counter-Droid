@@ -27,9 +27,7 @@ public:
         count_ = 0;
     }
 
-    bool known(int i) const {
-        return i >= 0 && size_t(i) < seen_.size() && seen_[size_t(i)];
-    }
+    bool known(int i) const { return i >= 0 && size_t(i) < seen_.size() && seen_[size_t(i)]; }
 
     bool mark(int i) {
         if (i < 0 || size_t(i) >= seen_.size() || seen_[size_t(i)]) {
@@ -40,17 +38,11 @@ public:
         return true;
     }
 
-    int count() const {
-        return count_;
-    }
+    int count() const { return count_; }
 
-    int size() const {
-        return int(seen_.size());
-    }
+    int size() const { return int(seen_.size()); }
 
-    float fraction() const {
-        return seen_.empty() ? 0.f : float(count_) / float(seen_.size());
-    }
+    float fraction() const { return seen_.empty() ? 0.f : float(count_) / float(seen_.size()); }
 
 private:
     std::vector<uint8_t> seen_;
@@ -59,51 +51,34 @@ private:
 
 class Graph {
 public:
-    void build(const PmWorld &w,
-               const float mins[3],
-               const float maxs[3],
-               const std::vector<std::array<float, 3>> &seeds,
-               float cell = 32.f);
+    void build(const PmWorld& w, const float mins[3], const float maxs[3],
+               const std::vector<std::array<float, 3>>& seeds, float cell = 32.f);
 
-    bool ready() const {
-        return !nodes_.empty();
-    }
+    bool ready() const { return !nodes_.empty(); }
 
-    bool applyMesh(const std::vector<uint8_t> &data, float scale, const float off[3]);
+    bool applyMesh(const std::vector<uint8_t>& data, float scale, const float off[3]);
 
-    const std::vector<int> &spots() const {
-        return spots_;
-    }
+    const std::vector<int>& spots() const { return spots_; }
 
-    const std::vector<uint8_t> &spotFlags() const {
-        return spotFlags_;
-    }
+    const std::vector<uint8_t>& spotFlags() const { return spotFlags_; }
 
-    int count() const {
-        return int(nodes_.size());
-    }
+    int count() const { return int(nodes_.size()); }
 
     int edgeCount() const;
 
-    const Node &node(int i) const {
-        return nodes_[size_t(i)];
-    }
+    const Node& node(int i) const { return nodes_[size_t(i)]; }
 
-    const std::vector<Edge> &edges(int i) const {
-        return adj_[size_t(i)];
-    }
+    const std::vector<Edge>& edges(int i) const { return adj_[size_t(i)]; }
 
     int nearest(const float p[3], float maxDist = 100.f) const;
-    void nearby(const float p[3], float r, float dz, std::vector<int> &out) const;
-    bool findPath(int from, int to, std::vector<int> &out) const;
+    void nearby(const float p[3], float r, float dz, std::vector<int>& out) const;
+    bool findPath(int from, int to, std::vector<int>& out) const;
     uint8_t edgeFlags(int a, int b) const;
 
-    double buildMs() const {
-        return buildMs_;
-    }
+    double buildMs() const { return buildMs_; }
 
     std::vector<uint8_t> serialize() const;
-    bool deserialize(const std::vector<uint8_t> &d);
+    bool deserialize(const std::vector<uint8_t>& d);
 
 private:
     std::vector<Node> nodes_;
@@ -115,8 +90,6 @@ private:
     float cell_ = 32.f, ox_ = 0, oy_ = 0;
     double buildMs_ = 0;
 
-    int col(int ix, int iy) const {
-        return iy * nx_ + ix;
-    }
+    int col(int ix, int iy) const { return iy * nx_ + ix; }
 };
 } // namespace nav

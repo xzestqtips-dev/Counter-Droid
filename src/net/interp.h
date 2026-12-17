@@ -29,9 +29,7 @@ public:
         jit_ = 0.02;
     }
 
-    double delay() const {
-        return std::min(std::max(0.025 + 3.0 * jit_, kMinDelay), kMaxDelay);
-    }
+    double delay() const { return std::min(std::max(0.025 + 3.0 * jit_, kMinDelay), kMaxDelay); }
 
     void pushStamped(double senderSec, double arrivalSec, Sample s) {
         const double d = arrivalSec - senderSec;
@@ -49,11 +47,9 @@ public:
         push(s);
     }
 
-    size_t size() const {
-        return s_.size();
-    }
+    size_t size() const { return s_.size(); }
 
-    void push(const Sample &s) {
+    void push(const Sample& s) {
         if (!s_.empty() && !(s.t > s_.back().t)) {
             return;
         }
@@ -63,7 +59,7 @@ public:
         }
     }
 
-    bool sample(double rt, Sample &out) const {
+    bool sample(double rt, Sample& out) const {
         if (s_.empty()) {
             return false;
         }

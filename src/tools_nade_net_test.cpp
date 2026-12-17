@@ -6,7 +6,7 @@
 
 static int g_fail = 0;
 
-static void check(bool ok, const char *what) {
+static void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) {
         ++g_fail;
@@ -23,7 +23,7 @@ struct Pair {
     bool dropBoom = false;
 
     void init(bool bCt) {
-        for (Game *g : {&A, &B}) {
+        for (Game* g : {&A, &B}) {
             g->init("", "", true);
             g->setNoBots(true);
         }
@@ -46,20 +46,20 @@ struct Pair {
     }
 
     void mirror() {
-        const float *a = A.player().origin;
-        const float *b = B.player().origin;
+        const float* a = A.player().origin;
+        const float* b = B.player().origin;
         const float z[3] = {0, 0, 0};
         B.setRemoteState(actorAinB, a, z, 0, 0, false, true, "hegrenade", true);
         A.setRemoteState(actorBinA, b, z, 0, 0, false, true, "knife", true);
     }
 
-    void step(const UserCmd &cmdA, float dt = 0.01f) {
+    void step(const UserCmd& cmdA, float dt = 0.01f) {
         A.tick(cmdA, dt);
         B.tick(UserCmd{}, dt);
         A.updateEffects(dt);
         B.updateEffects(dt);
         t += dt;
-        for (const Game::NetNade &n : A.takeNetNades()) {
+        for (const Game::NetNade& n : A.takeNetNades()) {
             seen.push_back(n);
             if (!(n.boom && dropBoom)) {
                 toB.push_back({t + lat, n});
@@ -72,7 +72,7 @@ struct Pair {
         (void)B.takeNetNades();
     }
 
-    void run(double secs, const UserCmd &c = UserCmd{}) {
+    void run(double secs, const UserCmd& c = UserCmd{}) {
         for (double s = 0; s < secs; s += 0.01) {
             step(c);
         }
@@ -93,7 +93,7 @@ struct Pair {
     }
 };
 
-static float dist3(const float *a, const float *b) {
+static float dist3(const float* a, const float* b) {
     return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
                      (a[2] - b[2]) * (a[2] - b[2]));
 }
@@ -109,7 +109,7 @@ int main() {
         p.throwHE();
         p.run(3.0);
         bool found = false;
-        for (const auto &n : p.seen) {
+        for (const auto& n : p.seen) {
             if (n.boom) {
                 for (int k = 0; k < 3; ++k) {
                     P[k] = n.pos[k];
@@ -135,7 +135,7 @@ int main() {
         p.run(0.6);
         int throws = 0, booms = 0;
         unsigned uid = 0;
-        for (const auto &n : p.seen) {
+        for (const auto& n : p.seen) {
             if (!n.boom) {
                 ++throws;
                 uid = n.uid;
@@ -150,7 +150,7 @@ int main() {
               "B flies a copy of A's grenade, unhurt so far");
         p.run(1.6);
         float bp[3] = {0, 0, 0};
-        for (const auto &n : p.seen) {
+        for (const auto& n : p.seen) {
             if (n.boom) {
                 for (int k = 0; k < 3; ++k) {
                     bp[k] = n.pos[k];
@@ -163,10 +163,8 @@ int main() {
         const float d = dist3(bp, spot);
         const float expect = nade::kBlastDamage * (1.f - d / nade::kBlastRadius);
         const int lost = hp0 - p.B.health();
-        std::printf("     B was %.0f units from the blast: lost %d hp (expected about %.0f)\n",
-                    d,
-                    lost,
-                    expect);
+        std::printf("     B was %.0f units from the blast: lost %d hp (expected about %.0f)\n", d,
+                    lost, expect);
         check(std::fabs(float(lost) - expect) <= 6.f && lost > 0,
               "B lost the blast's damage (once)");
         check(p.A.takeNetHits().empty(),
@@ -187,7 +185,7 @@ int main() {
         float vmax = 0, away = 0;
         for (int i = 0; i < 400 && !(bp[0] != 0 || bp[1] != 0 || bp[2] != 0); ++i) {
             p.step(UserCmd{});
-            for (const auto &n : p.seen) {
+            for (const auto& n : p.seen) {
                 if (n.boom) {
                     for (int k = 0; k < 3; ++k) {
                         bp[k] = n.pos[k];
@@ -197,7 +195,7 @@ int main() {
         }
         for (int i = 0; i < 40; ++i) {
             p.step(UserCmd{});
-            const float *v = p.B.player().velocity;
+            const float* v = p.B.player().velocity;
             const float s = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
             if (s > vmax) {
                 vmax = s;
@@ -223,7 +221,7 @@ int main() {
         float vmax = 0;
         for (int i = 0; i < 20; ++i) {
             p.step(UserCmd{});
-            const float *v = p.B.player().velocity;
+            const float* v = p.B.player().velocity;
             vmax = std::fmax(vmax, std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
         }
         check(p.B.health() == hp0 && vmax < 50.f,
@@ -276,9 +274,9 @@ int main() {
         g.botManager().setWander(false);
         g.tick(UserCmd{}, 0.01f);
         const float ox = spot[0], oy = spot[1];
-        bot::Bot *b = g.botManager().add(
-            const_cast<PmWorld &>(g.world()),
-            [&](bool, float o[3], float &y) {
+        bot::Bot* b = g.botManager().add(
+            const_cast<PmWorld&>(g.world()),
+            [&](bool, float o[3], float& y) {
                 o[0] = ox;
                 o[1] = oy;
                 o[2] = g.player().origin[2];
@@ -306,10 +304,9 @@ int main() {
         float vmax = 0;
         for (int i = 0; i < 400; ++i) {
             g.tick(UserCmd{}, 0.01f);
-            vmax = std::fmax(vmax,
-                             std::sqrt(b->velocity[0] * b->velocity[0] +
-                                       b->velocity[1] * b->velocity[1] +
-                                       b->velocity[2] * b->velocity[2]));
+            vmax = std::fmax(vmax, std::sqrt(b->velocity[0] * b->velocity[0] +
+                                             b->velocity[1] * b->velocity[1] +
+                                             b->velocity[2] * b->velocity[2]));
         }
         std::printf("     bot hp %.0f -> %d, peak speed %.0f\n", hp0, b->health, vmax);
         check(b->health < int(hp0) || !b->alive, "the bot was hurt (offline behaviour unchanged)");

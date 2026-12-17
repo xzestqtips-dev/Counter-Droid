@@ -22,12 +22,12 @@ enum class Result {
     NotInBase,
     Unknown
 };
-const char *message(Result r);
+const char* message(Result r);
 
 bool allowedFor(cs::Id id, Team t);
 int clipPrice(cs::Id id);
 int itemPrice(Item it, bool hasVest);
-const char *itemName(Item it);
+const char* itemName(Item it);
 
 constexpr int kRewardKill = 300, kRewardKnife = 1500, kRewardShotgun = 900, kRewardSMG = 600,
               kRewardAWP = 100;
@@ -38,51 +38,31 @@ int killReward(cs::Id weapon);
 
 class Economy {
 public:
-    int money() const {
-        return money_;
-    }
+    int money() const { return money_; }
 
-    void setMoney(int m) {
-        money_ = clamp(m);
-    }
+    void setMoney(int m) { money_ = clamp(m); }
 
-    void add(int amount) {
-        money_ = clamp(money_ + amount);
-    }
+    void add(int amount) { money_ = clamp(money_ + amount); }
 
-    int armor() const {
-        return armor_;
-    }
+    int armor() const { return armor_; }
 
-    bool helmet() const {
-        return helmet_;
-    }
+    bool helmet() const { return helmet_; }
 
-    bool defuser() const {
-        return defuser_;
-    }
+    bool defuser() const { return defuser_; }
 
-    bool nvgs() const {
-        return nvgs_;
-    }
+    bool nvgs() const { return nvgs_; }
 
-    int lossStreak() const {
-        return lossStreak_;
-    }
+    int lossStreak() const { return lossStreak_; }
 
-    Result buyWeapon(cs::Arsenal &a, Team t, cs::Id id);
-    Result buyAmmo(cs::Arsenal &a, cs::Slot slot);
+    Result buyWeapon(cs::Arsenal& a, Team t, cs::Id id);
+    Result buyAmmo(cs::Arsenal& a, cs::Slot slot);
     Result buyItem(Item it, Team t);
 
-    void onKill(cs::Id weapon) {
-        add(killReward(weapon));
-    }
+    void onKill(cs::Id weapon) { add(killReward(weapon)); }
 
     int onRoundEnd(bool won, bool bombWin = false);
 
-    void onBombPlant() {
-        add(kRewardPlant);
-    }
+    void onBombPlant() { add(kRewardPlant); }
 
     int absorb(int dmg) {
         if (armor_ <= 0 || dmg <= 0) {
@@ -112,14 +92,10 @@ public:
         helmet_ = defuser_ = nvgs_ = false;
     }
 
-    void reset() {
-        *this = Economy();
-    }
+    void reset() { *this = Economy(); }
 
 private:
-    static int clamp(int m) {
-        return m < 0 ? 0 : (m > kMaxMoney ? kMaxMoney : m);
-    }
+    static int clamp(int m) { return m < 0 ? 0 : (m > kMaxMoney ? kMaxMoney : m); }
 
     int money_ = kStartMoney, armor_ = 0, lossStreak_ = 0;
     bool helmet_ = false, defuser_ = false, nvgs_ = false;

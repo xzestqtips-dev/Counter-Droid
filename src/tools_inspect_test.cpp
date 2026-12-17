@@ -11,16 +11,16 @@ static int fails = 0;
             std::printf("PASS %s\n", m);                                                           \
     } while (0)
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     const std::string assets = argc > 1 ? argv[1] : "assets/cstrike/";
-    const char *out = argc > 2 ? argv[2] : "inspect.bmp";
+    const char* out = argc > 2 ? argv[2] : "inspect.bmp";
     const int W = 640, H = 360;
-    SDL_Surface *s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_RGBA32);
-    SDL_Renderer *r = SDL_CreateSoftwareRenderer(s);
+    SDL_Surface* s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
     ViewModel vm;
     vm.init(r, assets + "models/");
     vm.setWeapon(cs::Id::Knife);
-    SDL_Surface *strip = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
+    SDL_Surface* strip = SDL_CreateSurface(W * 2, H * 2, SDL_PIXELFORMAT_RGBA32);
     const float dt = 0.01f;
     float t = 0;
     int shot = 0;

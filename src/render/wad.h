@@ -15,21 +15,15 @@ struct Image {
 
 class Archive {
 public:
-    bool load(std::vector<uint8_t> bytes, std::string *err = nullptr);
+    bool load(std::vector<uint8_t> bytes, std::string* err = nullptr);
 
-    size_t count() const {
-        return lumps_.size();
-    }
+    size_t count() const { return lumps_.size(); }
 
-    const std::string &name(size_t i) const {
-        return lumps_[i].name;
-    }
+    const std::string& name(size_t i) const { return lumps_[i].name; }
 
-    bool has(const std::string &name) const {
-        return find(name) >= 0;
-    }
+    bool has(const std::string& name) const { return find(name) >= 0; }
 
-    bool texture(const std::string &name, Image &out, std::string *err = nullptr) const;
+    bool texture(const std::string& name, Image& out, std::string* err = nullptr) const;
 
 private:
     struct Lump {
@@ -38,7 +32,7 @@ private:
         uint32_t off = 0, size = 0;
     };
 
-    int find(const std::string &name) const;
+    int find(const std::string& name) const;
     std::vector<uint8_t> data_;
     std::vector<Lump> lumps_;
 };

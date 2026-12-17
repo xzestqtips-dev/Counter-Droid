@@ -16,18 +16,18 @@ inline SDL_Color kWin{70, 82, 60, 228}, kWinLite{150, 164, 134, 255}, kWinDark{2
     kDisabled{110, 118, 96, 255}, kWellDark{28, 34, 24, 255}, kRule{96, 112, 80, 255},
     kCell{74, 84, 62, 255}, kTip{44, 52, 36, 235};
 
-int loadTheme(const std::string &cfgText);
+int loadTheme(const std::string& cfgText);
 void resetTheme();
-void loadScheme(const std::string &resPath);
+void loadScheme(const std::string& resPath);
 
-inline void fill(SDL_Renderer *r, float x, float y, float w, float h, SDL_Color c) {
+inline void fill(SDL_Renderer* r, float x, float y, float w, float h, SDL_Color c) {
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
     SDL_FRect f{x, y, w, h};
     SDL_RenderFillRect(r, &f);
 }
 
-inline void
-box(SDL_Renderer *r, float x, float y, float w, float h, float t, SDL_Color bg, bool raised) {
+inline void box(SDL_Renderer* r, float x, float y, float w, float h, float t, SDL_Color bg,
+                bool raised) {
     fill(r, x, y, w, h, bg);
     const SDL_Color tl = raised ? kWinLite : kWinDark, br = raised ? kWinDark : kWinLite;
     fill(r, x, y, w, t, tl);
@@ -36,24 +36,18 @@ box(SDL_Renderer *r, float x, float y, float w, float h, float t, SDL_Color bg, 
     fill(r, x + w - t, y, t, h, br);
 }
 
-bool loadFont(const std::string &ttfPath);
+bool loadFont(const std::string& ttfPath);
 bool fontReady();
-float fontW(const std::string &s, int sc);
-void fontText(
-    SDL_Renderer *r, const std::string &s, float x, float y, int sc, SDL_Color c, bool shadow);
+float fontW(const std::string& s, int sc);
+void fontText(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c,
+              bool shadow);
 
-inline float textW(const std::string &s, int sc) {
+inline float textW(const std::string& s, int sc) {
     return fontReady() ? fontW(s, sc) : 8.f * float(sc) * float(s.size());
 }
 
-inline void text(SDL_Renderer *r,
-                 const std::string &s,
-                 float x,
-                 float y,
-                 int sc,
-                 SDL_Color c,
-                 int align = 0,
-                 bool shadow = true) {
+inline void text(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c,
+                 int align = 0, bool shadow = true) {
     const float w = textW(s, sc);
     if (align == 1) {
         x -= w * .5f;

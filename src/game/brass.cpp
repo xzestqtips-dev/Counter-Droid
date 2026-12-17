@@ -16,8 +16,7 @@ Shell shellFor(cs::Id id) {
     case I::MAC10:
     case I::TMP:
     case I::MP5N:
-    case I::UMP45:
-        return Shell::Pistol;
+    case I::UMP45: return Shell::Pistol;
     case I::AK47:
     case I::M4A1:
     case I::Famas:
@@ -26,32 +25,23 @@ Shell shellFor(cs::Id id) {
     case I::SG552:
     case I::SG550:
     case I::P90:
-    case I::M249:
-        return Shell::Rifle;
+    case I::M249: return Shell::Rifle;
     case I::AWP:
     case I::Scout:
-    case I::G3SG1:
-        return Shell::Big;
+    case I::G3SG1: return Shell::Big;
     case I::M3:
-    case I::XM1014:
-        return Shell::Shotgun;
-    default:
-        return Shell::None;
+    case I::XM1014: return Shell::Shotgun;
+    default: return Shell::None;
     }
 }
 
 float shellRadius(Shell s) {
     switch (s) {
-    case Shell::Pistol:
-        return 0.20f;
-    case Shell::Rifle:
-        return 0.24f;
-    case Shell::Big:
-        return 0.72f;
-    case Shell::Shotgun:
-        return 0.38f;
-    default:
-        return 0.f;
+    case Shell::Pistol: return 0.20f;
+    case Shell::Rifle: return 0.24f;
+    case Shell::Big: return 0.72f;
+    case Shell::Shotgun: return 0.38f;
+    default: return 0.f;
     }
 }
 
@@ -84,13 +74,8 @@ void Sim::spawn(Shell type, const float pos[3], const float vel[3], float yaw) {
     c_.push_back(c);
 }
 
-void Sim::eject(Shell type,
-                const float port[3],
-                const float pv[3],
-                const float f[3],
-                const float r[3],
-                const float u[3],
-                float yaw) {
+void Sim::eject(Shell type, const float port[3], const float pv[3], const float f[3],
+                const float r[3], const float u[3], float yaw) {
     const float fR = rnd(50.f, 70.f), fU = rnd(100.f, 150.f);
     float v[3];
     for (int i = 0; i < 3; ++i) {
@@ -99,7 +84,7 @@ void Sim::eject(Shell type,
     spawn(type, port, v, yaw);
 }
 
-void Sim::step(Casing &c, float h, const TraceFn &trace) {
+void Sim::step(Casing& c, float h, const TraceFn& trace) {
     c.vel[2] -= kGravity * h;
     for (int i = 0; i < 3; ++i) {
         c.ang[i] += c.avel[i] * h;
@@ -118,7 +103,7 @@ void Sim::step(Casing &c, float h, const TraceFn &trace) {
         c.age = kLife;
         return;
     }
-    for (float &x : n) {
+    for (float& x : n) {
         x /= nl;
     }
     for (int i = 0; i < 3; ++i) {
@@ -151,12 +136,12 @@ void Sim::step(Casing &c, float h, const TraceFn &trace) {
     }
 }
 
-void Sim::update(float dt, const TraceFn &trace) {
+void Sim::update(float dt, const TraceFn& trace) {
     if (dt <= 0.f) {
         return;
     }
     dt = std::min(dt, 0.1f);
-    for (Casing &c : c_) {
+    for (Casing& c : c_) {
         c.age += dt;
         if (c.resting) {
             continue;
@@ -167,7 +152,7 @@ void Sim::update(float dt, const TraceFn &trace) {
             left -= h;
         }
     }
-    c_.erase(std::remove_if(c_.begin(), c_.end(), [](const Casing &c) { return c.age >= kLife; }),
+    c_.erase(std::remove_if(c_.begin(), c_.end(), [](const Casing& c) { return c.age >= kLife; }),
              c_.end());
 }
 

@@ -14,9 +14,7 @@ public:
     static constexpr int kRate = 8000, kFrame = 160;
     static constexpr float kNear = 200.f, kFar = 1500.f; // full volume / silent, map units
 
-    ~Voice() {
-        shutdown();
-    }
+    ~Voice() { shutdown(); }
 
     enum Mode { kToggle = 0, kPushToTalk = 1 };
 
@@ -38,13 +36,9 @@ public:
         }
     }
 
-    bool micOn() const {
-        return enabled_ && (latched_ || hold_);
-    }
+    bool micOn() const { return enabled_ && (latched_ || hold_); }
 
-    bool selfTalking() const {
-        return SDL_GetTicks() < selfUntil_;
-    }
+    bool selfTalking() const { return SDL_GetTicks() < selfUntil_; }
 
     bool talking(int id) const {
         auto it = peers_.find(id);
@@ -53,7 +47,7 @@ public:
 
     bool anyTalking() const {
         const Uint64 now = SDL_GetTicks();
-        for (const auto &kv : peers_) {
+        for (const auto& kv : peers_) {
             if (now < kv.second.until) {
                 return true;
             }
@@ -103,13 +97,9 @@ public:
         }
     }
 
-    bool testing() const {
-        return testing_;
-    }
+    bool testing() const { return testing_; }
 
-    float testLevel() const {
-        return level_;
-    }
+    float testLevel() const { return level_; }
 
     // Returns one encoded frame to send, or an empty string.
     std::string capture() {
@@ -132,7 +122,7 @@ public:
             return {};
         }
         int peak = 0;
-        for (short &s : pcm) {
+        for (short& s : pcm) {
             s = short(std::clamp(int(float(s) * gain_), -32768, 32767));
             peak = std::max(peak, std::abs(int(s)));
         }
@@ -153,16 +143,16 @@ public:
         return out;
     }
 
-    void play(int id, const std::string &data, float dist, float master) {
+    void play(int id, const std::string& data, float dist, float master) {
         const float g = std::clamp((kFar - dist) / (kFar - kNear), 0.f, 1.f);
         if (g <= 0.f || data.size() != size_t(kFrame)) {
             return;
         }
-        Peer &p = peers_[id];
+        Peer& p = peers_[id];
         if (!p.out) {
             const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, kRate};
-            p.out = SDL_OpenAudioDeviceStream(
-                SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+            p.out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
+                                              nullptr);
             if (!p.out) {
                 return;
             }
@@ -183,7 +173,7 @@ public:
     void shutdown() {
         latched_ = hold_ = testing_ = false;
         closeMic();
-        for (auto &kv : peers_) {
+        for (auto& kv : peers_) {
             if (kv.second.out) {
                 SDL_DestroyAudioStream(kv.second.out);
             }
@@ -193,11 +183,11 @@ public:
 
 private:
     struct Peer {
-        SDL_AudioStream *out = nullptr;
+        SDL_AudioStream* out = nullptr;
         Uint64 until = 0;
     };
 
-    SDL_AudioStream *mic_ = nullptr;
+    SDL_AudioStream* mic_ = nullptr;
     std::map<int, Peer> peers_;
     int mode_ = kToggle, gate_ = 775;
     float gain_ = 1.f, level_ = 0.f;
@@ -211,8 +201,8 @@ private:
             return;
         }
         perm_ = 0;
-        if (!SDL_RequestAndroidPermission(
-                "android.permission.RECORD_AUDIO", &Voice::granted, this)) {
+        if (!SDL_RequestAndroidPermission("android.permission.RECORD_AUDIO", &Voice::granted,
+                                          this)) {
             perm_ = -1;
         }
 #else
@@ -226,8 +216,8 @@ private:
         }
     }
 
-    static void SDLCALL granted(void *ud, const char *, bool ok) {
-        static_cast<Voice *>(ud)->perm_ = ok ? 1 : -1;
+    static void SDLCALL granted(void* ud, const char*, bool ok) {
+        static_cast<Voice*>(ud)->perm_ = ok ? 1 : -1;
     }
 
     bool openMic() {

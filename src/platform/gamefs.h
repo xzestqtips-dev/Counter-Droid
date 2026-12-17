@@ -4,22 +4,22 @@
 #include <string>
 
 namespace gfs {
-inline std::string &root() {
+inline std::string& root() {
     static std::string r;
     return r;
 }
 
-inline std::string &dir() {
+inline std::string& dir() {
     static std::string d;
     return d;
 }
 
-inline void *load(const char *path, size_t *n) {
-    const std::string &d = dir();
+inline void* load(const char* path, size_t* n) {
+    const std::string& d = dir();
     if (!d.empty() && path && *path) {
         const std::string p = path, &r = root();
         if (p.compare(0, r.size(), r) == 0 && (!r.empty() || p[0] != '/')) {
-            void *o = SDL_LoadFile((d + p.substr(r.size())).c_str(), n);
+            void* o = SDL_LoadFile((d + p.substr(r.size())).c_str(), n);
             if (o) {
                 return o;
             }
@@ -28,12 +28,12 @@ inline void *load(const char *path, size_t *n) {
     return SDL_LoadFile(path, n);
 }
 
-inline void init(const std::string &assetsRoot) {
+inline void init(const std::string& assetsRoot) {
     root() = assetsRoot;
     std::string d;
 #ifdef __ANDROID__
 
-    const char *ext = SDL_GetAndroidExternalStoragePath();
+    const char* ext = SDL_GetAndroidExternalStoragePath();
     if (ext && *ext) {
         d = std::string(ext) + "/";
         std::string media = ext;
@@ -52,7 +52,7 @@ inline void init(const std::string &assetsRoot) {
         }
     }
 #else
-    char *pref = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    char* pref = SDL_GetPrefPath("cs16", "cs16_sdl3");
     if (pref) {
         d = std::string(pref) + "game/";
         SDL_free(pref);
@@ -62,7 +62,7 @@ inline void init(const std::string &assetsRoot) {
         SDL_Log("game folder: unavailable, using packed assets only");
         return;
     }
-    for (const char *sub :
+    for (const char* sub :
          {"models", "models/player", "sound", "sprites", "touch", "resource", "gfx/env"}) {
         SDL_CreateDirectory((d + sub).c_str());
     }

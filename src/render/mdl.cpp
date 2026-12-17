@@ -106,7 +106,7 @@ static_assert(sizeof(MeshD) == 20, "mesh size");
 static_assert(sizeof(TexD) == 80, "texture size");
 static_assert(sizeof(AttachD) == 88, "attachment size");
 
-template <class T> bool rd(const Buf &b, long long off, T &out) {
+template <class T> bool rd(const Buf& b, long long off, T& out) {
     if (off < 0 || (size_t)off + sizeof(T) > b.size()) {
         return false;
     }
@@ -114,14 +114,14 @@ template <class T> bool rd(const Buf &b, long long off, T &out) {
     return true;
 }
 
-bool inRange(const Buf &b, long long off, long long count, size_t elem) {
+bool inRange(const Buf& b, long long off, long long count, size_t elem) {
     if (off < 0 || count < 0) {
         return false;
     }
     return (unsigned long long)off + (unsigned long long)count * elem <= b.size();
 }
 
-std::string cstr(const char *s, size_t n) {
+std::string cstr(const char* s, size_t n) {
     size_t l = 0;
     while (l < n && s[l]) {
         ++l;
@@ -129,13 +129,13 @@ std::string cstr(const char *s, size_t n) {
     return std::string(s, l);
 }
 
-int16_t rdI16(const Buf &b, size_t off) {
+int16_t rdI16(const Buf& b, size_t off) {
     int16_t v;
     std::memcpy(&v, b.data() + off, 2);
     return v;
 }
 
-float decodeChannel(const Buf &b, size_t animBase, unsigned off, int frame, float s, float scale) {
+float decodeChannel(const Buf& b, size_t animBase, unsigned off, int frame, float s, float scale) {
     size_t p = animBase + off;
     int k = frame;
     for (int guard = 0; guard < 8192; ++guard) {
@@ -171,16 +171,14 @@ std::array<float, 4> angleQuat(const float a[3]) {
     float sr = std::sin(a[0] * .5f), cr = std::cos(a[0] * .5f);
     float sp = std::sin(a[1] * .5f), cp = std::cos(a[1] * .5f);
     float sy = std::sin(a[2] * .5f), cy = std::cos(a[2] * .5f);
-    return {sr * cp * cy - cr * sp * sy,
-            cr * sp * cy + sr * cp * sy,
-            cr * cp * sy - sr * sp * cy,
+    return {sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy,
             cr * cp * cy + sr * sp * sy};
 }
 
-std::array<float, 4> slerp(const std::array<float, 4> &p, std::array<float, 4> q, float t) {
+std::array<float, 4> slerp(const std::array<float, 4>& p, std::array<float, 4> q, float t) {
     float dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3];
     if (dot < 0) {
-        for (float &v : q) {
+        for (float& v : q) {
             v = -v;
         }
         dot = -dot;
@@ -200,14 +198,14 @@ std::array<float, 4> slerp(const std::array<float, 4> &p, std::array<float, 4> q
     }
     float l = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]);
     if (l > 0) {
-        for (float &v : r) {
+        for (float& v : r) {
             v /= l;
         }
     }
     return r;
 }
 
-Mat34 quatMat(const std::array<float, 4> &q, const float pos[3]) {
+Mat34 quatMat(const std::array<float, 4>& q, const float pos[3]) {
     float x = q[0], y = q[1], z = q[2], w = q[3];
     Mat34 m;
     m.m[0][0] = 1 - 2 * y * y - 2 * z * z;
@@ -225,7 +223,7 @@ Mat34 quatMat(const std::array<float, 4> &q, const float pos[3]) {
     return m;
 }
 
-Mat34 mul(const Mat34 &a, const Mat34 &b) {
+Mat34 mul(const Mat34& a, const Mat34& b) {
     Mat34 r;
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
@@ -243,19 +241,19 @@ Mat34 identity() {
     return m;
 }
 
-void xformPoint(const Mat34 &m, const float *v, float *o) {
+void xformPoint(const Mat34& m, const float* v, float* o) {
     for (int i = 0; i < 3; ++i) {
         o[i] = m.m[i][0] * v[0] + m.m[i][1] * v[1] + m.m[i][2] * v[2] + m.m[i][3];
     }
 }
 
-void xformDir(const Mat34 &m, const float *v, float *o) {
+void xformDir(const Mat34& m, const float* v, float* o) {
     for (int i = 0; i < 3; ++i) {
         o[i] = m.m[i][0] * v[0] + m.m[i][1] * v[1] + m.m[i][2] * v[2];
     }
 }
 
-void applyAdj(const Bone &b, const std::vector<float> &adj, float pos[3], float ang[3]) {
+void applyAdj(const Bone& b, const std::vector<float>& adj, float pos[3], float ang[3]) {
     if (adj.empty()) {
         return;
     }
@@ -269,7 +267,7 @@ void applyAdj(const Bone &b, const std::vector<float> &adj, float pos[3], float 
     }
 }
 
-bool fail(std::string *err, const char *msg) {
+bool fail(std::string* err, const char* msg) {
     if (err) {
         *err = msg;
     }
@@ -278,19 +276,19 @@ bool fail(std::string *err, const char *msg) {
 } // namespace
 
 FileReader defaultFileReader() {
-    return [](const std::string &path, std::vector<uint8_t> &out) {
+    return [](const std::string& path, std::vector<uint8_t>& out) {
         size_t n = 0;
-        void *d = gfs::load(path.c_str(), &n);
+        void* d = gfs::load(path.c_str(), &n);
         if (!d) {
             return false;
         }
-        out.assign((uint8_t *)d, (uint8_t *)d + n);
+        out.assign((uint8_t*)d, (uint8_t*)d + n);
         SDL_free(d);
         return true;
     };
 }
 
-bool Model::load(const std::string &path, std::string *err, const FileReader &rdr) {
+bool Model::load(const std::string& path, std::string* err, const FileReader& rdr) {
     FileReader reader = rdr ? rdr : defaultFileReader();
     Buf data;
     if (!reader(path, data)) {
@@ -303,7 +301,7 @@ bool Model::load(const std::string &path, std::string *err, const FileReader &rd
 // filtering and mipmaps blend that colour into the edge of the cut-out, which shows up as a blue
 // fringe on custom skins. Give every transparent pixel the colour of its nearest opaque neighbours
 // (alpha stays 0, so the cut-out itself does not change).
-static void bleedMasked(std::vector<uint8_t> &px, int w, int h) {
+static void bleedMasked(std::vector<uint8_t>& px, int w, int h) {
     std::vector<uint8_t> have((size_t)w * h);
     bool anyOpaque = false, anyClear = false;
     for (size_t i = 0; i < have.size(); ++i) {
@@ -328,7 +326,7 @@ static void bleedMasked(std::vector<uint8_t> &px, int w, int h) {
                         if (xx < 0 || yy < 0 || xx >= w || yy >= h || !have[(size_t)yy * w + xx]) {
                             continue;
                         }
-                        const uint8_t *c = &px[((size_t)yy * w + xx) * 4];
+                        const uint8_t* c = &px[((size_t)yy * w + xx) * 4];
                         r += c[0];
                         g += c[1];
                         bl += c[2];
@@ -338,7 +336,7 @@ static void bleedMasked(std::vector<uint8_t> &px, int w, int h) {
                 if (!n) {
                     continue;
                 }
-                uint8_t *o = &out[((size_t)y * w + x) * 4];
+                uint8_t* o = &out[((size_t)y * w + x) * 4];
                 o[0] = uint8_t(r / n);
                 o[1] = uint8_t(g / n);
                 o[2] = uint8_t(bl / n);
@@ -354,7 +352,7 @@ static void bleedMasked(std::vector<uint8_t> &px, int w, int h) {
     }
 }
 
-bool Model::parseTextures(const Buf &b, std::string *err) {
+bool Model::parseTextures(const Buf& b, std::string* err) {
     Hdr h;
     if (!rd(b, 0, h)) {
         return fail(err, "texture file too small");
@@ -385,10 +383,10 @@ bool Model::parseTextures(const Buf &b, std::string *err) {
         o.height = t.height;
         o.flags = t.flags;
         o.rgba.resize(px * 4);
-        const uint8_t *idx = b.data() + t.index;
-        const uint8_t *pal = idx + px;
+        const uint8_t* idx = b.data() + t.index;
+        const uint8_t* pal = idx + px;
         for (size_t k = 0; k < px; ++k) {
-            const uint8_t *c = pal + idx[k] * 3;
+            const uint8_t* c = pal + idx[k] * 3;
             o.rgba[k * 4] = c[0];
             o.rgba[k * 4 + 1] = c[1];
             o.rgba[k * 4 + 2] = c[2];
@@ -413,10 +411,8 @@ bool Model::parseTextures(const Buf &b, std::string *err) {
     return true;
 }
 
-bool Model::loadFromMemory(std::vector<uint8_t> data,
-                           const std::string &basePath,
-                           std::string *err,
-                           const FileReader &rdr) {
+bool Model::loadFromMemory(std::vector<uint8_t> data, const std::string& basePath, std::string* err,
+                           const FileReader& rdr) {
     FileReader reader = rdr ? rdr : defaultFileReader();
     *this = Model();
     Hdr h;
@@ -424,9 +420,8 @@ bool Model::loadFromMemory(std::vector<uint8_t> data,
         return fail(err, "file too small");
     }
     if (h.id != 0x54534449) {
-        return fail(err,
-                    h.id == 0x51534449 ? "sequence-group file (IDSQ), load the main model"
-                                       : "not an IDST studio model");
+        return fail(err, h.id == 0x51534449 ? "sequence-group file (IDSQ), load the main model"
+                                            : "not an IDST studio model");
     }
     if (h.version != 10) {
         return fail(err, "unsupported MDL version (need 10)");
@@ -476,7 +471,7 @@ bool Model::loadFromMemory(std::vector<uint8_t> data,
         // filesystem here is case sensitive, so try the usual spellings.
         Buf tb;
         bool haveTex = false;
-        for (const char *suffix : {"T.mdl", "t.mdl", "T.MDL", "t.MDL"}) {
+        for (const char* suffix : {"T.mdl", "t.mdl", "T.MDL", "t.MDL"}) {
             if ((haveTex = reader(base + suffix, tb))) {
                 break;
             }
@@ -579,7 +574,7 @@ bool Model::loadFromMemory(std::vector<uint8_t> data,
         }
     }
 
-    const Buf &mainBuf = animBufs_[0];
+    const Buf& mainBuf = animBufs_[0];
 
     if (h.numbodyparts < 0 || h.numbodyparts > 64 ||
         !inRange(mainBuf, h.bodypartindex, h.numbodyparts, sizeof(BodyPartD))) {
@@ -685,7 +680,7 @@ bool Model::loadFromMemory(std::vector<uint8_t> data,
     return true;
 }
 
-int Model::shareAnimations(const Model &d) {
+int Model::shareAnimations(const Model& d) {
     if (!seqs_.empty() || &d == this || d.animSrc_) {
         return 0;
     }
@@ -705,7 +700,7 @@ int Model::shareAnimations(const Model &d) {
     return n;
 }
 
-int Model::findSequence(const std::string &n) const {
+int Model::findSequence(const std::string& n) const {
     for (size_t i = 0; i < seqs_.size(); ++i) {
         if (seqs_[i].name == n) {
             return (int)i;
@@ -714,7 +709,7 @@ int Model::findSequence(const std::string &n) const {
     return -1;
 }
 
-int Model::findAttachment(const std::string &n) const {
+int Model::findAttachment(const std::string& n) const {
     for (size_t i = 0; i < attach_.size(); ++i) {
         if (attach_[i].name == n) {
             return (int)i;
@@ -723,28 +718,24 @@ int Model::findAttachment(const std::string &n) const {
     return -1;
 }
 
-void Model::sampleBlend(int seq,
-                        int blend,
-                        int frame,
-                        float s,
-                        std::vector<std::array<float, 4>> &q,
-                        std::vector<std::array<float, 3>> &p,
-                        const std::vector<float> &adj) const {
+void Model::sampleBlend(int seq, int blend, int frame, float s,
+                        std::vector<std::array<float, 4>>& q, std::vector<std::array<float, 3>>& p,
+                        const std::vector<float>& adj) const {
     const size_t nb = bones_.size();
     q.resize(nb);
     p.resize(nb);
-    const Sequence &sq = seqs_[seq];
-    const Model &A = animSrc_ ? *animSrc_ : *this;
-    const Buf *buf = sq.group < (int)A.animBufs_.size() ? &A.animBufs_[sq.group] : nullptr;
+    const Sequence& sq = seqs_[seq];
+    const Model& A = animSrc_ ? *animSrc_ : *this;
+    const Buf* buf = sq.group < (int)A.animBufs_.size() ? &A.animBufs_[sq.group] : nullptr;
     for (size_t j = 0; j < nb; ++j) {
-        const Bone &b = bones_[j];
+        const Bone& b = bones_[j];
         float pos[3] = {b.pos[0], b.pos[1], b.pos[2]}, ang[3] = {b.rot[0], b.rot[1], b.rot[2]};
         const int aj = animSrc_ ? boneMap_[j] : (int)j;
         long long animBase = (long long)sq.animIndex +
                              ((long long)blend * (long long)A.bones_.size() + (long long)aj) * 12;
         uint16_t off[6];
         if (aj >= 0 && buf && inRange(*buf, animBase, 12, 1)) {
-            const Bone &ab = A.bones_[aj];
+            const Bone& ab = A.bones_[aj];
             std::memcpy(off, buf->data() + animBase, 12);
             for (int k = 0; k < 3; ++k) {
                 if (off[k]) {
@@ -763,12 +754,9 @@ void Model::sampleBlend(int seq,
     }
 }
 
-void Model::sampleLocal(int seq,
-                        float frame,
-                        float blend,
-                        std::vector<std::array<float, 4>> &q0,
-                        std::vector<std::array<float, 3>> &p0,
-                        const std::vector<float> &adj) const {
+void Model::sampleLocal(int seq, float frame, float blend, std::vector<std::array<float, 4>>& q0,
+                        std::vector<std::array<float, 3>>& p0,
+                        const std::vector<float>& adj) const {
     const size_t nb = bones_.size();
     std::vector<std::array<float, 4>> q1;
     std::vector<std::array<float, 3>> p1;
@@ -784,7 +772,7 @@ void Model::sampleLocal(int seq,
         }
         return;
     }
-    const Sequence &sq = seqs_[seq];
+    const Sequence& sq = seqs_[seq];
     int fi = (int)std::floor(std::max(frame, 0.f));
     float s = std::max(frame, 0.f) - fi;
     if (fi >= sq.numFrames - 1) {
@@ -823,7 +811,7 @@ void Model::rootMotion(int seq, float fromFrame, float toFrame, float out[3]) co
     if (seq < 0 || seq >= (int)seqs_.size()) {
         return;
     }
-    const Sequence &sq = seqs_[seq];
+    const Sequence& sq = seqs_[seq];
     if (sq.numFrames < 2) {
         return;
     }
@@ -838,9 +826,8 @@ void Model::rootMotion(int seq, float fromFrame, float toFrame, float out[3]) co
     }
 }
 
-void Model::compose(const std::vector<std::array<float, 4>> &q,
-                    const std::vector<std::array<float, 3>> &p,
-                    std::vector<Mat34> &out) const {
+void Model::compose(const std::vector<std::array<float, 4>>& q,
+                    const std::vector<std::array<float, 3>>& p, std::vector<Mat34>& out) const {
     const size_t nb = bones_.size();
     out.assign(nb, identity());
     for (size_t j = 0; j < nb; ++j) {
@@ -850,14 +837,14 @@ void Model::compose(const std::vector<std::array<float, 4>> &q,
     }
 }
 
-void Model::controllerAdj(const uint8_t *ctrl, std::vector<float> &adj) const {
+void Model::controllerAdj(const uint8_t* ctrl, std::vector<float>& adj) const {
     adj.clear();
     if (!ctrl || ctrls_.empty()) {
         return;
     }
     adj.assign(ctrls_.size(), 0.f);
     for (size_t j = 0; j < ctrls_.size(); ++j) {
-        const BoneController &c = ctrls_[j];
+        const BoneController& c = ctrls_[j];
         float value;
         if (c.index >= 0 && c.index <= 3) {
             const float raw = ctrl[c.index];
@@ -874,12 +861,8 @@ void Model::controllerAdj(const uint8_t *ctrl, std::vector<float> &adj) const {
         switch (c.type & 0x7FFF) {
         case CT_XR:
         case CT_YR:
-        case CT_ZR:
-            adj[j] = value * 0.0174532925f;
-            break;
-        default:
-            adj[j] = value;
-            break;
+        case CT_ZR: adj[j] = value * 0.0174532925f; break;
+        default: adj[j] = value; break;
         }
     }
 }
@@ -888,15 +871,15 @@ void Model::controllerRest(uint8_t out[kNumControllers]) const {
     for (int i = 0; i < kNumControllers; ++i) {
         out[i] = 0;
     }
-    for (const BoneController &c : ctrls_) {
+    for (const BoneController& c : ctrls_) {
         if (c.index >= 0 && c.index < kNumControllers) {
             out[c.index] = (uint8_t)std::min(std::max(c.rest, 0), 255);
         }
     }
 }
 
-void Model::pose(
-    int seq, float frame, std::vector<Mat34> &out, float blend, const uint8_t *ctrl) const {
+void Model::pose(int seq, float frame, std::vector<Mat34>& out, float blend,
+                 const uint8_t* ctrl) const {
     std::vector<std::array<float, 4>> q;
     std::vector<std::array<float, 3>> p;
     std::vector<float> adj;
@@ -905,15 +888,8 @@ void Model::pose(
     compose(q, p, out);
 }
 
-void Model::poseMix(int seqA,
-                    float frameA,
-                    float blendA,
-                    int seqB,
-                    float frameB,
-                    float blendB,
-                    float t,
-                    std::vector<Mat34> &out,
-                    const uint8_t *ctrl) const {
+void Model::poseMix(int seqA, float frameA, float blendA, int seqB, float frameB, float blendB,
+                    float t, std::vector<Mat34>& out, const uint8_t* ctrl) const {
     std::vector<std::array<float, 4>> qa, qb;
     std::vector<std::array<float, 3>> pa, pb;
     std::vector<float> adj;
@@ -930,11 +906,11 @@ void Model::poseMix(int seqA,
     compose(qa, pa, out);
 }
 
-bool Model::advance(int seq, float &frame, float dt) const {
+bool Model::advance(int seq, float& frame, float dt) const {
     if (seq < 0 || seq >= (int)seqs_.size()) {
         return false;
     }
-    const Sequence &s = seqs_[seq];
+    const Sequence& s = seqs_[seq];
     frame += dt * s.fps;
     float last = (float)(s.numFrames - 1);
     if (frame <= last) {
@@ -948,13 +924,13 @@ bool Model::advance(int seq, float &frame, float dt) const {
     return true;
 }
 
-void Model::buildMesh(int body, int skin, const std::vector<Mat34> &bones, MeshBuffer &out) const {
+void Model::buildMesh(int body, int skin, const std::vector<Mat34>& bones, MeshBuffer& out) const {
     out.clear();
     if (bones.size() < bones_.size()) {
         return;
     }
     std::vector<std::array<float, 3>> wv, wn;
-    for (const BodyPart &bp : bodyParts_) {
+    for (const BodyPart& bp : bodyParts_) {
         if (bp.models.empty()) {
             continue;
         }
@@ -962,7 +938,7 @@ void Model::buildMesh(int body, int skin, const std::vector<Mat34> &bones, MeshB
         if (mi < 0) {
             mi = 0;
         }
-        const SubModel &sm = bp.models[mi];
+        const SubModel& sm = bp.models[mi];
         wv.resize(sm.verts.size());
         wn.resize(sm.norms.size());
         for (size_t i = 0; i < sm.verts.size(); ++i) {
@@ -971,7 +947,7 @@ void Model::buildMesh(int body, int skin, const std::vector<Mat34> &bones, MeshB
         for (size_t i = 0; i < sm.norms.size(); ++i) {
             xformDir(bones[sm.normBone[i]], sm.norms[i].data(), wn[i].data());
         }
-        for (const SubModel::Mesh &mesh : sm.meshes) {
+        for (const SubModel::Mesh& mesh : sm.meshes) {
             int tex = mesh.skinRef;
             if (numSkinRef_ > 0 && mesh.skinRef >= 0 && mesh.skinRef < numSkinRef_) {
                 int fam = (skin >= 0 && skin < numSkinFamilies_) ? skin : 0;
@@ -988,7 +964,7 @@ void Model::buildMesh(int body, int skin, const std::vector<Mat34> &bones, MeshB
             batch.texture = tex;
             batch.flags = flags;
             batch.first = (uint32_t)out.verts.size();
-            for (const TriVert &tv : mesh.tris) {
+            for (const TriVert& tv : mesh.tris) {
                 DrawVertex dv;
                 dv.x = wv[tv.vert][0];
                 dv.y = wv[tv.vert][1];
@@ -1008,7 +984,7 @@ void Model::buildMesh(int body, int skin, const std::vector<Mat34> &bones, MeshB
     }
 }
 
-void Model::attachmentPos(int a, const std::vector<Mat34> &bones, float out[3]) const {
+void Model::attachmentPos(int a, const std::vector<Mat34>& bones, float out[3]) const {
     out[0] = out[1] = out[2] = 0.f;
     if (a < 0 || a >= (int)attach_.size() || attach_[a].bone < 0 ||
         attach_[a].bone >= (int)bones.size()) {
@@ -1017,13 +993,8 @@ void Model::attachmentPos(int a, const std::vector<Mat34> &bones, float out[3]) 
     xformPoint(bones[attach_[a].bone], attach_[a].origin, out);
 }
 
-void Model::poseGait(int seq,
-                     float frame,
-                     float blend,
-                     int gait,
-                     float gaitFrame,
-                     std::vector<Mat34> &out,
-                     const uint8_t *ctrl) const {
+void Model::poseGait(int seq, float frame, float blend, int gait, float gaitFrame,
+                     std::vector<Mat34>& out, const uint8_t* ctrl) const {
     std::vector<std::array<float, 4>> q, gq;
     std::vector<std::array<float, 3>> p, gp;
     std::vector<float> adj;
@@ -1050,7 +1021,7 @@ std::vector<SoundEvent> Model::soundEvents(int seq, float fromFrame, float toFra
     if (seq < 0 || seq >= (int)seqs_.size()) {
         return out;
     }
-    for (const SeqEvent &e : seqs_[seq].events) {
+    for (const SeqEvent& e : seqs_[seq].events) {
         if (e.event != 1004 && e.event != 5004) {
             continue;
         }
@@ -1086,7 +1057,7 @@ std::vector<SoundEvent> Model::soundEvents(int seq, float fromFrame, float toFra
 std::vector<std::string> Model::soundTable() const {
     std::vector<std::string> out;
     for (size_t i = 0; i < seqs_.size(); ++i) {
-        for (const SoundEvent &e : soundEvents((int)i, -1.f, 1e9f)) {
+        for (const SoundEvent& e : soundEvents((int)i, -1.f, 1e9f)) {
             if (std::find(out.begin(), out.end(), e.name) == out.end()) {
                 out.push_back(e.name);
             }
@@ -1095,14 +1066,8 @@ std::vector<std::string> Model::soundTable() const {
     return out;
 }
 
-bool Model::traceHitboxes(const std::vector<Mat34> &bones,
-                          const float s[3],
-                          const float e[3],
-                          float &tOut,
-                          int *group,
-                          int *box,
-                          float headPad,
-                          float bodyPad,
+bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], const float e[3],
+                          float& tOut, int* group, int* box, float headPad, float bodyPad,
                           bool headFirst) const {
     bool hit = false;
     float best = 2.f;
@@ -1110,14 +1075,14 @@ bool Model::traceHitboxes(const std::vector<Mat34> &bones,
     float headBest = 2.f;
     int headIdx = -1;
     for (size_t i = 0; i < hitboxes_.size(); ++i) {
-        const HitBox &hb = hitboxes_[i];
+        const HitBox& hb = hitboxes_[i];
         if (hb.bone < 0 || hb.bone >= (int)bones.size()) {
             continue;
         }
         if (hb.group == 8) {
             continue;
         }
-        const Mat34 &M = bones[hb.bone];
+        const Mat34& M = bones[hb.bone];
         float ls[3], le[3];
         for (int r = 0; r < 3; ++r) {
             ls[r] = le[r] = 0.f;
@@ -1184,13 +1149,12 @@ bool Model::traceHitboxes(const std::vector<Mat34> &bones,
     return hit;
 }
 
-int Model::poseMerged(const Model &carrier,
-                      const std::vector<Mat34> &cb,
-                      std::vector<Mat34> &out) const {
+int Model::poseMerged(const Model& carrier, const std::vector<Mat34>& cb,
+                      std::vector<Mat34>& out) const {
     std::vector<Mat34> own;
     pose(seqs_.empty() ? -1 : 0, 0.f, own);
     out = own;
-    auto same = [](const std::string &a, const std::string &b) {
+    auto same = [](const std::string& a, const std::string& b) {
         if (a.size() != b.size()) {
             return false;
         }

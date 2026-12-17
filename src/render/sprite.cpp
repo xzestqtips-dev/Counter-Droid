@@ -7,7 +7,7 @@ namespace spr {
 
 namespace {
 struct R {
-    const uint8_t *d;
+    const uint8_t* d;
     size_t n, p = 0;
     bool bad = false;
 
@@ -31,22 +31,22 @@ struct R {
 };
 } // namespace
 
-bool Sprite::load(const std::string &path, std::string *err) {
+bool Sprite::load(const std::string& path, std::string* err) {
     size_t n = 0;
-    void *data = gfs::load(path.c_str(), &n);
+    void* data = gfs::load(path.c_str(), &n);
     if (!data) {
         if (err) {
             *err = "cannot read " + path;
         }
         return false;
     }
-    bool ok = parse((const uint8_t *)data, n, err);
+    bool ok = parse((const uint8_t*)data, n, err);
     SDL_free(data);
     return ok;
 }
 
-bool Sprite::parse(const uint8_t *d, size_t n, std::string *err) {
-    auto fail = [&](const char *m) {
+bool Sprite::parse(const uint8_t* d, size_t n, std::string* err) {
+    auto fail = [&](const char* m) {
         if (err) {
             *err = m;
         }
@@ -80,7 +80,7 @@ bool Sprite::parse(const uint8_t *d, size_t n, std::string *err) {
     if (npal < 1 || npal > 256 || r.p + size_t(npal) * 3 > n) {
         return fail("bad palette");
     }
-    const uint8_t *pal = d + r.p;
+    const uint8_t* pal = d + r.p;
     r.p += size_t(npal) * 3;
     auto readFrame = [&]() -> bool {
         Frame f;
@@ -95,8 +95,8 @@ bool Sprite::parse(const uint8_t *d, size_t n, std::string *err) {
         f.rgba.resize(size_t(f.w) * f.h * 4);
         for (size_t i = 0; i < size_t(f.w) * f.h; ++i) {
             const uint8_t idx = d[r.p + i];
-            const uint8_t *c = pal + size_t(idx < npal ? idx : 0) * 3;
-            uint8_t *o = &f.rgba[i * 4];
+            const uint8_t* c = pal + size_t(idx < npal ? idx : 0) * 3;
+            uint8_t* o = &f.rgba[i * 4];
             o[0] = c[0];
             o[1] = c[1];
             o[2] = c[2];

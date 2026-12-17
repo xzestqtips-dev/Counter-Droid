@@ -11,41 +11,29 @@ namespace {
 WeaponDef g_defs[int(Id::Count)];
 bool g_init = false;
 
-void tiers(WeaponDef &d, std::initializer_list<Tier> t) {
+void tiers(WeaponDef& d, std::initializer_list<Tier> t) {
     d.nTiers = 0;
-    for (const Tier &x : t) {
+    for (const Tier& x : t) {
         d.tiers[d.nTiers++] = x;
     }
 }
 
-void tiersAlt(WeaponDef &d, std::initializer_list<Tier> t) {
+void tiersAlt(WeaponDef& d, std::initializer_list<Tier> t) {
     d.nTiersAlt = 0;
-    for (const Tier &x : t) {
+    for (const Tier& x : t) {
         d.tiersAlt[d.nTiersAlt++] = x;
     }
 }
 
-void kicks(WeaponDef &d, std::initializer_list<KickRule> t) {
+void kicks(WeaponDef& d, std::initializer_list<KickRule> t) {
     d.nKicks = 0;
-    for (const KickRule &x : t) {
+    for (const KickRule& x : t) {
         d.kicks[d.nKicks++] = x;
     }
 }
 
-WeaponDef W(Id id,
-            const char *n,
-            Slot s,
-            Bullet b,
-            int clip,
-            int rmax,
-            int price,
-            float dmg,
-            float rm,
-            int pen,
-            float dist,
-            float cyc,
-            float rel,
-            float spd) {
+WeaponDef W(Id id, const char* n, Slot s, Bullet b, int clip, int rmax, int price, float dmg,
+            float rm, int pen, float dist, float cyc, float rel, float spd) {
     WeaponDef d{};
     d.id = id;
     d.name = n;
@@ -68,12 +56,12 @@ WeaponDef W(Id id,
     return d;
 }
 
-void put(const WeaponDef &d) {
+void put(const WeaponDef& d) {
     g_defs[int(d.id)] = d;
 }
 
-constexpr KickRule
-K(Cond c, float a, float u0, float l0, float um, float lm, float ux, float lx, int dc) {
+constexpr KickRule K(Cond c, float a, float u0, float l0, float um, float lm, float ux, float lx,
+                     int dc) {
     return {c, a, u0, l0, um, lm, ux, lx, dc};
 }
 
@@ -89,20 +77,8 @@ void init() {
     const Cond A = Cond::Air, S = Cond::SpeedGt, D = Cond::Duck, N = Cond::Always;
     WeaponDef d;
 
-    d = W(Id::AK47,
-          "ak47",
-          Slot::Primary,
-          Bullet::B762,
-          30,
-          90,
-          2500,
-          36,
-          .98f,
-          2,
-          8192,
-          .0955f,
-          2.45f,
-          221);
+    d = W(Id::AK47, "ak47", Slot::Primary, Bullet::B762, 30, 90, 2500, 36, .98f, 2, 8192, .0955f,
+          2.45f, 221);
     d.automatic = true;
     d.acc = AccModel::Cubic;
     d.accInit = .2f;
@@ -110,27 +86,13 @@ void init() {
     d.accOff = .35f;
     d.accCap = 1.25f;
     tiers(d, {T(A, 0, .04f, .4f), T(S, 140, .04f, .07f), T(N, 0, 0, .0275f)});
-    kicks(d,
-          {K(S, 0, 1.5f, .45f, .225f, .05f, 6.5f, 2.5f, 7),
-           K(A, 0, 2, 1, .5f, .35f, 9, 6, 5),
-           K(D, 0, .9f, .35f, .15f, .025f, 5.5f, 1.5f, 9),
-           K(N, 0, 1, .375f, .175f, .0375f, 5.75f, 1.75f, 8)});
+    kicks(d, {K(S, 0, 1.5f, .45f, .225f, .05f, 6.5f, 2.5f, 7), K(A, 0, 2, 1, .5f, .35f, 9, 6, 5),
+              K(D, 0, .9f, .35f, .15f, .025f, 5.5f, 1.5f, 9),
+              K(N, 0, 1, .375f, .175f, .0375f, 5.75f, 1.75f, 8)});
     put(d);
 
-    d = W(Id::AUG,
-          "aug",
-          Slot::Primary,
-          Bullet::B556,
-          30,
-          90,
-          3500,
-          32,
-          .96f,
-          2,
-          8192,
-          .0825f,
-          3.3f,
-          240);
+    d = W(Id::AUG, "aug", Slot::Primary, Bullet::B556, 30, 90, 3500, 32, .96f, 2, 8192, .0825f,
+          3.3f, 240);
     d.automatic = true;
     d.cycleAlt = .135f;
     d.acc = AccModel::Cubic;
@@ -141,26 +103,13 @@ void init() {
     d.zoomLevels[0] = 55;
     tiers(d, {T(A, 0, .035f, .4f), T(S, 140, .035f, .07f), T(N, 0, 0, .02f)});
     kicks(d,
-          {K(S, 0, 1, .45f, .275f, .05f, 4, 2.5f, 7),
-           K(A, 0, 1.25f, .45f, .22f, .18f, 5.5f, 4, 5),
+          {K(S, 0, 1, .45f, .275f, .05f, 4, 2.5f, 7), K(A, 0, 1.25f, .45f, .22f, .18f, 5.5f, 4, 5),
            K(D, 0, .575f, .325f, .2f, .011f, 3.25f, 2, 8),
            K(N, 0, .625f, .375f, .25f, .0125f, 3.5f, 2.25f, 8)});
     put(d);
 
-    d = W(Id::SG552,
-          "sg552",
-          Slot::Primary,
-          Bullet::B556,
-          30,
-          90,
-          3500,
-          33,
-          .955f,
-          2,
-          8192,
-          .0825f,
-          3.0f,
-          235);
+    d = W(Id::SG552, "sg552", Slot::Primary, Bullet::B556, 30, 90, 3500, 33, .955f, 2, 8192, .0825f,
+          3.0f, 235);
     d.automatic = true;
     d.cycleAlt = .135f;
     d.maxSpeedZoom = 200;
@@ -172,26 +121,13 @@ void init() {
     d.zoomLevels[0] = 55;
     tiers(d, {T(A, 0, .035f, .45f), T(S, 140, .035f, .075f), T(N, 0, 0, .02f)});
     kicks(d,
-          {K(S, 0, 1, .45f, .28f, .04f, 4.25f, 2.5f, 7),
-           K(A, 0, 1.25f, .45f, .22f, .18f, 6, 4, 5),
+          {K(S, 0, 1, .45f, .28f, .04f, 4.25f, 2.5f, 7), K(A, 0, 1.25f, .45f, .22f, .18f, 6, 4, 5),
            K(D, 0, .6f, .35f, .2f, .0125f, 3.7f, 2, 10),
            K(N, 0, .625f, .375f, .25f, .0125f, 4, 2.25f, 9)});
     put(d);
 
-    d = W(Id::M4A1,
-          "m4a1",
-          Slot::Primary,
-          Bullet::B556,
-          30,
-          90,
-          3100,
-          32,
-          .97f,
-          2,
-          8192,
-          .0875f,
-          3.05f,
-          230);
+    d = W(Id::M4A1, "m4a1", Slot::Primary, Bullet::B556, 30, 90, 3100, 32, .97f, 2, 8192, .0875f,
+          3.05f, 230);
     d.automatic = true;
     d.damageAlt = 33;
     d.rangeModAlt = .95f;
@@ -202,27 +138,14 @@ void init() {
     d.accCap = 1;
     tiers(d, {T(A, 0, .035f, .4f), T(S, 140, .035f, .07f), T(N, 0, 0, .02f)});
     tiersAlt(d, {T(A, 0, .035f, .4f), T(S, 140, .035f, .07f), T(N, 0, 0, .025f)});
-    kicks(d,
-          {K(S, 0, 1, .45f, .28f, .045f, 3.75f, 3, 7),
-           K(A, 0, 1.2f, .5f, .23f, .15f, 5.5f, 3.5f, 6),
-           K(D, 0, .6f, .3f, .2f, .0125f, 3.25f, 2, 7),
-           K(N, 0, .65f, .35f, .25f, .015f, 3.5f, 2.25f, 7)});
+    kicks(d, {K(S, 0, 1, .45f, .28f, .045f, 3.75f, 3, 7),
+              K(A, 0, 1.2f, .5f, .23f, .15f, 5.5f, 3.5f, 6),
+              K(D, 0, .6f, .3f, .2f, .0125f, 3.25f, 2, 7),
+              K(N, 0, .65f, .35f, .25f, .015f, 3.5f, 2.25f, 7)});
     put(d);
 
-    d = W(Id::Galil,
-          "galil",
-          Slot::Primary,
-          Bullet::B556,
-          35,
-          90,
-          2000,
-          30,
-          .98f,
-          2,
-          8192,
-          .0875f,
-          2.45f,
-          240);
+    d = W(Id::Galil, "galil", Slot::Primary, Bullet::B556, 35, 90, 2000, 30, .98f, 2, 8192, .0875f,
+          2.45f, 240);
     d.automatic = true;
     d.acc = AccModel::Cubic;
     d.accInit = .2f;
@@ -230,27 +153,14 @@ void init() {
     d.accOff = .35f;
     d.accCap = 1.25f;
     tiers(d, {T(A, 0, .04f, .3f), T(S, 140, .04f, .07f), T(N, 0, 0, .0375f)});
-    kicks(d,
-          {K(S, 0, 1, .45f, .28f, .045f, 3.75f, 3, 7),
-           K(A, 0, 1.2f, .5f, .23f, .15f, 5.5f, 3.5f, 6),
-           K(D, 0, .6f, .3f, .2f, .0125f, 3.25f, 2, 7),
-           K(N, 0, .65f, .35f, .25f, .015f, 3.5f, 2.25f, 7)});
+    kicks(d, {K(S, 0, 1, .45f, .28f, .045f, 3.75f, 3, 7),
+              K(A, 0, 1.2f, .5f, .23f, .15f, 5.5f, 3.5f, 6),
+              K(D, 0, .6f, .3f, .2f, .0125f, 3.25f, 2, 7),
+              K(N, 0, .65f, .35f, .25f, .015f, 3.5f, 2.25f, 7)});
     put(d);
 
-    d = W(Id::Famas,
-          "famas",
-          Slot::Primary,
-          Bullet::B556,
-          25,
-          90,
-          2250,
-          30,
-          .96f,
-          2,
-          8192,
-          .0825f,
-          3.3f,
-          240);
+    d = W(Id::Famas, "famas", Slot::Primary, Bullet::B556, 25, 90, 2250, 30, .96f, 2, 8192, .0825f,
+          3.3f, 240);
     d.automatic = true;
     d.damageAlt = 34;
     d.acc = AccModel::Cubic;
@@ -260,26 +170,13 @@ void init() {
     d.accCap = 1;
     tiers(d, {T(A, 0, .03f, .3f), T(S, 140, .03f, .07f), T(N, 0, 0, .02f)});
     kicks(d,
-          {K(S, 0, 1, .45f, .275f, .05f, 4, 2.5f, 7),
-           K(A, 0, 1.25f, .45f, .22f, .18f, 5.5f, 4, 5),
+          {K(S, 0, 1, .45f, .275f, .05f, 4, 2.5f, 7), K(A, 0, 1.25f, .45f, .22f, .18f, 5.5f, 4, 5),
            K(D, 0, .575f, .325f, .2f, .011f, 3.25f, 2, 8),
            K(N, 0, .625f, .375f, .25f, .0125f, 3.5f, 2.25f, 8)});
     put(d);
 
-    d = W(Id::M249,
-          "m249",
-          Slot::Primary,
-          Bullet::B556,
-          100,
-          200,
-          5750,
-          32,
-          .97f,
-          2,
-          8192,
-          .1f,
-          4.7f,
-          220);
+    d = W(Id::M249, "m249", Slot::Primary, Bullet::B556, 100, 200, 5750, 32, .97f, 2, 8192, .1f,
+          4.7f, 220);
     d.automatic = true;
     d.acc = AccModel::Cubic;
     d.accInit = .2f;
@@ -287,27 +184,13 @@ void init() {
     d.accOff = .4f;
     d.accCap = .9f;
     tiers(d, {T(A, 0, .045f, .5f), T(S, 140, .045f, .095f), T(N, 0, 0, .03f)});
-    kicks(d,
-          {K(A, 0, 1.8f, .65f, .45f, .125f, 5, 3.5f, 8),
-           K(S, 0, 1.1f, .5f, .3f, .06f, 4, 3, 8),
-           K(D, 0, .75f, .325f, .25f, .025f, 3.5f, 2.5f, 9),
-           K(N, 0, .8f, .35f, .3f, .03f, 3.75f, 3, 9)});
+    kicks(d, {K(A, 0, 1.8f, .65f, .45f, .125f, 5, 3.5f, 8), K(S, 0, 1.1f, .5f, .3f, .06f, 4, 3, 8),
+              K(D, 0, .75f, .325f, .25f, .025f, 3.5f, 2.5f, 9),
+              K(N, 0, .8f, .35f, .3f, .03f, 3.75f, 3, 9)});
     put(d);
 
-    d = W(Id::MAC10,
-          "mac10",
-          Slot::Primary,
-          Bullet::B45acp,
-          30,
-          100,
-          1400,
-          29,
-          .82f,
-          1,
-          8192,
-          .07f,
-          3.15f,
-          250);
+    d = W(Id::MAC10, "mac10", Slot::Primary, Bullet::B45acp, 30, 100, 1400, 29, .82f, 1, 8192, .07f,
+          3.15f, 250);
     d.automatic = true;
     d.acc = AccModel::Cubic;
     d.accInit = .15f;
@@ -315,27 +198,14 @@ void init() {
     d.accOff = .6f;
     d.accCap = 1.65f;
     tiers(d, {T(A, 0, 0, .375f), T(N, 0, 0, .03f)});
-    kicks(d,
-          {K(A, 0, 1.3f, .55f, .4f, .05f, 4.75f, 3.75f, 5),
-           K(S, 0, .9f, .45f, .25f, .035f, 3.5f, 2.75f, 7),
-           K(D, 0, .75f, .4f, .175f, .03f, 2.75f, 2.5f, 10),
-           K(N, 0, .775f, .425f, .2f, .03f, 3, 2.75f, 9)});
+    kicks(d, {K(A, 0, 1.3f, .55f, .4f, .05f, 4.75f, 3.75f, 5),
+              K(S, 0, .9f, .45f, .25f, .035f, 3.5f, 2.75f, 7),
+              K(D, 0, .75f, .4f, .175f, .03f, 2.75f, 2.5f, 10),
+              K(N, 0, .775f, .425f, .2f, .03f, 3, 2.75f, 9)});
     put(d);
 
-    d = W(Id::TMP,
-          "tmp",
-          Slot::Primary,
-          Bullet::B9mm,
-          30,
-          120,
-          1250,
-          20,
-          .85f,
-          1,
-          8192,
-          .07f,
-          2.12f,
-          250);
+    d = W(Id::TMP, "tmp", Slot::Primary, Bullet::B9mm, 30, 120, 1250, 20, .85f, 1, 8192, .07f,
+          2.12f, 250);
     d.automatic = true;
     d.acc = AccModel::Cubic;
     d.accInit = .2f;
@@ -344,26 +214,13 @@ void init() {
     d.accCap = 1.4f;
     tiers(d, {T(A, 0, 0, .25f), T(N, 0, 0, .03f)});
     kicks(d,
-          {K(A, 0, 1.1f, .5f, .35f, .045f, 4.5f, 3.5f, 6),
-           K(S, 0, .8f, .4f, .2f, .03f, 3, 2.5f, 7),
+          {K(A, 0, 1.1f, .5f, .35f, .045f, 4.5f, 3.5f, 6), K(S, 0, .8f, .4f, .2f, .03f, 3, 2.5f, 7),
            K(D, 0, .7f, .35f, .125f, .025f, 2.5f, 2, 10),
            K(N, 0, .725f, .375f, .15f, .025f, 2.75f, 2.25f, 9)});
     put(d);
 
-    d = W(Id::MP5N,
-          "mp5",
-          Slot::Primary,
-          Bullet::B9mm,
-          30,
-          120,
-          1500,
-          26,
-          .84f,
-          1,
-          8192,
-          .075f,
-          2.63f,
-          250);
+    d = W(Id::MP5N, "mp5", Slot::Primary, Bullet::B9mm, 30, 120, 1500, 26, .84f, 1, 8192, .075f,
+          2.63f, 250);
     d.automatic = true;
     d.acc = AccModel::Square;
     d.accInit = 0;
@@ -371,27 +228,13 @@ void init() {
     d.accOff = .45f;
     d.accCap = .75f;
     tiers(d, {T(A, 0, 0, .2f), T(N, 0, 0, .04f)});
-    kicks(d,
-          {K(A, 0, .9f, .475f, .35f, .0425f, 5, 3, 6),
-           K(S, 0, .5f, .275f, .2f, .03f, 3, 2, 10),
-           K(D, 0, .225f, .15f, .1f, .015f, 2, 1, 10),
-           K(N, 0, .25f, .175f, .125f, .02f, 2.25f, 1.25f, 10)});
+    kicks(d, {K(A, 0, .9f, .475f, .35f, .0425f, 5, 3, 6), K(S, 0, .5f, .275f, .2f, .03f, 3, 2, 10),
+              K(D, 0, .225f, .15f, .1f, .015f, 2, 1, 10),
+              K(N, 0, .25f, .175f, .125f, .02f, 2.25f, 1.25f, 10)});
     put(d);
 
-    d = W(Id::UMP45,
-          "ump45",
-          Slot::Primary,
-          Bullet::B45acp,
-          25,
-          100,
-          1700,
-          30,
-          .82f,
-          1,
-          8192,
-          .1f,
-          3.5f,
-          250);
+    d = W(Id::UMP45, "ump45", Slot::Primary, Bullet::B45acp, 25, 100, 1700, 30, .82f, 1, 8192, .1f,
+          3.5f, 250);
     d.automatic = true;
     d.acc = AccModel::Square;
     d.accInit = 0;
@@ -399,27 +242,14 @@ void init() {
     d.accOff = .5f;
     d.accCap = 1;
     tiers(d, {T(A, 0, 0, .24f), T(N, 0, 0, .04f)});
-    kicks(d,
-          {K(A, 0, .125f, .65f, .55f, .0475f, 5.5f, 4, 10),
-           K(S, 0, .55f, .3f, .225f, .03f, 3.5f, 2.5f, 10),
-           K(D, 0, .25f, .175f, .125f, .02f, 2.25f, 1.25f, 10),
-           K(N, 0, .275f, .2f, .15f, .0225f, 2.5f, 1.5f, 10)});
+    kicks(d, {K(A, 0, .125f, .65f, .55f, .0475f, 5.5f, 4, 10),
+              K(S, 0, .55f, .3f, .225f, .03f, 3.5f, 2.5f, 10),
+              K(D, 0, .25f, .175f, .125f, .02f, 2.25f, 1.25f, 10),
+              K(N, 0, .275f, .2f, .15f, .0225f, 2.5f, 1.5f, 10)});
     put(d);
 
-    d = W(Id::P90,
-          "p90",
-          Slot::Primary,
-          Bullet::B57,
-          50,
-          100,
-          2350,
-          21,
-          .885f,
-          1,
-          8192,
-          .066f,
-          3.4f,
-          245);
+    d = W(Id::P90, "p90", Slot::Primary, Bullet::B57, 50, 100, 2350, 21, .885f, 1, 8192, .066f,
+          3.4f, 245);
     d.automatic = true;
     d.acc = AccModel::Square;
     d.accInit = .2f;
@@ -429,28 +259,13 @@ void init() {
     tiers(d, {T(A, 0, 0, .3f), T(S, 170, 0, .115f), T(N, 0, 0, .045f)});
     kicks(d,
           {K(A, 0, .9f, .45f, .35f, .04f, 5.25f, 3.5f, 4),
-           K(S, 0, .45f, .3f, .2f, .0275f, 4, 2.25f, 7),
-           K(D, 0, .275f, .2f, .125f, .02f, 3, 1, 9),
+           K(S, 0, .45f, .3f, .2f, .0275f, 4, 2.25f, 7), K(D, 0, .275f, .2f, .125f, .02f, 3, 1, 9),
            K(N, 0, .3f, .225f, .125f, .02f, 3.25f, 1.25f, 8)});
     put(d);
 
-    auto pistol = [&](Id id,
-                      const char *n,
-                      Bullet b,
-                      int clip,
-                      int rmax,
-                      int price,
-                      float dmg,
-                      float rm,
-                      int pen,
-                      float dist,
-                      float cyc,
-                      float rel,
-                      float init,
-                      float t,
-                      float m,
-                      float mn,
-                      std::initializer_list<Tier> tt) {
+    auto pistol = [&](Id id, const char* n, Bullet b, int clip, int rmax, int price, float dmg,
+                      float rm, int pen, float dist, float cyc, float rel, float init, float t,
+                      float m, float mn, std::initializer_list<Tier> tt) {
         WeaponDef p =
             W(id, n, Slot::Pistol, b, clip, rmax, price, dmg, rm, pen, dist, cyc, rel, 250);
         p.acc = AccModel::PistolTime;
@@ -463,172 +278,51 @@ void init() {
         kicks(p, {K(N, 0, 2, 0, 0, 0, 0, 0, 0)});
         return p;
     };
-    put(pistol(Id::Deagle,
-               "deagle",
-               Bullet::B50ae,
-               7,
-               35,
-               650,
-               54,
-               .81f,
-               2,
-               4096,
-               .3f,
-               2.2f,
-               .9f,
-               .4f,
-               .35f,
-               .55f,
+    put(pistol(Id::Deagle, "deagle", Bullet::B50ae, 7, 35, 650, 54, .81f, 2, 4096, .3f, 2.2f, .9f,
+               .4f, .35f, .55f,
                {T(A, 0, 0, 1.5f), T(S, 0, 0, .25f), T(D, 0, 0, .115f), T(N, 0, 0, .13f)}));
-    put(pistol(Id::Elite,
-               "elite",
-               Bullet::B9mm,
-               30,
-               120,
-               800,
-               36,
-               .75f,
-               1,
-               8192,
-               .2f,
-               4.5f,
-               .88f,
-               .325f,
-               .275f,
-               .55f,
+    put(pistol(Id::Elite, "elite", Bullet::B9mm, 30, 120, 800, 36, .75f, 1, 8192, .2f, 4.5f, .88f,
+               .325f, .275f, .55f,
                {T(A, 0, 0, 1.3f), T(S, 0, 0, .175f), T(D, 0, 0, .08f), T(N, 0, 0, .1f)}));
-    put(pistol(Id::P228,
-               "p228",
-               Bullet::B357sig,
-               13,
-               52,
-               600,
-               32,
-               .8f,
-               1,
-               4096,
-               .2f,
-               2.7f,
-               .9f,
-               .325f,
-               .3f,
-               .6f,
+    put(pistol(Id::P228, "p228", Bullet::B357sig, 13, 52, 600, 32, .8f, 1, 4096, .2f, 2.7f, .9f,
+               .325f, .3f, .6f,
                {T(A, 0, 0, 1.5f), T(S, 0, 0, .255f), T(D, 0, 0, .075f), T(N, 0, 0, .15f)}));
-    put(pistol(Id::FiveSeven,
-               "fiveseven",
-               Bullet::B57,
-               20,
-               100,
-               750,
-               20,
-               .885f,
-               1,
-               4096,
-               .2f,
-               2.7f,
-               .92f,
-               .275f,
-               .25f,
-               .725f,
+    put(pistol(Id::FiveSeven, "fiveseven", Bullet::B57, 20, 100, 750, 20, .885f, 1, 4096, .2f, 2.7f,
+               .92f, .275f, .25f, .725f,
                {T(A, 0, 0, 1.5f), T(S, 0, 0, .255f), T(D, 0, 0, .075f), T(N, 0, 0, .15f)}));
-    d = pistol(Id::USP,
-               "usp",
-               Bullet::B45acp,
-               12,
-               100,
-               500,
-               34,
-               .79f,
-               1,
-               4096,
-               .225f,
-               2.7f,
-               .92f,
-               .3f,
-               .275f,
-               .6f,
+    d = pistol(Id::USP, "usp", Bullet::B45acp, 12, 100, 500, 34, .79f, 1, 4096, .225f, 2.7f, .92f,
+               .3f, .275f, .6f,
                {T(A, 0, 0, 1.3f), T(S, 0, 0, .25f), T(D, 0, 0, .125f), T(N, 0, 0, .15f)});
     d.damageAlt = 30;
     tiersAlt(d, {T(A, 0, 0, 1.2f), T(S, 0, 0, .225f), T(D, 0, 0, .08f), T(N, 0, 0, .1f)});
     put(d);
-    d = pistol(Id::Glock18,
-               "glock18",
-               Bullet::B9mm,
-               20,
-               120,
-               400,
-               25,
-               .75f,
-               1,
-               8192,
-               .2f,
-               2.2f,
-               .9f,
-               .325f,
-               .275f,
-               .6f,
+    d = pistol(Id::Glock18, "glock18", Bullet::B9mm, 20, 120, 400, 25, .75f, 1, 8192, .2f, 2.2f,
+               .9f, .325f, .275f, .6f,
                {T(A, 0, 0, 1.0f), T(S, 0, 0, .165f), T(D, 0, 0, .075f), T(N, 0, 0, .1f)});
     tiersAlt(d, {T(A, 0, 0, 1.2f), T(S, 0, 0, .185f), T(D, 0, 0, .095f), T(N, 0, 0, .3f)});
     d.nKicks = 0;
     d.cycleAlt = .5f;
     put(d);
 
-    d = W(Id::Scout,
-          "scout",
-          Slot::Primary,
-          Bullet::B762,
-          10,
-          90,
-          2750,
-          75,
-          .98f,
-          3,
-          8192,
-          1.25f,
-          2.0f,
-          260);
+    d = W(Id::Scout, "scout", Slot::Primary, Bullet::B762, 10, 90, 2750, 75, .98f, 3, 8192, 1.25f,
+          2.0f, 260);
     d.maxSpeedZoom = 220;
     tiers(d, {T(A, 0, .2f, 0), T(S, 170, .075f, 0), T(D, 0, 0, 0), T(N, 0, .007f, 0)});
     kicks(d, {K(N, 0, 2, 0, 0, 0, 0, 0, 0)});
     d.zoomLevels[0] = 40;
     d.zoomLevels[1] = 15;
     put(d);
-    d = W(Id::AWP,
-          "awp",
-          Slot::Primary,
-          Bullet::B338,
-          10,
-          30,
-          4750,
-          115,
-          .99f,
-          3,
-          8192,
-          1.45f,
-          2.5f,
-          210);
+    d = W(Id::AWP, "awp", Slot::Primary, Bullet::B338, 10, 30, 4750, 115, .99f, 3, 8192, 1.45f,
+          2.5f, 210);
     d.maxSpeedZoom = 150;
-    tiers(
-        d,
-        {T(A, 0, .85f, 0), T(S, 140, .25f, 0), T(S, 10, .1f, 0), T(D, 0, 0, 0), T(N, 0, .001f, 0)});
+    tiers(d, {T(A, 0, .85f, 0), T(S, 140, .25f, 0), T(S, 10, .1f, 0), T(D, 0, 0, 0),
+              T(N, 0, .001f, 0)});
     kicks(d, {K(N, 0, 2, 0, 0, 0, 0, 0, 0)});
     d.zoomLevels[0] = 40;
     d.zoomLevels[1] = 10;
     put(d);
-    d = W(Id::G3SG1,
-          "g3sg1",
-          Slot::Primary,
-          Bullet::B762,
-          20,
-          90,
-          5000,
-          80,
-          .98f,
-          3,
-          8192,
-          .25f,
-          3.5f,
-          210);
+    d = W(Id::G3SG1, "g3sg1", Slot::Primary, Bullet::B762, 20, 90, 5000, 80, .98f, 3, 8192, .25f,
+          3.5f, 210);
     d.maxSpeedZoom = 150;
     d.acc = AccModel::SniperTime;
     d.accT = .3f;
@@ -638,20 +332,8 @@ void init() {
     d.zoomLevels[1] = 15;
     tiers(d, {T(A, 0, .45f, 0), T(S, 0, .15f, 0), T(D, 0, .035f, 0), T(N, 0, .055f, 0)});
     put(d);
-    d = W(Id::SG550,
-          "sg550",
-          Slot::Primary,
-          Bullet::B556,
-          30,
-          90,
-          4200,
-          70,
-          .98f,
-          2,
-          8192,
-          .25f,
-          3.35f,
-          210);
+    d = W(Id::SG550, "sg550", Slot::Primary, Bullet::B556, 30, 90, 4200, 70, .98f, 2, 8192, .25f,
+          3.35f, 210);
     d.maxSpeedZoom = 150;
     d.acc = AccModel::SniperTime;
     d.accInit = .9f;
@@ -667,20 +349,8 @@ void init() {
     d.pellets = 9;
     d.cone = .0675f;
     put(d);
-    d = W(Id::XM1014,
-          "xm1014",
-          Slot::Primary,
-          Bullet::Buck,
-          7,
-          32,
-          3000,
-          20,
-          1,
-          0,
-          3048,
-          .25f,
-          .55f,
-          240);
+    d = W(Id::XM1014, "xm1014", Slot::Primary, Bullet::Buck, 7, 32, 3000, 20, 1, 0, 3048, .25f,
+          .55f, 240);
     d.pellets = 6;
     d.cone = .0725f;
     d.automatic = true;
@@ -689,28 +359,28 @@ void init() {
     d = W(Id::Knife, "knife", Slot::Knife, Bullet::None, 0, 0, 0, 15, 1, 0, 48, .4f, 0, 250);
     d.damageAlt = 65;
     put(d);
-    d = W(
-        Id::HEGrenade, "hegrenade", Slot::Grenade, Bullet::None, 0, 1, 300, 0, 1, 0, 0, 0, 0, 250);
+    d = W(Id::HEGrenade, "hegrenade", Slot::Grenade, Bullet::None, 0, 1, 300, 0, 1, 0, 0, 0, 0,
+          250);
     put(d);
-    d = W(
-        Id::Flashbang, "flashbang", Slot::Grenade, Bullet::None, 0, 2, 200, 0, 1, 0, 0, 0, 0, 250);
+    d = W(Id::Flashbang, "flashbang", Slot::Grenade, Bullet::None, 0, 2, 200, 0, 1, 0, 0, 0, 0,
+          250);
     put(d);
     d = W(Id::Smoke, "smokegrenade", Slot::Grenade, Bullet::None, 0, 1, 300, 0, 1, 0, 0, 0, 0, 250);
     put(d);
 }
 } // namespace
 
-const WeaponDef &def(Id id) {
+const WeaponDef& def(Id id) {
     init();
     return g_defs[int(id)];
 }
 
-const char *name(Id id) {
+const char* name(Id id) {
     init();
     return g_defs[int(id)].name ? g_defs[int(id)].name : "none";
 }
 
-Id idFromName(const char *n) {
+Id idFromName(const char* n) {
     init();
     if (!std::strcmp(n, "mp5navy")) {
         n = "mp5";
@@ -729,11 +399,11 @@ Id idFromName(const char *n) {
     return Id::None;
 }
 
-static Vec3 madd(const Vec3 &a, const Vec3 &b, float s) {
+static Vec3 madd(const Vec3& a, const Vec3& b, float s) {
     return {a.x + b.x * s, a.y + b.y * s, a.z + b.z * s};
 }
 
-static float shared01(uint32_t &s) {
+static float shared01(uint32_t& s) {
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
@@ -742,19 +412,15 @@ static float shared01(uint32_t &s) {
 
 float hitgroupMultiplier(int hg) {
     switch (hg) {
-    case 1:
-        return 4.f;
-    case 3:
-        return 1.25f;
+    case 1: return 4.f;
+    case 3: return 1.25f;
     case 6:
-    case 7:
-        return .75f;
-    default:
-        return 1.f;
+    case 7: return .75f;
+    default: return 1.f;
     }
 }
 
-Vec3 fireBullets3(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg) {
+Vec3 fireBullets3(const ShotEvent& s, const TraceFn& trace, const DamageFn& dmg) {
     int penPower = 0;
     float penDist = 0;
     switch (s.bullet) {
@@ -790,8 +456,7 @@ Vec3 fireBullets3(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg)
         penPower = 25;
         penDist = 800;
         break;
-    default:
-        break;
+    default: break;
     }
     uint32_t r = s.seed ? s.seed : 1;
 
@@ -811,9 +476,7 @@ Vec3 fireBullets3(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg)
             penPower = int(penPower * .15f);
             dmgMod = .2f;
             break;
-        case 'C':
-            penPower = int(penPower * .25f);
-            break;
+        case 'C': penPower = int(penPower * .25f); break;
         case 'G':
             penPower = int(penPower * .5f);
             dmgMod = .4f;
@@ -830,11 +493,8 @@ Vec3 fireBullets3(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg)
             penPower = int(penPower * .4f);
             dmgMod = .45f;
             break;
-        case 'W':
-            dmgMod = .6f;
-            break;
-        default:
-            break;
+        case 'W': dmgMod = .6f; break;
+        default: break;
         }
         if (hit && tr.fraction != 1.f) {
             int penCur = pen;
@@ -869,7 +529,7 @@ Vec3 fireBullets3(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg)
     return {x * s.spread, y * s.spread, 0};
 }
 
-void fireBuckshots(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg) {
+void fireBuckshots(const ShotEvent& s, const TraceFn& trace, const DamageFn& dmg) {
     uint32_t r = s.seed ? s.seed : 1;
     for (int i = 0; i < s.pellets; ++i) {
         float x = (shared01(r) - .5f) + (shared01(r) - .5f),
@@ -883,7 +543,7 @@ void fireBuckshots(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg
     }
 }
 
-void resolve(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg) {
+void resolve(const ShotEvent& s, const TraceFn& trace, const DamageFn& dmg) {
     if (s.pellets > 1) {
         fireBuckshots(s, trace, dmg);
     } else {
@@ -891,7 +551,7 @@ void resolve(const ShotEvent &s, const TraceFn &trace, const DamageFn &dmg) {
     }
 }
 
-static Vec3 angleVec(const Vec3 &a, int which) {
+static Vec3 angleVec(const Vec3& a, int which) {
     const float d = 3.14159265f / 180.f, sp = std::sin(a.x * d), cp = std::cos(a.x * d),
                 sy = std::sin(a.y * d), cy = std::cos(a.y * d);
     if (which == 0) {
@@ -926,7 +586,7 @@ void Arsenal::save() {
     if (cur_ == Id::None) {
         return;
     }
-    State &s = st_[int(cur_)];
+    State& s = st_[int(cur_)];
     s.acc = acc_;
     s.shots = shotsFired_;
     s.alt = altState_;
@@ -935,7 +595,7 @@ void Arsenal::save() {
 
 void Arsenal::load(Id id) {
     cur_ = id;
-    const State &s = st_[int(id)];
+    const State& s = st_[int(id)];
     acc_ = s.acc;
     shotsFired_ = s.shots;
     altState_ = s.alt;
@@ -943,7 +603,7 @@ void Arsenal::load(Id id) {
 }
 
 bool Arsenal::give(Id id) {
-    const WeaponDef &d = def(id);
+    const WeaponDef& d = def(id);
     if (id == Id::None || id >= Id::Count) {
         return false;
     }
@@ -955,7 +615,7 @@ bool Arsenal::give(Id id) {
             }
         }
     }
-    State &s = st_[int(id)];
+    State& s = st_[int(id)];
     if (!s.owned) {
         s = State();
         s.owned = true;
@@ -986,8 +646,8 @@ bool Arsenal::addAmmo(Id id, int rounds) {
     if (!owns(id)) {
         return false;
     }
-    State &s = st_[int(id)];
-    const WeaponDef &d = def(id);
+    State& s = st_[int(id)];
+    const WeaponDef& d = def(id);
     if (s.reserve >= d.reserveMax) {
         return false;
     }
@@ -995,7 +655,7 @@ bool Arsenal::addAmmo(Id id, int rounds) {
     return true;
 }
 
-bool Arsenal::remove(Id id, Slotted *out) {
+bool Arsenal::remove(Id id, Slotted* out) {
     if (id == Id::None || id >= Id::Count || !st_[int(id)].owned) {
         return false;
     }
@@ -1034,13 +694,13 @@ void Arsenal::setAmmo(Id id, int clip, int reserve) {
     if (!owns(id)) {
         return;
     }
-    State &s = st_[int(id)];
-    const WeaponDef &d = def(id);
+    State& s = st_[int(id)];
+    const WeaponDef& d = def(id);
     s.clip = std::clamp(clip, 0, std::max(d.clip, clip));
     s.reserve = std::clamp(reserve, 0, std::max(d.reserveMax, reserve));
 }
 
-Arsenal::Slotted &Arsenal::slot(Id id) {
+Arsenal::Slotted& Arsenal::slot(Id id) {
     view_ = {id, st_[int(id)].clip, st_[int(id)].reserve};
     return view_;
 }
@@ -1095,25 +755,21 @@ float Arsenal::maxSpeed() const {
     if (cur_ == Id::None) {
         return 250;
     }
-    const WeaponDef &d = def(cur_);
+    const WeaponDef& d = def(cur_);
     return fov_ != 90 ? d.maxSpeedZoom : d.maxSpeed;
 }
 
 bool Arsenal::condHolds(Cond c, float arg) const {
     switch (c) {
-    case Cond::Air:
-        return !in_.onGround;
-    case Cond::SpeedGt:
-        return in_.speed2D > arg;
-    case Cond::Duck:
-        return in_.ducking;
-    default:
-        return true;
+    case Cond::Air: return !in_.onGround;
+    case Cond::SpeedGt: return in_.speed2D > arg;
+    case Cond::Duck: return in_.ducking;
+    default: return true;
     }
 }
 
 ShotEvent Arsenal::makeShot(float spread, int pellets, bool pistol) const {
-    const WeaponDef &d = def(cur_);
+    const WeaponDef& d = def(cur_);
     Vec3 ang = {in_.viewAngles.x + punch_.x, in_.viewAngles.y + punch_.y, 0};
     ShotEvent s{};
     s.id = cur_;
@@ -1140,7 +796,7 @@ ShotEvent Arsenal::makeShot(float spread, int pellets, bool pistol) const {
 }
 
 void Arsenal::applyKick() {
-    const WeaponDef &d = def(cur_);
+    const WeaponDef& d = def(cur_);
     for (int i = 0; i < d.nKicks; ++i) {
         if (condHolds(d.kicks[i].cond, d.kicks[i].arg)) {
             kickBack(d.kicks[i]);
@@ -1149,7 +805,7 @@ void Arsenal::applyKick() {
     }
 }
 
-void Arsenal::kickBack(const KickRule &k) {
+void Arsenal::kickBack(const KickRule& k) {
     float up = k.up0, lat = k.lat0;
     if (shotsFired_ > 1) {
         up += shotsFired_ * k.upMod;
@@ -1171,8 +827,8 @@ void Arsenal::kickBack(const KickRule &k) {
     }
 }
 
-void Arsenal::zoomCycle(Events &ev) {
-    const WeaponDef &d = def(cur_);
+void Arsenal::zoomCycle(Events& ev) {
+    const WeaponDef& d = def(cur_);
     int lv[4] = {90, d.zoomLevels[0], d.zoomLevels[1], d.zoomLevels[2]};
     int n = 1;
     while (n < 4 && lv[n]) {
@@ -1188,9 +844,9 @@ void Arsenal::zoomCycle(Events &ev) {
     ev.sfx.push_back(Sfx::Zoom);
 }
 
-bool Arsenal::defaultReload(Events &ev) {
-    State &s = st_[int(cur_)];
-    const WeaponDef &d = def(cur_);
+bool Arsenal::defaultReload(Events& ev) {
+    State& s = st_[int(cur_)];
+    const WeaponDef& d = def(cur_);
     if (s.reserve <= 0 || s.clip >= d.clip || d.clip == 0) {
         return false;
     }
@@ -1212,9 +868,9 @@ bool Arsenal::defaultReload(Events &ev) {
     return true;
 }
 
-void Arsenal::doReload(Events &ev, bool) {
-    const WeaponDef &d = def(cur_);
-    State &s = st_[int(cur_)];
+void Arsenal::doReload(Events& ev, bool) {
+    const WeaponDef& d = def(cur_);
+    State& s = st_[int(cur_)];
     if (cur_ == Id::M3 || cur_ == Id::XM1014) {
         if (s.reserve <= 0 || s.clip == d.clip) {
             return;
@@ -1252,14 +908,9 @@ void Arsenal::doReload(Events &ev, bool) {
         case AccModel::Square:
             acc_ = (cur_ == Id::AUG || cur_ == Id::MAC10 || cur_ == Id::Famas) ? 0.f : d.accInit;
             break;
-        case AccModel::PistolTime:
-            acc_ = d.accInit;
-            break;
-        case AccModel::SniperTime:
-            acc_ = cur_ == Id::G3SG1 ? .2f : d.accInit;
-            break;
-        default:
-            break;
+        case AccModel::PistolTime: acc_ = d.accInit; break;
+        case AccModel::SniperTime: acc_ = cur_ == Id::G3SG1 ? .2f : d.accInit; break;
+        default: break;
         }
         if (cur_ == Id::MP5N || cur_ == Id::UMP45) {
             acc_ = 0;
@@ -1267,9 +918,9 @@ void Arsenal::doReload(Events &ev, bool) {
     }
 }
 
-void Arsenal::fire(float spread, float cycle, Events &ev, bool) {
-    State &s = st_[int(cur_)];
-    const WeaponDef &d = def(cur_);
+void Arsenal::fire(float spread, float cycle, Events& ev, bool) {
+    State& s = st_[int(cur_)];
+    const WeaponDef& d = def(cur_);
     const bool isPistolModel = d.acc == AccModel::PistolTime;
     float cyc = cycle;
 
@@ -1318,8 +969,7 @@ void Arsenal::fire(float spread, float cycle, Events &ev, bool) {
             }
             lastFire_ = now_;
             break;
-        default:
-            break;
+        default: break;
         }
     }
     if (cur_ == Id::Famas && !altState_) {
@@ -1370,9 +1020,9 @@ void Arsenal::fire(float spread, float cycle, Events &ev, bool) {
     }
 }
 
-void Arsenal::primary(Events &ev) {
-    State &s = st_[int(cur_)];
-    const WeaponDef &d = def(cur_);
+void Arsenal::primary(Events& ev) {
+    State& s = st_[int(cur_)];
+    const WeaponDef& d = def(cur_);
     if (cur_ == Id::Knife) {
         ShotEvent shot = makeShot(0.f, 1, false);
         shot.damage = now_ - lastFire_ > .8 ? 20.f : 15.f;
@@ -1415,12 +1065,12 @@ void Arsenal::primary(Events &ev) {
                                    : float(g ? rndi(3, 5) : rndi(7, 10));
         return;
     }
-    const Tier *tt = altState_ && d.nTiersAlt ? d.tiersAlt : d.tiers;
+    const Tier* tt = altState_ && d.nTiersAlt ? d.tiersAlt : d.tiers;
     const int nt = altState_ && d.nTiersAlt ? d.nTiersAlt : d.nTiers;
     float spread = 0;
     for (int i = 0; i < nt; ++i) {
         if (condHolds(tt[i].cond, tt[i].arg)) {
-            const Tier &t = tt[i];
+            const Tier& t = tt[i];
             if (d.acc == AccModel::PistolTime || (cur_ == Id::SG550)) {
                 spread = t.base + t.mul * (1.f - acc_);
             } else if (cur_ == Id::G3SG1) {
@@ -1444,14 +1094,14 @@ void Arsenal::primary(Events &ev) {
     fire(spread, cycle, ev);
 }
 
-void Arsenal::nadeHeld(Events &ev) {
+void Arsenal::nadeHeld(Events& ev) {
     if (!in_.attack) {
         nadeNeedRelease_ = false;
     }
     if (nadePhase_ != NadePhase::None || now_ < nextAttackAll_) {
         return;
     }
-    State &s = st_[int(cur_)];
+    State& s = st_[int(cur_)];
     if (in_.attack && !nadeNeedRelease_ && now_ >= nextPrimary_ && s.reserve > 0) {
         --s.reserve;
         nadePhase_ = NadePhase::Pin;
@@ -1469,7 +1119,7 @@ void Arsenal::nadeHeld(Events &ev) {
     }
 }
 
-void Arsenal::nadeTick(Events &ev) {
+void Arsenal::nadeTick(Events& ev) {
     if (nadePhase_ == NadePhase::None) {
         return;
     }
@@ -1543,7 +1193,7 @@ float Arsenal::currentSpread() const {
     if (cur_ == Id::None) {
         return 0.f;
     }
-    const WeaponDef &d = def(cur_);
+    const WeaponDef& d = def(cur_);
     if (d.slot == Slot::Knife || d.slot == Slot::Grenade) {
         return 0.f;
     }
@@ -1551,12 +1201,12 @@ float Arsenal::currentSpread() const {
         return d.cone;
     }
     const bool useAlt = altState_ && d.nTiersAlt;
-    const Tier *tt = useAlt ? d.tiersAlt : d.tiers;
+    const Tier* tt = useAlt ? d.tiersAlt : d.tiers;
     const int nt = useAlt ? d.nTiersAlt : d.nTiers;
     float spread = 0;
     for (int i = 0; i < nt; ++i) {
         if (condHolds(tt[i].cond, tt[i].arg)) {
-            const Tier &t = tt[i];
+            const Tier& t = tt[i];
             if (d.acc == AccModel::PistolTime || cur_ == Id::SG550) {
                 spread = t.base + t.mul * (1.f - acc_);
             } else if (cur_ == Id::G3SG1) {
@@ -1579,7 +1229,7 @@ float Arsenal::currentSpread() const {
     return spread;
 }
 
-void Arsenal::toggleAlt(double now, Events &ev) {
+void Arsenal::toggleAlt(double now, Events& ev) {
     now_ = now;
     if (cur_ == Id::None) {
         return;
@@ -1628,8 +1278,7 @@ void Arsenal::toggleAlt(double now, Events &ev) {
             ev.sfx.push_back(Sfx::Fire);
         }
         break;
-    default:
-        break;
+    default: break;
     }
 }
 
@@ -1644,7 +1293,7 @@ void Arsenal::decayPunch(float dt) {
     punch_.z *= k;
 }
 
-void Arsenal::update(double now, const PlayerInput &in, Events &ev) {
+void Arsenal::update(double now, const PlayerInput& in, Events& ev) {
     const float dt = lastUpdate_ ? float(now - lastUpdate_) : 0.f;
     lastUpdate_ = now;
     now_ = now;
@@ -1654,8 +1303,8 @@ void Arsenal::update(double now, const PlayerInput &in, Events &ev) {
     if (cur_ == Id::None) {
         return;
     }
-    State &s = st_[int(cur_)];
-    const WeaponDef &d = def(cur_);
+    State& s = st_[int(cur_)];
+    const WeaponDef& d = def(cur_);
     if (d.slot == Slot::Grenade) {
         nadeHeld(ev);
         return;
@@ -1687,8 +1336,7 @@ void Arsenal::update(double now, const PlayerInput &in, Events &ev) {
         fov_ = lastZoom_;
         resumeZoom_ = false;
     }
-    if (!in.attack) {
-    }
+    if (!in.attack) {}
 
     if (inReload_ && nextAttackAll_ <= now_) {
         int j = std::min(d.clip - s.clip, s.reserve);

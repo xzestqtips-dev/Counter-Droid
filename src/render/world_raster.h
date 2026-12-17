@@ -51,24 +51,21 @@ struct Look {
     bool lightmaps = true;
 };
 
-Look &look();
+Look& look();
 
-bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]);
+bool lightAtPoint(const map::Map& m, const float p[3], float rgb[3]);
 
 struct Stats {
     int trisIn = 0, trisDrawn = 0;
 };
 
-Stats render(const map::Map &m,
-             const Camera &cam,
-             Framebuffer &fb,
-             const Skybox *sky = nullptr,
-             const std::vector<decal::Instance> *decals = nullptr,
-             const decal::Textures *decalTex = nullptr,
-             const std::vector<puff::Instance> *puffs = nullptr,
-             const puff::Sprites *puffSpr = nullptr);
+Stats render(const map::Map& m, const Camera& cam, Framebuffer& fb, const Skybox* sky = nullptr,
+             const std::vector<decal::Instance>* decals = nullptr,
+             const decal::Textures* decalTex = nullptr,
+             const std::vector<puff::Instance>* puffs = nullptr,
+             const puff::Sprites* puffSpr = nullptr);
 
-void addDlight(
-    Framebuffer &fb, const Camera &cam, const float pos[3], float radius, const float col[3]);
+void addDlight(Framebuffer& fb, const Camera& cam, const float pos[3], float radius,
+               const float col[3]);
 
 } // namespace wr

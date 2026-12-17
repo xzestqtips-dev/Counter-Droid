@@ -50,13 +50,11 @@ public:
         std::vector<Cond> conds;
     };
 
-    bool parse(const std::string &text, const Model &model, std::string *err);
-    bool load(const std::string &path,
-              const Model &model,
-              std::string *err,
-              const FileReader &rd = FileReader());
-    int findParam(const std::string &n) const;
-    int findState(const std::string &n) const;
+    bool parse(const std::string& text, const Model& model, std::string* err);
+    bool load(const std::string& path, const Model& model, std::string* err,
+              const FileReader& rd = FileReader());
+    int findParam(const std::string& n) const;
+    int findState(const std::string& n) const;
 
     std::vector<Param> params;
     std::vector<State> states;
@@ -66,64 +64,50 @@ public:
 
 class AnimController {
 public:
-    void init(const Model *model, const AnimGraph *graph);
+    void init(const Model* model, const AnimGraph* graph);
     void reset();
 
-    bool setFloat(const std::string &n, float v);
+    bool setFloat(const std::string& n, float v);
 
-    bool setInt(const std::string &n, int v) {
-        return setFloat(n, (float)v);
-    }
+    bool setInt(const std::string& n, int v) { return setFloat(n, (float)v); }
 
-    bool setBool(const std::string &n, bool v) {
-        return setFloat(n, v ? 1.f : 0.f);
-    }
+    bool setBool(const std::string& n, bool v) { return setFloat(n, v ? 1.f : 0.f); }
 
-    bool trigger(const std::string &n) {
-        return setFloat(n, 1.f);
-    }
+    bool trigger(const std::string& n) { return setFloat(n, 1.f); }
 
     bool set(int paramIndex, float v);
-    float get(const std::string &n) const;
+    float get(const std::string& n) const;
 
-    void setEventCallback(std::function<void(const AnimEvent &)> cb) {
-        cb_ = std::move(cb);
-    }
+    void setEventCallback(std::function<void(const AnimEvent&)> cb) { cb_ = std::move(cb); }
 
     void update(float dt);
-    void evaluate(std::vector<Mat34> &bones) const;
-    bool forceState(const std::string &name, float fade = 0.f);
+    void evaluate(std::vector<Mat34>& bones) const;
+    bool forceState(const std::string& name, float fade = 0.f);
 
-    const std::string &stateName() const;
+    const std::string& stateName() const;
 
-    int stateIndex() const {
-        return cur_;
-    }
+    int stateIndex() const { return cur_; }
 
     int sequenceIndex() const;
 
-    float frame() const {
-        return frame_;
-    }
+    float frame() const { return frame_; }
 
     float normalizedTime() const;
 
-    bool inTransition() const {
-        return prev_ >= 0;
-    }
+    bool inTransition() const { return prev_ >= 0; }
 
 private:
     void enter(int state, float fade);
-    void fireEvents(const AnimGraph::State &st, float lo, float hi, bool inclusiveLo);
-    float blendOf(const AnimGraph::State &st) const;
-    bool condsPass(const AnimGraph::Transition &t) const;
+    void fireEvents(const AnimGraph::State& st, float lo, float hi, bool inclusiveLo);
+    float blendOf(const AnimGraph::State& st) const;
+    bool condsPass(const AnimGraph::Transition& t) const;
 
-    const Model *model_ = nullptr;
-    const AnimGraph *g_ = nullptr;
+    const Model* model_ = nullptr;
+    const AnimGraph* g_ = nullptr;
     std::vector<float> values_;
     int cur_ = -1, prev_ = -1;
     float frame_ = 0, prevFrame_ = 0, fadeT_ = 0, fadeDur_ = 0, lastEventFrame_ = -1;
-    std::function<void(const AnimEvent &)> cb_;
+    std::function<void(const AnimEvent&)> cb_;
 };
 
 } // namespace mdl

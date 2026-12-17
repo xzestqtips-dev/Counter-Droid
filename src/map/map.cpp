@@ -12,9 +12,9 @@
 
 namespace map {
 namespace {
-bool decode(const std::vector<uint8_t> &bytes, Texture &t) {
+bool decode(const std::vector<uint8_t>& bytes, Texture& t) {
     int w = 0, h = 0, ch = 0;
-    unsigned char *px = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &ch, 4);
+    unsigned char* px = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &ch, 4);
     if (!px) {
         return false;
     }
@@ -33,10 +33,8 @@ bool decode(const std::vector<uint8_t> &bytes, Texture &t) {
 }
 } // namespace
 
-bool Map::load(const std::string &dir,
-               const std::string &name,
-               std::string *err,
-               const FileReader &rd) {
+bool Map::load(const std::string& dir, const std::string& name, std::string* err,
+               const FileReader& rd) {
     navData_.clear();
     *this = Map();
     name_ = name;
@@ -105,7 +103,7 @@ bool Map::load(const std::string &dir,
             } else if (k == "sun_color" || k == "ambient") {
                 float c[3];
                 if (ls >> c[0] >> c[1] >> c[2]) {
-                    float *o = k == "ambient" ? sun_.ambient : sun_.color;
+                    float* o = k == "ambient" ? sun_.ambient : sun_.color;
                     for (int i = 0; i < 3; ++i) {
                         o[i] = std::min(2.f, std::max(0.f, c[i] / 255.f));
                     }
@@ -123,19 +121,13 @@ bool Map::load(const std::string &dir,
                 ls >> m >> ty;
 
                 static const struct {
-                    const char *n;
+                    const char* n;
                     char c;
-                } kinds[] = {{"concrete", 'C'},
-                             {"metal", 'M'},
-                             {"dirt", 'D'},
-                             {"vent", 'V'},
-                             {"grate", 'G'},
-                             {"tile", 'T'},
-                             {"slosh", 'S'},
-                             {"snow", 'N'}};
+                } kinds[] = {{"concrete", 'C'}, {"metal", 'M'}, {"dirt", 'D'},  {"vent", 'V'},
+                             {"grate", 'G'},    {"tile", 'T'},  {"slosh", 'S'}, {"snow", 'N'}};
 
                 char c = 0;
-                for (const auto &kd : kinds) {
+                for (const auto& kd : kinds) {
                     if (ty == kd.n) {
                         c = kd.c;
                     }
@@ -169,13 +161,13 @@ bool Map::load(const std::string &dir,
     textures_.push_back(fb);
     std::vector<int> matTex(g.materials.size(), 0);
     for (size_t i = 0; i < g.materials.size(); ++i) {
-        const glb::Material &m = g.materials[i];
+        const glb::Material& m = g.materials[i];
         Texture t;
         t.name = m.name.empty() ? "material_" + std::to_string(i) : m.name;
         bool ok = false;
         int img = m.baseColorTexture >= 0 ? g.textureImage[size_t(m.baseColorTexture)] : -1;
         if (img >= 0) {
-            const glb::Image &im = g.images[size_t(img)];
+            const glb::Image& im = g.images[size_t(img)];
             if (!im.data.empty()) {
                 ok = decode(im.data, t);
             } else if (!im.uri.empty()) {
@@ -194,10 +186,8 @@ bool Map::load(const std::string &dir,
         if (!ok) {
             ++missing_;
             t.w = t.h = 1;
-            t.rgba = {uint8_t(m.baseColor[0] * 255),
-                      uint8_t(m.baseColor[1] * 255),
-                      uint8_t(m.baseColor[2] * 255),
-                      255};
+            t.rgba = {uint8_t(m.baseColor[0] * 255), uint8_t(m.baseColor[1] * 255),
+                      uint8_t(m.baseColor[2] * 255), 255};
         }
         {
             auto sc = surfCfg.find(t.name);
@@ -214,7 +204,7 @@ bool Map::load(const std::string &dir,
         maxs_[i] = -1e30f;
     }
     const float S = scale_;
-    g.forEachPrimitive([&](const glb::Primitive &p, const float *m) {
+    g.forEachPrimitive([&](const glb::Primitive& p, const float* m) {
         const std::string mname =
             p.material >= 0 ? textures_[size_t(matTex[size_t(p.material)])].name : "";
         if (hide.count(mname)) {
@@ -228,7 +218,7 @@ bool Map::load(const std::string &dir,
             t.solid = solid;
             for (int v = 0; v < 3; ++v) {
                 uint32_t vi = p.idx[k + size_t(v)];
-                const float *x = &p.pos[vi * 3];
+                const float* x = &p.pos[vi * 3];
                 float w[3];
                 for (int r = 0; r < 3; ++r) {
                     w[r] = m[r] * x[0] + m[4 + r] * x[1] + m[8 + r] * x[2] + m[12 + r];
@@ -248,8 +238,7 @@ bool Map::load(const std::string &dir,
                 e1[a] = t.p[1][a] - t.p[0][a];
                 e2[a] = t.p[2][a] - t.p[0][a];
             }
-            float n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
-                          e1[2] * e2[0] - e1[0] * e2[2],
+            float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
                           e1[0] * e2[1] - e1[1] * e2[0]};
             float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             if (l < 1e-6f) {

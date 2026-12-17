@@ -27,15 +27,15 @@
 
 class Engine {
 public:
-    bool init(int w, int h, const char *title);
-    void event(const SDL_Event &e);
+    bool init(int w, int h, const char* title);
+    void event(const SDL_Event& e);
     void frame();
     void shutdown();
     bool wantsQuit = false;
 
 private:
-    SDL_Window *window_ = nullptr;
-    SDL_Renderer *renderer_ = nullptr;
+    SDL_Window* window_ = nullptr;
+    SDL_Renderer* renderer_ = nullptr;
     gw::GpuWorld gpu_;
     std::vector<gw::MeshItem> meshItems_;
     Input input_;
@@ -59,20 +59,16 @@ private:
     }
 
     // True when this event is the press of the key / mouse button / wheel notch bound to `bind`.
-    bool bindHit(const SDL_Event &e, int bind) const {
+    bool bindHit(const SDL_Event& e, int bind) const {
         const int code = settings_.keys[bind];
         if (code <= 0) {
             return false;
         }
         switch (e.type) {
-        case SDL_EVENT_KEY_DOWN:
-            return !e.key.repeat && int(e.key.scancode) == code;
-        case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            return ::bind::fromButton(e.button.button) == code;
-        case SDL_EVENT_MOUSE_WHEEL:
-            return ::bind::fromWheel(e.wheel) == code;
-        default:
-            return false;
+        case SDL_EVENT_KEY_DOWN: return !e.key.repeat && int(e.key.scancode) == code;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: return ::bind::fromButton(e.button.button) == code;
+        case SDL_EVENT_MOUSE_WHEEL: return ::bind::fromWheel(e.wheel) == code;
+        default: return false;
         }
     }
 
@@ -89,9 +85,9 @@ private:
     pv::Actor previewActor_{};
     uint64_t chatTapNs_ = 0;
     wr::Framebuffer previewFb_;
-    SDL_Texture *previewTex_ = nullptr;
+    SDL_Texture* previewTex_ = nullptr;
     float previewT_ = 0;
-    void deathCam(wr::Camera &cam);
+    void deathCam(wr::Camera& cam);
 
     int specFpId_ = -1, specFpPrev_ = -1, specShots_ = 0;
     bool specReload_ = false;
@@ -101,7 +97,7 @@ private:
     bool specManual_ = false;
     std::string specName_;
     SDL_FRect specBtn_[2] = {}, newRoundBtn_ = {};
-    std::vector<const bot::Bot *> specList() const;
+    std::vector<const bot::Bot*> specList() const;
     void specCycle(int dir);
     void drawSpectatorUi(int w, int h);
     void buildStandIns();
@@ -114,11 +110,11 @@ private:
     DamageIndicator pain_;
     RedScreen red_;
     GameHud hud_;
-    SDL_Texture *scope_[4] = {};
+    SDL_Texture* scope_[4] = {};
     BuyMenu buyMenu_;
-    void runBuy(const std::string &cmd);
+    void runBuy(const std::string& cmd);
     void toggleBuy();
-    void runVgui(const vgui::Result &r);
+    void runVgui(const vgui::Result& r);
     bool mouseCaptured_ = false, menuWasOpen_ = false;
     audio::Audio audio_;
     audio::Voice voice_;
@@ -156,7 +152,7 @@ private:
     decal::Textures decalTex_;
     wr::Skybox sky_;
     wr::Framebuffer worldFb_;
-    SDL_Texture *worldTex_ = nullptr;
+    SDL_Texture* worldTex_ = nullptr;
     int worldTexW_ = 0, worldTexH_ = 0;
     void drawWorld(int w, int h);
     void netSync(float dt);
@@ -166,9 +162,9 @@ private:
     bool joinHidden_ = false;
     float joinReadyT_ = 0.f;
     void joinUpdate();
-    void joinServer(const std::string &ip, int port);
-    bool switchMap(const std::string &name);
-    void applyNetCfg(const Net::CfgMsg &m);
+    void joinServer(const std::string& ip, int port);
+    bool switchMap(const std::string& name);
+    void applyNetCfg(const Net::CfgMsg& m);
     bool hasNetCfg_ = false;
     Net::CfgMsg netCfg_;
     unsigned sentMatch_ = 0;
