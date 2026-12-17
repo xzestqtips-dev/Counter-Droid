@@ -765,7 +765,6 @@ void Engine::loadSettings() {
         const std::string line = text.substr(pos, e - pos);
         pos = e + 1;
         const size_t eq = line.find('=');
-        else if (k == "fov") settings_.fov = std::clamp(iv, 0, ui::kNumFovs - 1);
         if (eq == std::string::npos) {
             continue;
         }
@@ -782,6 +781,8 @@ void Engine::loadSettings() {
             settings_.crossSize = std::clamp(iv + 1, 0, ui::kNumCrossSizes - 1);
         } else if (k == "crossSizeV2") {
             settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
+        } else if (k == "fov") {
+            settings_.fov = std::clamp(iv, 0, ui::kNumFovs - 1);
         } else if (k == "volMaster") {
             settings_.volMaster = std::clamp(iv, 0, ui::kMaxVolume);
         } else if (k == "volFx") {
