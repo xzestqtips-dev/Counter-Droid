@@ -944,7 +944,13 @@ bool Model::traceHitboxes(const std::vector<Mat34>& bones, const float s[3], con
                 *box = (int)i;
         }
     }
-    if (hit && headFirst && headHit) {
+    // Nearest box wins. headFirst only breaks near-ties (head box entered within ~1.5 units of the
+    // nearest hit, e.g. the padded head overlapping the neck/shoulder box); it used to override a
+    // nearer chest/shoulder hit anywhere along the ray, which turned body shots into headshots.
+    const float dx = e[0] - s[0], dy = e[1] - s[1], dz = e[2] - s[2];
+    const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float slack = len > 1e-4f ? 1.5f / len : 0.f;
+    if (hit && headFirst && headHit && headBest <= best + slack) {
         best = headBest;
         if (group)
             *group = 1;

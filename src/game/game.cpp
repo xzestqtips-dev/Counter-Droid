@@ -13,8 +13,12 @@
 #include <SDL3/SDL_filesystem.h>
 #include "render/mdl.h"
 
-static constexpr float kHeadBoxPad = 2.5f;
-static constexpr float kBodyBoxPad = 1.0f;
+static constexpr float kHeadBoxPad = 1.0f;
+static constexpr float kBodyBoxPad = 0.5f;
+// Broad phase margin around the 32x32x72 hull: running / reload / aim poses put limbs outside it,
+// and a bullet that misses the hull used to skip the hitbox test entirely.
+static constexpr float kBroadPadXY = 14.f;
+static constexpr float kBroadPadZ = 6.f;
 
 void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
     std::string err;
@@ -118,7 +122,9 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
                 bmx[i] += dd;
             }
         }
-        if (!slab(bmn, bmx, tin) || tin >= bestT)
+        float pmn[3] = {bmn[0] - kBroadPadXY, bmn[1] - kBroadPadXY, bmn[2] - kBroadPadZ},
+              pmx[3] = {bmx[0] + kBroadPadXY, bmx[1] + kBroadPadXY, bmx[2] + kBroadPadZ};
+        if (!slab(pmn, pmx, tin) || tin >= bestT)
             continue;
         int grp = -1;
         float ht = tin;
@@ -129,7 +135,8 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
             if (ht >= bestT)
                 continue;
             tin = ht;
-        }
+        } else if (!slab(bmn, bmx, tin) || tin >= bestT)
+            continue;  // no hitboxes: plain hull test
         bestT = tin;
         bestId = ab.id;
         bestLo = ab.box.mn[2];
