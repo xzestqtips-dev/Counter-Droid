@@ -1,0 +1,8 @@
+"lang"
+{
+"Language" "English"
+"Tokens"
+{
+"Cstrike_Test" "test"
+}
+}
