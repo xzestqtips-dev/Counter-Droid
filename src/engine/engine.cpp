@@ -426,6 +426,7 @@ void Engine::runMenu(MainMenu::Action a) {
                                before.stretch != settings_.stretch;
         settings_.crossColor = before.crossColor;
         settings_.crossSize = before.crossSize;
+        settings_.fov = before.fov;
         settings_.name = before.name;
         game_.setPlayerName(settings_.name);
         settings_.volMaster = before.volMaster;
@@ -568,6 +569,9 @@ void Engine::runMenu(MainMenu::Action a) {
         switch (mainMenu_.setting()) {
         case MainMenu::Setting::CrossColor:
             settings_.crossColor = step(settings_.crossColor, ui::kNumCrossColors);
+            break;
+        case MainMenu::Setting::Fov:
+            settings_.fov = step(settings_.fov, ui::kNumFovs);
             break;
         case MainMenu::Setting::CrossSize:
             settings_.crossSize = step(settings_.crossSize, ui::kNumCrossSizes);
@@ -817,6 +821,7 @@ void Engine::loadSettings() {
         const std::string line = text.substr(pos, e - pos);
         pos = e + 1;
         const size_t eq = line.find('=');
+        else if (k == "fov") settings_.fov = std::clamp(iv, 0, ui::kNumFovs - 1);
         if (eq == std::string::npos) {
             continue;
         }
@@ -913,7 +918,7 @@ void Engine::saveSettings() const {
     const MenuSettings &s = settings_;
     std::string t =
         "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) +
-        "\ncrossSizeV2=" + std::to_string(s.crossSize) +
+        "\ncrossSizeV2=" + std::to_string(s.crossSize) + "\nfov=" + std::to_string(s.fov) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) +
         "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nvoiceEnable=" + std::to_string(s.voiceEnable ? 1 : 0) +
@@ -2329,6 +2334,10 @@ void Engine::drawWorld(int w, int h) {
     }
 
     const float k = 0.01745329252f;
+    // The chosen FOV replaces the normal 90 only; scope zoom stays as it is.
+    if (cam.fov == 90.f) {
+        cam.fov = float(ui::kFovs[std::clamp(settings_.fov, 0, ui::kNumFovs - 1)]);
+    }
     cam.fov = 2.f * std::atan(std::tan(cam.fov * 0.5f * k) * (float(iw) / ih) / (4.f / 3.f)) / k;
     if (!(showMenu_ && mainMenu_.previewModel() >= 0)) {
         playerView_.setWeapon(cs::name(game_.arsenal().current()));

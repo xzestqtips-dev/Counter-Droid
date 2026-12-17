@@ -157,7 +157,8 @@ const OptItem kOptGame[] = {{"Game", "Team", okAction, int(A_::ToggleTeam)},
                             {"Game", "Bot difficulty", okValue, int(S_::BotSkill)},
                             {"Game", "Flash on kill", okAction, int(A_::ToggleKillFlash)},
                             {"Game", "FPS counter", okAction, int(A_::ToggleFps)},
-                            {"Game", "Left hand", okAction, int(A_::ToggleLeftHand)}};
+                            {"Game", "Left hand", okAction, int(A_::ToggleLeftHand)},
+                            {"Game", "Field of view", okValue, int(S_::Fov)}};
 const OptItem kOptTouch[] = {{"Look", "Touch sensitivity", okValue, int(S_::TouchSens)}};
 const OptItem kOptAudio[] = {{"Volume", "Master volume", okSlider, int(S_::VolMaster)},
                              {"Volume", "Sound effects", okSlider, int(S_::VolFx)},
@@ -1404,6 +1405,9 @@ void MainMenu::drawOptions(SDL_Renderer *r, int w, int h, int u, const MenuSetti
                     val =
                         ui::kCrossColors[std::clamp(s.crossColor, 0, ui::kNumCrossColors - 1)].name;
                     break;
+                case Setting::Fov:
+                    val = std::to_string(ui::kFovs[std::clamp(s.fov, 0, ui::kNumFovs - 1)]);
+                    break;
                 case Setting::CrossSize:
                     val = ui::kCrossSizes[std::clamp(s.crossSize, 0, ui::kNumCrossSizes - 1)];
                     break;
@@ -1667,6 +1671,9 @@ void MainMenu::drawOptions(SDL_Renderer *r, int w, int h, int u, const MenuSetti
                     case Setting::CrossColor:
                         val = ui::kCrossColors[std::clamp(s.crossColor, 0, ui::kNumCrossColors - 1)]
                                   .name;
+                        break;
+                    case Setting::Fov:
+                        val = std::to_string(ui::kFovs[std::clamp(s.fov, 0, ui::kNumFovs - 1)]);
                         break;
                     case Setting::CrossSize:
                         val = ui::kCrossSizes[std::clamp(s.crossSize, 0, ui::kNumCrossSizes - 1)];

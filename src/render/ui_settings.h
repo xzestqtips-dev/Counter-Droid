@@ -62,6 +62,8 @@ constexpr CrossColor kCrossColors[] = {{"Green", 50, 250, 50},
 constexpr int kNumCrossColors = int(sizeof kCrossColors / sizeof kCrossColors[0]);
 constexpr const char *kCrossSizes[] = {"Very Small", "Small", "Medium", "Large"};
 constexpr int kNumCrossSizes = 4;
+constexpr int kFovs[] = {90, 100, 110, 120};
+constexpr int kNumFovs = 4;
 constexpr int kCrossLen[kNumCrossSizes] = {2, 5, 8, 12};
 
 constexpr int kNumSens = 12, kDefaultSens = 3;

@@ -18,6 +18,7 @@ struct MenuSettings {
 
     std::string name = "Player";
     int crossColor = 0, crossSize = 2;
+    int fov = 0; // index into ui::kFovs
     int volMaster = 8, volFx = 10, volMusic = 6;
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;
     bool invertY = false, rawInput = true;
@@ -84,6 +85,7 @@ public:
     enum class Setting {
         CrossColor,
         CrossSize,
+        Fov,
         VolMaster,
         VolFx,
         VolMusic,
