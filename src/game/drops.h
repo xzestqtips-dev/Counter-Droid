@@ -25,4 +25,4 @@ constexpr float kPickupRange = 44.f;
 constexpr float kAutoRange = 110.f;
 constexpr float kKillRange = 260.f;
 constexpr float kPickupZ = 64.f;
-}
+} // namespace drops

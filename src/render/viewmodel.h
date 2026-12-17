@@ -30,40 +30,67 @@ static constexpr float kKnifeInspectAfter = 8.f, kKnifeInspectLen = 2.6f;
 
 class ViewModel {
 public:
-    ~ViewModel() { unload(); }
-    void init(SDL_Renderer* r, const std::string& modelDir);
+    ~ViewModel() {
+        unload();
+    }
+
+    void init(SDL_Renderer *r, const std::string &modelDir);
     void unload();
     bool leftHand = false;
     float stretchX = 1.f;
-    void setGpu(gw::GpuWorld* g) { gpu_ = g; }
-    cs::Id weapon() const { return id_; }
+
+    void setGpu(gw::GpuWorld *g) {
+        gpu_ = g;
+    }
+
+    cs::Id weapon() const {
+        return id_;
+    }
+
     void setWeapon(cs::Id id);
 
-    void feed(const cs::Events& ev, const cs::Arsenal& a);
+    void feed(const cs::Events &ev, const cs::Arsenal &a);
     void update(float dt);
-    void draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, const cs::Vec3& punch, int fov,
-              const float* light = nullptr);
-    const std::string& currentSequence() const;
-    bool inspecting() const { return inspectT_ >= 0.f; }
+    void draw(SDL_Renderer *r,
+              int w,
+              int h,
+              float pitch,
+              float yaw,
+              const cs::Vec3 &punch,
+              int fov,
+              const float *light = nullptr);
+    const std::string &currentSequence() const;
+
+    bool inspecting() const {
+        return inspectT_ >= 0.f;
+    }
+
     void startInspect() {
         if (id_ == cs::Id::Knife && cur_) {
-            if (ownInspect())
+            if (ownInspect()) {
                 play({"inspect"});
+            }
             inspectT_ = 0.f;
             idleT_ = 0.f;
         }
     }
 
-    bool flashActive() const { return flash_.life > 0.f; }
-    float flashLevel() const { return flashLight_; }
+    bool flashActive() const {
+        return flash_.life > 0.f;
+    }
 
-    bool takeEject(const float eye[3], float pitch, float yaw, const cs::Vec3& punch,
-                   float outPos[3]);
+    float flashLevel() const {
+        return flashLight_;
+    }
+
+    bool
+    takeEject(const float eye[3], float pitch, float yaw, const cs::Vec3 &punch, float outPos[3]);
 
     struct Snd {
         std::string name;
         float volume = 1.f;
     };
+
     std::vector<Snd> takeSounds() {
         std::vector<Snd> out;
         out.swap(sounds_);
@@ -72,42 +99,58 @@ public:
 
 private:
     std::vector<Snd> sounds_;
-    void queueSound(const std::string& options);
+    void queueSound(const std::string &options);
     void queueEject(int muzzleAttach);
+
     struct Flash {
         float life = 0;
         bool shown = false;
         int attach = 0, index = 0, frame = 0;
         float scale = 0.5f, roll = 0;
     };
+
     struct SpriteTex {
         spr::Sprite spr;
-        std::vector<SDL_Texture*> tex;
+        std::vector<SDL_Texture *> tex;
     };
-    void loadSprites(const std::string& dir);
+
+    void loadSprites(const std::string &dir);
     void spawnFlash(int attach, int type);
     void fireEvents(float from, float to);
-    void drawFlash(SDL_Renderer* r, const vm::Placement& pl, const vm::View& v);
+    void drawFlash(SDL_Renderer *r, const vm::Placement &pl, const vm::View &v);
     zr::Layer layer_;
     std::vector<int> ejectQueue_;
     SpriteTex sprites_[4];
     Flash flash_;
     float flashLight_ = 0.f;
     float evFrame_ = -1.f;
+
     struct Entry {
         mdl::Model model;
         bool ok = false;
         bool unsil = false;
-        int find(const std::string& n) const { return model.findSequence(n); }
+
+        int find(const std::string &n) const {
+            return model.findSequence(n);
+        }
     };
-    Entry* entryFor(cs::Id id);
+
+    Entry *entryFor(cs::Id id);
     bool play(std::initializer_list<std::string> names);
+
     // Models with their own inspect animation are never tilted by the game.
-    bool ownInspect() const { return cur_ && cur_->find("inspect") >= 0; }
+    bool ownInspect() const {
+        return cur_ && cur_->find("inspect") >= 0;
+    }
+
     void playIdle();
     void playDraw();
     void playFire(int clip);
-    std::string sfx() const { return (cur_ && cur_->unsil && !silenced_) ? "_unsil" : ""; }
+
+    std::string sfx() const {
+        return (cur_ && cur_->unsil && !silenced_) ? "_unsil" : "";
+    }
+
     uint32_t rnd() {
         rng_ ^= rng_ << 13;
         rng_ ^= rng_ >> 17;
@@ -115,11 +158,11 @@ private:
         return rng_;
     }
 
-    gw::GpuWorld* gpu_ = nullptr;
-    SDL_Renderer* r_ = nullptr;
+    gw::GpuWorld *gpu_ = nullptr;
+    SDL_Renderer *r_ = nullptr;
     std::string dir_;
     std::map<int, std::unique_ptr<Entry>> cache_;
-    Entry* cur_ = nullptr;
+    Entry *cur_ = nullptr;
     cs::Id id_ = cs::Id::None;
     int seq_ = -1;
     float frame_ = 0;

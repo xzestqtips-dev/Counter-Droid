@@ -4,34 +4,36 @@
 #include <string>
 
 namespace gfs {
-inline std::string& root() {
+inline std::string &root() {
     static std::string r;
     return r;
 }
-inline std::string& dir() {
+
+inline std::string &dir() {
     static std::string d;
     return d;
 }
 
-inline void* load(const char* path, size_t* n) {
-    const std::string& d = dir();
+inline void *load(const char *path, size_t *n) {
+    const std::string &d = dir();
     if (!d.empty() && path && *path) {
         const std::string p = path, &r = root();
         if (p.compare(0, r.size(), r) == 0 && (!r.empty() || p[0] != '/')) {
-            void* o = SDL_LoadFile((d + p.substr(r.size())).c_str(), n);
-            if (o)
+            void *o = SDL_LoadFile((d + p.substr(r.size())).c_str(), n);
+            if (o) {
                 return o;
+            }
         }
     }
     return SDL_LoadFile(path, n);
 }
 
-inline void init(const std::string& assetsRoot) {
+inline void init(const std::string &assetsRoot) {
     root() = assetsRoot;
     std::string d;
 #ifdef __ANDROID__
 
-    const char* ext = SDL_GetAndroidExternalStoragePath();
+    const char *ext = SDL_GetAndroidExternalStoragePath();
     if (ext && *ext) {
         d = std::string(ext) + "/";
         std::string media = ext;
@@ -39,16 +41,18 @@ inline void init(const std::string& assetsRoot) {
         if (k != std::string::npos) {
             media.replace(k, 14, "/Android/media/");
             const size_t e = media.rfind("/files");
-            if (e != std::string::npos && e + 6 == media.size())
+            if (e != std::string::npos && e + 6 == media.size()) {
                 media.erase(e);
+            }
             SDL_PathInfo mi;
             if (SDL_CreateDirectory(media.c_str()) && SDL_GetPathInfo(media.c_str(), &mi) &&
-                mi.type == SDL_PATHTYPE_DIRECTORY)
+                mi.type == SDL_PATHTYPE_DIRECTORY) {
                 d = media + "/";
+            }
         }
     }
 #else
-    char* pref = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    char *pref = SDL_GetPrefPath("cs16", "cs16_sdl3");
     if (pref) {
         d = std::string(pref) + "game/";
         SDL_free(pref);
@@ -58,19 +62,24 @@ inline void init(const std::string& assetsRoot) {
         SDL_Log("game folder: unavailable, using packed assets only");
         return;
     }
-    for (const char* sub : {"models", "models/player", "sound", "sprites", "touch", "resource", "gfx/env"})
+    for (const char *sub :
+         {"models", "models/player", "sound", "sprites", "touch", "resource", "gfx/env"}) {
         SDL_CreateDirectory((d + sub).c_str());
+    }
     SDL_PathInfo pi;
     if (!SDL_GetPathInfo((d + "README.txt").c_str(), &pi)) {
         static const char kReadme[] =
             "CS16 game folder\n"
             "================\n"
-            "Put files here to replace the ones inside the app. Use the SAME path and name as in the app's assets folder.\n"
-            "Anything that is not here is loaded from the app as usual. Restart the game after changing files.\n\n"
+            "Put files here to replace the ones inside the app. Use the SAME path and name as in "
+            "the app's assets folder.\n"
+            "Anything that is not here is loaded from the app as usual. Restart the game after "
+            "changing files.\n\n"
             "Examples:\n"
             "  models/v_ak47.mdl                 first-person weapon skin (v_<weapon>.mdl)\n"
             "  models/w_ak47.mdl                 weapon lying on the ground\n"
-            "  models/player/leet/leet.mdl       player model (+ leetT.mdl textures, leet01.mdl animations)\n"
+            "  models/player/leet/leet.mdl       player model (+ leetT.mdl textures, leet01.mdl "
+            "animations)\n"
             "  sprites/muzzleflash1.spr          muzzle flash\n"
             "  sound/weapons/ak47-1.wav          weapon sound\n"
             "  touch/weapon_icons/ak47.png       buy menu / touch icon\n"
@@ -84,4 +93,4 @@ inline void init(const std::string& assetsRoot) {
     dir() = d;
     SDL_Log("game folder: %s", d.c_str());
 }
-}
+} // namespace gfs

@@ -22,8 +22,8 @@ struct Placement {
     float t[3];
 };
 
-Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch,
-                    bool rightHand = true);
+Placement
+placement(cs::Id id, float pitch, float yaw, const cs::Vec3 &punch, bool rightHand = true);
 
 constexpr float kLookDownFar = 1.5f, kLookUpLower = 1.5f;
 
@@ -32,17 +32,21 @@ constexpr bool kGunIsCameraChild = true;
 struct SVert {
     float x, y, depth, u, v, shade;
 };
+
 struct STri {
     SVert v[3];
     int tex;
     float depth;
 };
 
-float focal(const View& v);
+float focal(const View &v);
 
-void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, int cull,
-             std::vector<STri>& out);
+void project(const mdl::MeshBuffer &mesh,
+             const Placement &pl,
+             const View &v,
+             int cull,
+             std::vector<STri> &out);
 
 void angleVectors(float pitch, float yaw, float roll, float f[3], float r[3], float u[3]);
 
-}
+} // namespace vm

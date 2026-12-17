@@ -14,12 +14,14 @@ struct UserCmd {
 
 class Input {
 public:
-    void handleEvent(const SDL_Event& e);
+    void handleEvent(const SDL_Event &e);
+
     void setAngles(float yaw, float pitch) {
         yaw_ = yaw;
         pitch_ = pitch;
         dyaw_ = dpitch_ = 0;
     }
+
     void addLook(float dyaw, float dpitch) {
         dyaw_ += dyaw * touchSens_;
         dpitch_ += dpitch * touchSens_ * (invertY_ ? -1.f : 1.f);
@@ -31,14 +33,16 @@ public:
         invertY_ = invertY;
     }
 
-    void setBinds(const int* keys, int n) {
+    void setBinds(const int *keys, int n) {
         leftBound_ = false;
         for (int i = 0; i < n && i < kBinds; ++i) {
             bind_[i] = keys[i];
-            if (keys[i] == bind::kMouseLeft)
+            if (keys[i] == bind::kMouseLeft) {
                 leftBound_ = true;
+            }
         }
     }
+
     UserCmd sample(float dt = 0.01f);
 
     std::vector<std::string> takeCommands() {
@@ -46,37 +50,52 @@ public:
         c.swap(cmds_);
         return c;
     }
-    bool gamepadConnected() const { return pad_ != nullptr; }
+
+    bool gamepadConnected() const {
+        return pad_ != nullptr;
+    }
+
     ~Input();
 
 private:
     void openPad(SDL_JoystickID id);
     void closePad();
-    SDL_Gamepad* pad_ = nullptr;
+    SDL_Gamepad *pad_ = nullptr;
     float axis_[SDL_GAMEPAD_AXIS_COUNT] = {};
     bool pbtn_[SDL_GAMEPAD_BUTTON_COUNT] = {};
     std::vector<std::string> cmds_;
     bool keys_[SDL_SCANCODE_COUNT] = {};
     static constexpr int kBinds = 16;
-    int bind_[kBinds] = {SDL_SCANCODE_W,      SDL_SCANCODE_S,     SDL_SCANCODE_A,
-                         SDL_SCANCODE_D,      SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL,
-                         SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E};
+    int bind_[kBinds] = {SDL_SCANCODE_W,
+                         SDL_SCANCODE_S,
+                         SDL_SCANCODE_A,
+                         SDL_SCANCODE_D,
+                         SDL_SCANCODE_SPACE,
+                         SDL_SCANCODE_LCTRL,
+                         SDL_SCANCODE_LSHIFT,
+                         SDL_SCANCODE_E};
     bool leftBound_ = false;
     bool mouse_[8] = {};
     float wheelUp_ = 0.f, wheelDn_ = 0.f;
     static constexpr float kWheelHold = 0.06f;
+
     bool held(int b) const {
         const int c = bind_[b];
-        if (c > 0 && c < SDL_SCANCODE_COUNT)
+        if (c > 0 && c < SDL_SCANCODE_COUNT) {
             return keys_[c];
-        if (c >= bind::kMouseLeft && c <= bind::kMouseX2)
+        }
+        if (c >= bind::kMouseLeft && c <= bind::kMouseX2) {
             return mouse_[c - 1000];
-        if (c == bind::kWheelUp)
+        }
+        if (c == bind::kWheelUp) {
             return wheelUp_ > 0.f;
-        if (c == bind::kWheelDown)
+        }
+        if (c == bind::kWheelDown) {
             return wheelDn_ > 0.f;
+        }
         return false;
     }
+
     float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0;
     bool fire_ = false;
     float mouseSens_ = 1.f, touchSens_ = 1.f;

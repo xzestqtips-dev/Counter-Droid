@@ -12,27 +12,38 @@
 
 class DropView {
 public:
-    ~DropView() { unload(); }
-    void init(SDL_Renderer* r, const std::string& modelDir);
+    ~DropView() {
+        unload();
+    }
+
+    void init(SDL_Renderer *r, const std::string &modelDir);
     void unload();
-    void collect(const map::Map* m, const wr::Camera& cam, const std::vector<WeaponDrop>& drops,
-                 std::vector<gw::MeshItem>& out);
-    void draw(SDL_Renderer* r, int w, int h, const map::Map* m, const wr::Camera& cam,
-              const std::vector<WeaponDrop>& drops, const wr::Framebuffer* depth = nullptr);
+    void collect(const map::Map *m,
+                 const wr::Camera &cam,
+                 const std::vector<WeaponDrop> &drops,
+                 std::vector<gw::MeshItem> &out);
+    void draw(SDL_Renderer *r,
+              int w,
+              int h,
+              const map::Map *m,
+              const wr::Camera &cam,
+              const std::vector<WeaponDrop> &drops,
+              const wr::Framebuffer *depth = nullptr);
 
 private:
     struct Kind {
         mdl::MeshBuffer mesh;
         std::vector<mdl::Texture> src;
-        std::vector<SDL_Texture*> tex;
+        std::vector<SDL_Texture *> tex;
         bool tried = false, ok = false, texDone = false;
         float halfH = 0;
     };
-    Kind& kind(cs::Id id);
-    void makeTextures(Kind& k);
-    static void axes(const WeaponDrop& d, float ax[3][3]);
-    void origin(const WeaponDrop& d, const float ax[3][3], float o[3]);
-    SDL_Renderer* r_ = nullptr;
+
+    Kind &kind(cs::Id id);
+    void makeTextures(Kind &k);
+    static void axes(const WeaponDrop &d, float ax[3][3]);
+    void origin(const WeaponDrop &d, const float ax[3][3], float o[3]);
+    SDL_Renderer *r_ = nullptr;
     std::string dir_;
     std::map<int, Kind> kinds_;
 };

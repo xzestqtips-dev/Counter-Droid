@@ -7,7 +7,7 @@
 
 namespace map {
 
-using FileReader = std::function<bool(const std::string& path, std::vector<uint8_t>& out)>;
+using FileReader = std::function<bool(const std::string &path, std::vector<uint8_t> &out)>;
 
 struct Texture {
     std::string name;
@@ -16,6 +16,7 @@ struct Texture {
     std::vector<uint8_t> rgba{255, 0, 255, 255};
     bool masked = false;
 };
+
 struct Tri {
     float p[3][3];
     float uv[3][2];
@@ -30,13 +31,14 @@ struct TriLM {
     int w, h;
     uint32_t off;
 };
+
 struct Spawn {
     float origin[3];
     float yaw;
     bool ct;
 };
 
-uint32_t buildLightFrames(const std::vector<Tri>& tris, std::vector<TriLM>& out);
+uint32_t buildLightFrames(const std::vector<Tri> &tris, std::vector<TriLM> &out);
 
 struct Sun {
     bool declared = false;
@@ -47,34 +49,94 @@ struct Sun {
 
 class Map {
 public:
-    bool load(const std::string& dir, const std::string& name, std::string* err = nullptr,
-              const FileReader& rd = FileReader());
-    const std::string& name() const { return name_; }
-    const std::vector<Tri>& tris() const { return tris_; }
-    const std::vector<Texture>& textures() const { return textures_; }
+    bool load(const std::string &dir,
+              const std::string &name,
+              std::string *err = nullptr,
+              const FileReader &rd = FileReader());
+
+    const std::string &name() const {
+        return name_;
+    }
+
+    const std::vector<Tri> &tris() const {
+        return tris_;
+    }
+
+    const std::vector<Texture> &textures() const {
+        return textures_;
+    }
+
     char surfaceOf(int tex) const {
         return tex >= 0 && tex < int(textures_.size()) ? textures_[size_t(tex)].surf : 'C';
     }
-    const std::vector<Spawn>& spawns() const { return spawns_; }
+
+    const std::vector<Spawn> &spawns() const {
+        return spawns_;
+    }
+
     struct Volume {
         float mn[3], mx[3];
     };
-    const std::vector<Volume>& waterVolumes() const { return water_; }
-    const std::vector<Volume>& ladderVolumes() const { return ladders_; }
-    const float* mins() const { return mins_; }
-    const float* maxs() const { return maxs_; }
-    const uint8_t* sky() const { return sky_; }
-    float scale() const { return scale_; }
-    const Sun& sun() const { return sun_; }
 
-    const std::vector<uint8_t>& navData() const { return navData_; }
-    float navScale() const { return navScale_; }
-    const float* navOffset() const { return navOff_; }
-    const std::vector<TriLM>& lmFrames() const { return lm_; }
-    const uint8_t* lmData() const { return lmRgb_.empty() ? nullptr : lmRgb_.data(); }
-    bool hasLightmaps() const { return !lmRgb_.empty(); }
-    bool lightmapStale() const { return lmStale_; }
-    int missingTextures() const { return missing_; }
+    const std::vector<Volume> &waterVolumes() const {
+        return water_;
+    }
+
+    const std::vector<Volume> &ladderVolumes() const {
+        return ladders_;
+    }
+
+    const float *mins() const {
+        return mins_;
+    }
+
+    const float *maxs() const {
+        return maxs_;
+    }
+
+    const uint8_t *sky() const {
+        return sky_;
+    }
+
+    float scale() const {
+        return scale_;
+    }
+
+    const Sun &sun() const {
+        return sun_;
+    }
+
+    const std::vector<uint8_t> &navData() const {
+        return navData_;
+    }
+
+    float navScale() const {
+        return navScale_;
+    }
+
+    const float *navOffset() const {
+        return navOff_;
+    }
+
+    const std::vector<TriLM> &lmFrames() const {
+        return lm_;
+    }
+
+    const uint8_t *lmData() const {
+        return lmRgb_.empty() ? nullptr : lmRgb_.data();
+    }
+
+    bool hasLightmaps() const {
+        return !lmRgb_.empty();
+    }
+
+    bool lightmapStale() const {
+        return lmStale_;
+    }
+
+    int missingTextures() const {
+        return missing_;
+    }
 
 private:
     std::string name_;
@@ -93,4 +155,4 @@ private:
     bool lmStale_ = false;
 };
 
-}
+} // namespace map

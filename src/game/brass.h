@@ -24,7 +24,8 @@ constexpr int kMax = 64;
 struct Hit {
     float fraction = 1.f, endpos[3] = {}, normal[3] = {};
 };
-using TraceFn = std::function<bool(const float from[3], const float to[3], Hit& out)>;
+
+using TraceFn = std::function<bool(const float from[3], const float to[3], Hit &out)>;
 
 struct Casing {
     Shell type = Shell::None;
@@ -42,17 +43,29 @@ struct Bounce {
 
 class Sim {
 public:
-    void setSeed(uint32_t s) { rng_ = s ? s : 1u; }
+    void setSeed(uint32_t s) {
+        rng_ = s ? s : 1u;
+    }
 
-    void eject(Shell type, const float port[3], const float playerVel[3], const float fwd[3],
-               const float right[3], const float up[3], float yaw);
+    void eject(Shell type,
+               const float port[3],
+               const float playerVel[3],
+               const float fwd[3],
+               const float right[3],
+               const float up[3],
+               float yaw);
     void spawn(Shell type, const float pos[3], const float vel[3], float yaw);
-    void update(float dt, const TraceFn& trace);
+    void update(float dt, const TraceFn &trace);
+
     void clear() {
         c_.clear();
         bounces_.clear();
     }
-    const std::vector<Casing>& casings() const { return c_; }
+
+    const std::vector<Casing> &casings() const {
+        return c_;
+    }
+
     std::vector<Bounce> takeBounces() {
         std::vector<Bounce> b;
         b.swap(bounces_);
@@ -66,10 +79,11 @@ private:
         rng_ ^= rng_ << 5;
         return lo + (hi - lo) * (rng_ & 0xFFFFFFu) / float(0x1000000);
     }
-    void step(Casing& c, float h, const TraceFn& trace);
+
+    void step(Casing &c, float h, const TraceFn &trace);
     std::vector<Casing> c_;
     std::vector<Bounce> bounces_;
     uint32_t rng_ = 0xB1A55u;
 };
 
-}
+} // namespace brass

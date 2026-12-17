@@ -3,33 +3,41 @@
 #include <cstring>
 
 namespace json {
-const Value* Value::get(const char* key) const {
-    if (type != Object)
+const Value *Value::get(const char *key) const {
+    if (type != Object) {
         return nullptr;
-    for (const auto& kv : obj)
-        if (kv.first == key)
+    }
+    for (const auto &kv : obj) {
+        if (kv.first == key) {
             return &kv.second;
+        }
+    }
     return nullptr;
 }
 
 namespace {
 struct P {
-    const char* s;
-    const char* e;
+    const char *s;
+    const char *e;
     std::string err;
+
     void ws() {
-        while (s < e && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r'))
+        while (s < e && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r')) {
             ++s;
+        }
     }
-    bool fail(const char* m) {
-        if (err.empty())
+
+    bool fail(const char *m) {
+        if (err.empty()) {
             err = m;
+        }
         return false;
     }
-    static void utf8(std::string& o, unsigned c) {
-        if (c < 0x80)
+
+    static void utf8(std::string &o, unsigned c) {
+        if (c < 0x80) {
             o += char(c);
-        else if (c < 0x800) {
+        } else if (c < 0x800) {
             o += char(0xC0 | (c >> 6));
             o += char(0x80 | (c & 63));
         } else if (c < 0x10000) {
@@ -43,25 +51,29 @@ struct P {
             o += char(0x80 | (c & 63));
         }
     }
-    bool hex4(unsigned& c) {
-        if (e - s < 4)
+
+    bool hex4(unsigned &c) {
+        if (e - s < 4) {
             return fail("bad \\u escape");
+        }
         c = 0;
         for (int i = 0; i < 4; ++i) {
             char h = *s++;
             c <<= 4;
-            if (h >= '0' && h <= '9')
+            if (h >= '0' && h <= '9') {
                 c |= h - '0';
-            else if (h >= 'a' && h <= 'f')
+            } else if (h >= 'a' && h <= 'f') {
                 c |= h - 'a' + 10;
-            else if (h >= 'A' && h <= 'F')
+            } else if (h >= 'A' && h <= 'F') {
                 c |= h - 'A' + 10;
-            else
+            } else {
                 return fail("bad \\u escape");
+            }
         }
         return true;
     }
-    bool str(std::string& o) {
+
+    bool str(std::string &o) {
         ++s;
         while (s < e && *s != '"') {
             char c = *s++;
@@ -69,8 +81,9 @@ struct P {
                 o += c;
                 continue;
             }
-            if (s >= e)
+            if (s >= e) {
                 return fail("bad escape");
+            }
             char x = *s++;
             switch (x) {
             case '"':
@@ -99,13 +112,15 @@ struct P {
                 break;
             case 'u': {
                 unsigned c1;
-                if (!hex4(c1))
+                if (!hex4(c1)) {
                     return false;
+                }
                 if (c1 >= 0xD800 && c1 < 0xDC00 && e - s >= 6 && s[0] == '\\' && s[1] == 'u') {
                     s += 2;
                     unsigned c2;
-                    if (!hex4(c2))
+                    if (!hex4(c2)) {
                         return false;
+                    }
                     c1 = 0x10000 + ((c1 - 0xD800) << 10) + (c2 - 0xDC00);
                 }
                 utf8(o, c1);
@@ -115,17 +130,21 @@ struct P {
                 return fail("bad escape");
             }
         }
-        if (s >= e)
+        if (s >= e) {
             return fail("unterminated string");
+        }
         ++s;
         return true;
     }
-    bool value(Value& v, int depth) {
-        if (depth > 64)
+
+    bool value(Value &v, int depth) {
+        if (depth > 64) {
             return fail("nesting too deep");
+        }
         ws();
-        if (s >= e)
+        if (s >= e) {
             return fail("unexpected end");
+        }
         char c = *s;
         if (c == '{') {
             v.type = Value::Object;
@@ -137,18 +156,22 @@ struct P {
             }
             for (;;) {
                 ws();
-                if (s >= e || *s != '"')
+                if (s >= e || *s != '"') {
                     return fail("expected key");
+                }
                 std::string k;
-                if (!str(k))
+                if (!str(k)) {
                     return false;
+                }
                 ws();
-                if (s >= e || *s != ':')
+                if (s >= e || *s != ':') {
                     return fail("expected ':'");
+                }
                 ++s;
                 v.obj.emplace_back(std::move(k), Value());
-                if (!value(v.obj.back().second, depth + 1))
+                if (!value(v.obj.back().second, depth + 1)) {
                     return false;
+                }
                 ws();
                 if (s < e && *s == ',') {
                     ++s;
@@ -171,8 +194,9 @@ struct P {
             }
             for (;;) {
                 v.arr.emplace_back();
-                if (!value(v.arr.back(), depth + 1))
+                if (!value(v.arr.back(), depth + 1)) {
                     return false;
+                }
                 ws();
                 if (s < e && *s == ',') {
                     ++s;
@@ -189,7 +213,7 @@ struct P {
             v.type = Value::String;
             return str(v.str);
         }
-        auto lit = [&](const char* w) {
+        auto lit = [&](const char *w) {
             size_t n = std::strlen(w);
             if (size_t(e - s) >= n && !std::memcmp(s, w, n)) {
                 s += n;
@@ -214,32 +238,36 @@ struct P {
         if (c == '-' || (c >= '0' && c <= '9')) {
             char buf[64];
             size_t n = 0;
-            while (s < e && n < 63 && (std::strchr("+-.eE", *s) || (*s >= '0' && *s <= '9')))
+            while (s < e && n < 63 && (std::strchr("+-.eE", *s) || (*s >= '0' && *s <= '9'))) {
                 buf[n++] = *s++;
+            }
             buf[n] = 0;
-            char* end = nullptr;
+            char *end = nullptr;
             v.num = std::strtod(buf, &end);
-            if (end != buf + n)
+            if (end != buf + n) {
                 return fail("bad number");
+            }
             v.type = Value::Number;
             return true;
         }
         return fail("unexpected character");
     }
 };
-}
+} // namespace
 
-bool parse(const char* text, size_t len, Value& out, std::string* err) {
+bool parse(const char *text, size_t len, Value &out, std::string *err) {
     P p{text, text + len, {}};
     out = Value();
     bool ok = p.value(out, 0);
     if (ok) {
         p.ws();
-        if (p.s != p.e)
+        if (p.s != p.e) {
             ok = p.fail("trailing data");
+        }
     }
-    if (!ok && err)
+    if (!ok && err) {
         *err = "json: " + p.err;
+    }
     return ok;
 }
-}
+} // namespace json

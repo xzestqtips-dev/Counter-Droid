@@ -7,18 +7,23 @@ namespace gm {
 
 enum class Mode { Classic = 0, Deathmatch = 1, TeamDeathmatch = 2, LastManStanding = 3, Vip = 4 };
 constexpr int kNumModes = 5;
+
 inline Mode modeFromIndex(int i) {
     return i >= 0 && i < kNumModes ? Mode(i) : Mode::Classic;
 }
+
 inline bool isFfa(Mode m) {
     return m == Mode::Deathmatch || m == Mode::LastManStanding;
 }
+
 inline bool roundBased(Mode m) {
     return m == Mode::Classic || m == Mode::Vip || m == Mode::LastManStanding;
 }
+
 inline bool respawning(Mode m) {
     return m == Mode::Deathmatch || m == Mode::TeamDeathmatch;
 }
+
 inline bool teamSized(Mode m) {
     return !isFfa(m);
 }
@@ -42,7 +47,10 @@ struct Config {
     bool friendlyFire = false;
     bool botKnivesOnly = false;
 
-    int bots() const { return teamSized(mode) ? 2 * perTeam - 1 : dmPlayers - 1; }
+    int bots() const {
+        return teamSized(mode) ? 2 * perTeam - 1 : dmPlayers - 1;
+    }
+
     void clamp() {
         perTeam = perTeam < 1 ? 1 : (perTeam > kMaxPerTeam ? kMaxPerTeam : perTeam);
         dmPlayers = dmPlayers < 2 ? 2 : (dmPlayers > kMaxDmPlayers ? kMaxDmPlayers : dmPlayers);
@@ -60,6 +68,7 @@ enum Opt {
     OptBotKnives,
     kNumOptions
 };
+
 constexpr float kRoundTimes[] = {60.f, 90.f, 115.f, 150.f, 180.f, 300.f};
 constexpr float kFreezeTimes[] = {0.f, 3.f, 5.f, 10.f, 15.f, 20.f};
 constexpr int kWinRounds[] = {3, 5, 8, 10, 16};
@@ -86,12 +95,19 @@ inline int optionCount(int i) {
         return 2;
     }
 }
-inline const char* optionName(int i) {
-    static const char* const n[kNumOptions] = {"Round time",    "Freeze time",    "Rounds to win",
-                                               "Frag limit",    "Time limit",     "Start money",
-                                               "Friendly fire", "Bot knives only"};
+
+inline const char *optionName(int i) {
+    static const char *const n[kNumOptions] = {"Round time",
+                                               "Freeze time",
+                                               "Rounds to win",
+                                               "Frag limit",
+                                               "Time limit",
+                                               "Start money",
+                                               "Friendly fire",
+                                               "Bot knives only"};
     return n[i < 0 ? 0 : (i >= kNumOptions ? kNumOptions - 1 : i)];
 }
+
 inline std::string optionValue(int i, int idx) {
     const int n = optionCount(i);
     idx = idx < 0 ? 0 : (idx >= n ? n - 1 : idx);
@@ -122,7 +138,8 @@ inline std::string optionValue(int i, int idx) {
     }
     return b;
 }
-inline void applyOptions(Config& c, const int* o) {
+
+inline void applyOptions(Config &c, const int *o) {
     auto at = [&](int i) {
         const int n = optionCount(i);
         return o[i] < 0 ? 0 : (o[i] >= n ? n - 1 : o[i]);
@@ -137,7 +154,7 @@ inline void applyOptions(Config& c, const int* o) {
     c.botKnivesOnly = at(OptBotKnives) != 0;
 }
 
-inline const char* name(Mode m) {
+inline const char *name(Mode m) {
     switch (m) {
     case Mode::Classic:
         return "Classic";
@@ -153,4 +170,4 @@ inline const char* name(Mode m) {
     return "Classic";
 }
 
-}
+} // namespace gm

@@ -6,7 +6,7 @@
 #include "render/sprite.h"
 
 struct GameHud {
-    SDL_Texture* tex = nullptr;
+    SDL_Texture *tex = nullptr;
     float roundTime = 0.f, k = 1.f, stretch = 1.f;
 
     bool showMoney = true;
@@ -14,32 +14,36 @@ struct GameHud {
 
     int last[4] = {-1, -1, -1, -1};
     float fade[4] = {};
+
     void tint(int a, bool red = false) {
         SDL_SetTextureColorMod(tex, Uint8(255 * a / 255), Uint8((red ? 0 : 160) * a / 255), 0);
         cur = a;
     }
+
     int cur = 100;
 
-    void init(SDL_Renderer* r, const std::string& assets) {
+    void init(SDL_Renderer *r, const std::string &assets) {
         spr::Sprite s;
         std::string err;
         if (!s.load(assets + "sprites/640hud7.spr", &err) || s.frames.empty()) {
             SDL_Log("hud: %s", err.c_str());
             return;
         }
-        const spr::Frame& f = s.frames[0];
+        const spr::Frame &f = s.frames[0];
         tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, f.w, f.h);
-        if (!tex)
+        if (!tex) {
             return;
+        }
         SDL_UpdateTexture(tex, nullptr, f.rgba.data(), f.w * 4);
         SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
     }
-    void blit(SDL_Renderer* r, float sx, float sy, float sw, float sh, float x, float y) {
+
+    void blit(SDL_Renderer *r, float sx, float sy, float sw, float sh, float x, float y) {
         const SDL_FRect s{sx, sy, sw, sh}, d{x * k * stretch, y * k, sw * k * stretch, sh * k};
         SDL_RenderTexture(r, tex, &s, &d);
     }
 
-    void number(SDL_Renderer* r, int v, float xr, float y, int minDigits = 1) {
+    void number(SDL_Renderer *r, int v, float xr, float y, int minDigits = 1) {
         static const float nx[10] = {0, 23, 47, 70, 95, 119, 144, 169, 192, 216};
         v = std::max(0, v);
         for (int n = 0; n < minDigits || v > 0; ++n, v /= 10) {
@@ -48,18 +52,28 @@ struct GameHud {
         }
     }
 
-    void draw(SDL_Renderer* r, int w, int h, float dt, int health, int armor, bool helmet,
-              int money, int clip, int reserve) {
-        if (!tex)
+    void draw(SDL_Renderer *r,
+              int w,
+              int h,
+              float dt,
+              int health,
+              int armor,
+              bool helmet,
+              int money,
+              int clip,
+              int reserve) {
+        if (!tex) {
             return;
+        }
         k = float(h) / 480.f;
         const float W = float(w) / (k * stretch), y = 443.f;
         const int now[4] = {health, armor, money, clip};
         const float len[4] = {5.f, 5.f, 5.f, 10.f};
         for (int i = 0; i < 4; ++i) {
             fade[i] = std::max(0.f, fade[i] - dt);
-            if (last[i] != -1 && now[i] != last[i])
+            if (last[i] != -1 && now[i] != last[i]) {
                 fade[i] = len[i];
+            }
             last[i] = now[i];
         }
         const int hpA = health <= 15 ? 255 : 100 + int(fade[0] / 5.f * 128.f);
@@ -68,10 +82,11 @@ struct GameHud {
         number(r, health, 98, y);
         tint(100 + int(fade[1] / 5.f * 128.f));
         const float ax = W * .2f;
-        if (helmet)
+        if (helmet) {
             blit(r, armor > 0 ? 0.f : 24.f, 124, 24, 24, ax, y);
-        else
+        } else {
             blit(r, armor > 0 ? 0.f : 24.f, 25, 24, 24, ax, y);
+        }
         number(r, armor, ax + 88, y);
         if (showClock) {
             tint(100);
@@ -100,9 +115,11 @@ struct GameHud {
             number(r, reserve, W - 10, y);
         }
     }
+
     void shutdown() {
-        if (tex)
+        if (tex) {
             SDL_DestroyTexture(tex);
+        }
         tex = nullptr;
     }
 };

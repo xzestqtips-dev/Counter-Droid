@@ -20,42 +20,50 @@ static constexpr float kBodyBoxPad = 0.5f;
 static constexpr float kBroadPadXY = 14.f;
 static constexpr float kBroadPadZ = 6.f;
 
-void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
+void Game::init(const std::string &assets, const std::string &mapName, bool debugLoadout) {
     std::string err;
     hasMap_ =
         !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     loadHitboxes(assets);
     {
         size_t n = 0;
-        void* d = gfs::load((assets + "botm.cfg").c_str(), &n);
+        void *d = gfs::load((assets + "botm.cfg").c_str(), &n);
         if (d) {
-            const int k = bots_.loadNames(std::string(static_cast<const char*>(d), n));
+            const int k = bots_.loadNames(std::string(static_cast<const char *>(d), n));
             SDL_free(d);
             SDL_Log("botm.cfg: %d bot names", k);
-        } else
+        } else {
             SDL_Log("botm.cfg not found, using built-in bot names");
+        }
     }
     world_.boxes.clear();
     world_.mesh.clear();
     if (hasMap_) {
-        for (const map::Tri& t : map_.tris())
-            if (t.solid)
+        for (const map::Tri &t : map_.tris()) {
+            if (t.solid) {
                 world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
+            }
+        }
         world_.mesh.build();
         world_.waterVols.clear();
         world_.ladderVols.clear();
-        for (const map::Map::Volume& v : map_.waterVolumes())
+        for (const map::Map::Volume &v : map_.waterVolumes()) {
             world_.waterVols.push_back(
                 Box{{v.mn[0], v.mn[1], v.mn[2]}, {v.mx[0], v.mx[1], v.mx[2]}});
-        for (const map::Map::Volume& v : map_.ladderVolumes())
+        }
+        for (const map::Map::Volume &v : map_.ladderVolumes()) {
             world_.ladderVols.push_back(
                 Box{{v.mn[0], v.mn[1], v.mn[2]}, {v.mx[0], v.mx[1], v.mx[2]}});
-        SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(),
+        }
+        SDL_Log("map %s: %zu triangles, %zu spawns",
+                mapName.c_str(),
+                map_.tris().size(),
                 map_.spawns().size());
     } else {
-        if (!mapName.empty())
-            SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(),
-                    err.c_str());
+        if (!mapName.empty()) {
+            SDL_Log(
+                "map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());
+        }
         world_.buildTestLevel();
     }
     startNavPrebuild();
@@ -73,12 +81,13 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
     if (debugLoadout) {
         arsenal_.give(cs::Id::USP);
         arsenal_.give(cs::Id::AK47);
-    } else
+    } else {
         giveDefaultPistol();
+    }
     tick(UserCmd{}, 0.01f);
 }
 
-bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) const {
+bool Game::traceRay(const cs::Vec3 &a, const cs::Vec3 &b, cs::TraceHit &out) const {
     const float s[3] = {a.x, a.y, a.z}, e[3] = {b.x, b.y, b.z}, z[3] = {0, 0, 0};
     SweepResult r = sweepWorld(world_, s, e, z, z);
     const bool worldHit = r.hit || r.startsolid;
@@ -90,28 +99,32 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
     float bestZ = 0;
     float bestLo = 0, bestHi = 1;
     int bestGroup = -1;
-    auto slab = [&](const float* mn, const float* mx, float& tin) {
+    auto slab = [&](const float *mn, const float *mx, float &tin) {
         tin = 0.f;
         float tout = 1.f;
         for (int i = 0; i < 3; ++i) {
             if (std::fabs(d[i]) < 1e-9f) {
-                if (s[i] < mn[i] || s[i] > mx[i])
+                if (s[i] < mn[i] || s[i] > mx[i]) {
                     return false;
+                }
                 continue;
             }
             float t1 = (mn[i] - s[i]) / d[i], t2 = (mx[i] - s[i]) / d[i];
-            if (t1 > t2)
+            if (t1 > t2) {
                 std::swap(t1, t2);
+            }
             tin = std::max(tin, t1);
             tout = std::min(tout, t2);
-            if (tin > tout)
+            if (tin > tout) {
                 return false;
+            }
         }
         return true;
     };
-    for (const ActorBox& ab : world_.actors) {
-        if (ab.id == shooter_ || ab.box.mn[2] < -1e5f)
+    for (const ActorBox &ab : world_.actors) {
+        if (ab.id == shooter_ || ab.box.mn[2] < -1e5f) {
             continue;
+        }
         float tin;
         float bmn[3] = {ab.box.mn[0], ab.box.mn[1], ab.box.mn[2]},
               bmx[3] = {ab.box.mx[0], ab.box.mx[1], ab.box.mx[2]};
@@ -124,19 +137,23 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
         }
         float pmn[3] = {bmn[0] - kBroadPadXY, bmn[1] - kBroadPadXY, bmn[2] - kBroadPadZ},
               pmx[3] = {bmx[0] + kBroadPadXY, bmx[1] + kBroadPadXY, bmx[2] + kBroadPadZ};
-        if (!slab(pmn, pmx, tin) || tin >= bestT)
+        if (!slab(pmn, pmx, tin) || tin >= bestT) {
             continue;
+        }
         int grp = -1;
         float ht = tin;
         const int hb = actorHitboxes(ab, s, e, ht, grp);
-        if (hb == 0)
+        if (hb == 0) {
             continue;
+        }
         if (hb > 0) {
-            if (ht >= bestT)
+            if (ht >= bestT) {
                 continue;
+            }
             tin = ht;
-        } else if (!slab(bmn, bmx, tin) || tin >= bestT)
-            continue;  // no hitboxes: plain hull test
+        } else if (!slab(bmn, bmx, tin) || tin >= bestT) {
+            continue; // no hitboxes: plain hull test
+        }
         bestT = tin;
         bestId = ab.id;
         bestLo = ab.box.mn[2];
@@ -144,14 +161,16 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
         bestGroup = hb > 0 ? grp : -1;
     }
     for (int i = 0; i < int(targets_.size()); ++i) {
-        const Target& t = targets_[i];
-        if (t.health <= 0)
+        const Target &t = targets_[i];
+        if (t.health <= 0) {
             continue;
+        }
         const float mn[3] = {t.pos[0] - 16, t.pos[1] - 16, t.pos[2] - 36},
                     mx[3] = {t.pos[0] + 16, t.pos[1] + 16, t.pos[2] + 36};
         float tin;
-        if (!slab(mn, mx, tin) || tin >= bestT)
+        if (!slab(mn, mx, tin) || tin >= bestT) {
             continue;
+        }
         bestT = tin;
         bestId = kTargetBase + i;
         bestLo = mn[2];
@@ -172,8 +191,9 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
         out.solidBsp = false;
         return true;
     }
-    if (!worldHit)
+    if (!worldHit) {
         return false;
+    }
     out = cs::TraceHit{};
     out.fraction = r.startsolid ? 0.f : r.fraction;
     out.endPos = {r.endpos[0], r.endpos[1], r.endpos[2]};
@@ -184,7 +204,7 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
     return true;
 }
 
-void Game::loadHitboxes(const std::string& assets) {
+void Game::loadHitboxes(const std::string &assets) {
     hbReady_ = false;
     hbStand_.clear();
     hbDuck_.clear();
@@ -205,17 +225,19 @@ void Game::loadHitboxes(const std::string& assets) {
     SDL_Log("hitboxes: %zu boxes from leet.mdl", hbModel_.hitboxes().size());
 }
 
-int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], float& t,
-                        int& group) const {
-    if (!hbReady_)
+int Game::actorHitboxes(
+    const ActorBox &ab, const float s[3], const float e[3], float &t, int &group) const {
+    if (!hbReady_) {
         return -1;
+    }
     float yaw;
-    if (ab.id == kActorPlayer)
+    if (ab.id == kActorPlayer) {
         yaw = player_.yaw;
-    else if (const bot::Bot* b = bots_.byId(ab.id))
+    } else if (const bot::Bot *b = bots_.byId(ab.id)) {
         yaw = b->yaw;
-    else
+    } else {
         return -1;
+    }
     const bool duck = ab.box.mx[2] - ab.box.mn[2] < 54.f;
     float ox = (ab.box.mn[0] + ab.box.mx[0]) * .5f, oy = (ab.box.mn[1] + ab.box.mx[1]) * .5f,
           oz = (ab.box.mn[2] + ab.box.mx[2]) * .5f;
@@ -226,7 +248,7 @@ int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], 
         yaw = xf->second.yaw;
     }
     const float k = 0.0174532925f, c = std::cos(yaw * k), sn = std::sin(yaw * k);
-    auto toModel = [&](const float* p, float* o) {
+    auto toModel = [&](const float *p, float *o) {
         const float dx = p[0] - ox, dy = p[1] - oy;
         o[0] = dx * c + dy * sn;
         o[1] = -dx * sn + dy * c;
@@ -238,10 +260,11 @@ int Game::actorHitboxes(const ActorBox& ab, const float s[3], const float e[3], 
     float tt = 0.f;
     int g = 0;
     const auto ap = actorPose_.find(ab.id);
-    const std::vector<mdl::Mat34>& pose =
+    const std::vector<mdl::Mat34> &pose =
         (ap != actorPose_.end() && !ap->second.empty()) ? ap->second : (duck ? hbDuck_ : hbStand_);
-    if (!hbModel_.traceHitboxes(pose, ms, me, tt, &g, nullptr, kHeadBoxPad, kBodyBoxPad, true))
+    if (!hbModel_.traceHitboxes(pose, ms, me, tt, &g, nullptr, kHeadBoxPad, kBodyBoxPad, true)) {
         return 0;
+    }
     t = tt;
     group = g;
     return 1;
@@ -251,20 +274,24 @@ int Game::hitgroupAt(float f) {
     return f > 0.82f ? 1 : f > 0.60f ? 2 : f > 0.42f ? 3 : 6;
 }
 
-void Game::addImpactDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceHit& h) {
-    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f)
+void Game::addImpactDecal(const cs::Vec3 &a, const cs::Vec3 &b, const cs::TraceHit &h) {
+    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f) {
         return;
+    }
     const float nl =
         std::sqrt(h.normal.x * h.normal.x + h.normal.y * h.normal.y + h.normal.z * h.normal.z);
-    if (nl < 0.5f)
+    if (nl < 0.5f) {
         return;
+    }
     float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const float dl = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (dl < 1e-4f)
+    if (dl < 1e-4f) {
         return;
+    }
     const float nx = h.normal.x / nl, ny = h.normal.y / nl, nz = h.normal.z / nl;
-    if ((nx * dx + ny * dy + nz * dz) / dl > -0.02f)
+    if ((nx * dx + ny * dy + nz * dz) / dl > -0.02f) {
         return;
+    }
     const float pos[3] = {h.endPos.x, h.endPos.y, h.endPos.z}, n[3] = {nx, ny, nz};
     pushDecal(pos, n, true);
     if (sndNext() % 5u < 2u) {
@@ -272,7 +299,11 @@ void Game::addImpactDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceH
         const bool metal = surf == 'M' || surf == 'V' || surf == 'G';
         queueWorldSound(std::string(metal ? "weapons/ric_metal-" : "weapons/ric_conc-") +
                             (sndNext() & 1u ? "1" : "2") + ".wav",
-                        pos, 0.9f, 1.f, 0.96f + float(sndNext() % 16u) / 100.f, false);
+                        pos,
+                        0.9f,
+                        1.f,
+                        0.96f + float(sndNext() % 16u) / 100.f,
+                        false);
     }
 }
 
@@ -290,11 +321,13 @@ void Game::pushDecal(const float pos[3], const float n[3], bool withPuff) {
     }
     d.variant = int(rnd() % decal::kGunshotVariants);
     d.roll = float(rnd() & 0xFFFF) * (6.2831853f / 65536.f);
-    if (decals_.size() >= size_t(decal::kMaxInstances))
+    if (decals_.size() >= size_t(decal::kMaxInstances)) {
         decals_.erase(decals_.begin());
+    }
     decals_.push_back(d);
-    if (!withPuff)
+    if (!withPuff) {
         return;
+    }
     puff::Instance p;
     for (int i = 0; i < 3; ++i) {
         p.pos[i] = d.pos[i] + d.n[i] * puff::kPushOut;
@@ -303,8 +336,9 @@ void Game::pushDecal(const float pos[3], const float n[3], bool withPuff) {
     p.vel[2] += puff::kRise;
     p.age = 0;
     p.variant = int(rnd() % puff::kVariants);
-    if (puffs_.size() >= size_t(puff::kMaxInstances))
+    if (puffs_.size() >= size_t(puff::kMaxInstances)) {
         puffs_.erase(puffs_.begin());
+    }
     puffs_.push_back(p);
 }
 
@@ -324,17 +358,20 @@ void Game::pushBloodDecal(const float pos[3], const float n[3]) {
     }
     d.variant = decal::kGunshotVariants + int(r1 % decal::kBloodVariants);
     d.roll = float(r2 & 0xFFFF) * (6.2831853f / 65536.f);
-    if (decals_.size() >= size_t(decal::kMaxInstances))
+    if (decals_.size() >= size_t(decal::kMaxInstances)) {
         decals_.erase(decals_.begin());
+    }
     decals_.push_back(d);
 }
 
-void Game::bleedOntoWorld(const cs::Vec3& at, const cs::Vec3& dir, float dmg) {
-    if (dmg <= 0.f)
+void Game::bleedOntoWorld(const cs::Vec3 &at, const cs::Vec3 &dir, float dmg) {
+    if (dmg <= 0.f) {
         return;
+    }
     const float dl = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-    if (dl < 1e-4f)
+    if (dl < 1e-4f) {
         return;
+    }
     const float ux = dir.x / dl, uy = dir.y / dl, uz = dir.z / dl;
     const float noise = dmg < 10.f ? 0.1f : dmg < 25.f ? 0.2f : 0.3f;
     const int count = dmg < 10.f ? 1 : dmg < 25.f ? 2 : 4;
@@ -350,42 +387,50 @@ void Game::bleedOntoWorld(const cs::Vec3& at, const cs::Vec3& dir, float dmg) {
                     e[3] = {at.x + v[0] * 172.f, at.y + v[1] * 172.f, at.z + v[2] * 172.f},
                     z[3] = {0, 0, 0};
         const SweepResult r = sweepWorld(world_, s, e, z, z);
-        if (!r.hit || r.startsolid || r.fraction <= 0.f || r.fraction >= 1.f)
+        if (!r.hit || r.startsolid || r.fraction <= 0.f || r.fraction >= 1.f) {
             continue;
+        }
         const float nl = std::sqrt(r.normal[0] * r.normal[0] + r.normal[1] * r.normal[1] +
                                    r.normal[2] * r.normal[2]);
-        if (nl < 0.5f)
+        if (nl < 0.5f) {
             continue;
+        }
         const float n[3] = {r.normal[0] / nl, r.normal[1] / nl, r.normal[2] / nl};
-        if (n[0] * v[0] + n[1] * v[1] + n[2] * v[2] >= -0.02f)
+        if (n[0] * v[0] + n[1] * v[1] + n[2] * v[2] >= -0.02f) {
             continue;
+        }
         pushBloodDecal(r.endpos, n);
     }
 }
 
-bool Game::addExitDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceHit& h) {
-    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f)
+bool Game::addExitDecal(const cs::Vec3 &a, const cs::Vec3 &b, const cs::TraceHit &h) {
+    if (h.entity >= 0 || h.fraction <= 0.f || h.fraction >= 1.f) {
         return false;
+    }
     const float nl =
         std::sqrt(h.normal.x * h.normal.x + h.normal.y * h.normal.y + h.normal.z * h.normal.z);
     float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const float dl = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (nl < 0.5f || dl < 1e-4f)
+    if (nl < 0.5f || dl < 1e-4f) {
         return false;
+    }
     const float n[3] = {h.normal.x / nl, h.normal.y / nl, h.normal.z / nl};
-    if ((n[0] * dx + n[1] * dy + n[2] * dz) / dl < 0.02f)
+    if ((n[0] * dx + n[1] * dy + n[2] * dz) / dl < 0.02f) {
         return false;
+    }
     const float pos[3] = {h.endPos.x, h.endPos.y, h.endPos.z};
     pushDecal(pos, n, false);
     return true;
 }
 
-void Game::addPenetrationExit(const cs::Vec3& entry, const cs::Vec3& entryNormal,
-                              const cs::Vec3& resume) {
+void Game::addPenetrationExit(const cs::Vec3 &entry,
+                              const cs::Vec3 &entryNormal,
+                              const cs::Vec3 &resume) {
     float dx = resume.x - entry.x, dy = resume.y - entry.y, dz = resume.z - entry.z;
     const float dl = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (dl < 1e-3f)
+    if (dl < 1e-3f) {
         return;
+    }
     dx /= dl;
     dy /= dl;
     dz /= dl;
@@ -407,10 +452,11 @@ void Game::addPenetrationExit(const cs::Vec3& entry, const cs::Vec3& entryNormal
         }
     }
     cs::TraceHit probe;
-    if (traceRay(resume, {resume.x + dx * 0.5f, resume.y + dy * 0.5f, resume.z + dz * 0.5f},
-                 probe) &&
-        probe.fraction <= 0.f)
+    if (traceRay(
+            resume, {resume.x + dx * 0.5f, resume.y + dy * 0.5f, resume.z + dz * 0.5f}, probe) &&
+        probe.fraction <= 0.f) {
         return;
+    }
     const float n[3] = {-entryNormal.x, -entryNormal.y, -entryNormal.z},
                 pos[3] = {entry.x, entry.y, entry.z};
     pushDecal(pos, n, false);
@@ -451,29 +497,34 @@ float armorRatio(cs::Id id) {
         return 1.0f;
     }
 }
-}
+} // namespace
 
 bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weapon) {
-    bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
-    bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
-    if (victim == kActorPlayer ? dead_ : (!vb || !vb->alive))
+    bot::Bot *vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
+    bot::Bot *ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
+    if (victim == kActorPlayer ? dead_ : (!vb || !vb->alive)) {
         return false;
+    }
     const bool vct = victim == kActorPlayer ? ct_ : vb->ct;
     const bool act = attacker == kActorPlayer ? ct_ : (ab ? ab->ct : !vct);
-    if (attacker != victim && vct == act && !freeForAll() && !(active_ && cfg_.friendlyFire))
+    if (attacker != victim && vct == act && !freeForAll() && !(active_ && cfg_.friendlyFire)) {
         return false;
+    }
     if (vb && vb->remote) {
-        if (attacker == kActorPlayer && netOut_ && netHits_.size() < 64)
+        if (attacker == kActorPlayer && netOut_ && netHits_.size() < 64) {
             netHits_.push_back({victim, dmg, hitgroup, weapon});
-        if (attacker == kActorPlayer && dmg > 0.f)
+        }
+        if (attacker == kActorPlayer && dmg > 0.f) {
             dmgDealt_.push_back(
                 {int(std::ceil(dmg * cs::hitgroupMultiplier(hitgroup))), hitgroup == 1});
+        }
         return false;
     }
     dmg *= cs::hitgroupMultiplier(hitgroup);
-    if (bleed_.valid)
+    if (bleed_.valid) {
         bleedOntoWorld(bleed_.pos, bleed_.dir, dmg);
-    eco::Economy& ve = victim == kActorPlayer ? eco_ : vb->eco;
+    }
+    eco::Economy &ve = victim == kActorPlayer ? eco_ : vb->eco;
     const bool armored =
         ve.armor() > 0 && (hitgroup != 6 && hitgroup != 7) && (hitgroup != 1 || ve.helmet());
     {
@@ -483,11 +534,12 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
                                      : "player/headshot" + std::to_string(r + 1) + ".wav")
                           : (armored ? std::string("player/bhit_kevlar-1.wav")
                                      : "player/bhit_flesh-" + std::to_string(r + 1) + ".wav");
-        const float* vp = victim == kActorPlayer ? player_.origin : vb->origin;
-        if (hitgroup != 1)
+        const float *vp = victim == kActorPlayer ? player_.origin : vb->origin;
+        if (hitgroup != 1) {
             queueWorldSound(n, vp, 1.f, 0.8f, 1.f, victim == kActorPlayer);
-        else if (victim == kActorPlayer || attacker == kActorPlayer)
+        } else if (victim == kActorPlayer || attacker == kActorPlayer) {
             queueWorldSound(n, player_.origin, 1.f, 0.8f, 1.f, true);
+        }
     }
     if (armored) {
         const float ratio = armorRatio(weapon) * 0.5f, toHealth = dmg * ratio;
@@ -501,8 +553,9 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
             ve.setArmor(ve.armor() - int(soak), ve.helmet());
         }
     }
-    if (attacker == kActorPlayer && victim != kActorPlayer && dmg > 0.f)
+    if (attacker == kActorPlayer && victim != kActorPlayer && dmg > 0.f) {
         dmgDealt_.push_back({int(std::ceil(dmg)), hitgroup == 1});
+    }
     bool died;
     if (victim == kActorPlayer) {
         health_ -= int(std::ceil(dmg));
@@ -539,22 +592,32 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
         }
     } else {
         if (attacker != victim && dmg > 0.f && !vb->remote) {
-            const float* ap =
+            const float *ap =
                 attacker == kActorPlayer ? player_.origin : (ab ? ab->origin : nullptr);
-            if (ap)
+            if (ap) {
                 vb->hurtBy(ap, time_);
+            }
         }
         died = vb->takeDamage(dmg, hitgroup, time_);
     }
-    if (!died)
+    if (!died) {
         return false;
-    if (hitgroup == 1 && (victim == kActorPlayer || attacker == kActorPlayer))
+    }
+    if (hitgroup == 1 && (victim == kActorPlayer || attacker == kActorPlayer)) {
         queueWorldSound("player/headshot.wav", player_.origin, 1.f, 0.4f, 1.f, true);
-    if (vb)
+    }
+    if (vb) {
         queueWorldSound(deathSound(), vb->origin, 1.f, 0.8f, 1.f, false);
-    if (vb && !vb->knivesOnly)
-        dropOnDeath(vb->arsenal, vb->origin, vb->yaw, vb->velocity, false, nullptr,
+    }
+    if (vb && !vb->knivesOnly) {
+        dropOnDeath(vb->arsenal,
+                    vb->origin,
+                    vb->yaw,
+                    vb->velocity,
+                    false,
+                    nullptr,
                     attacker == kActorPlayer);
+    }
 
     const std::string vn = victim == kActorPlayer ? "You" : vb->name,
                       an = attacker == kActorPlayer ? "You" : (ab ? ab->name : "World");
@@ -568,43 +631,53 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
     }
     feed_.push_back(
         {an + " killed " + vn + " [" + cs::name(weapon) + (hitgroup == 1 ? ", headshot]" : "]"),
-         0.f, attacker == kActorPlayer, victim == kActorPlayer});
+         0.f,
+         attacker == kActorPlayer,
+         victim == kActorPlayer});
     killEvents_.push_back(
         {attacker == kActorPlayer ? playerName_ : (ab ? ab->name : std::string("World")),
-         victim == kActorPlayer ? playerName_ : vb->name, cs::name(weapon), hitgroup == 1,
+         victim == kActorPlayer ? playerName_ : vb->name,
+         cs::name(weapon),
+         hitgroup == 1,
          attacker == kActorPlayer ? ct_ : (ab ? ab->ct : false),
-         victim == kActorPlayer ? ct_ : vb->ct, attacker == kActorPlayer, victim == kActorPlayer});
-    if (killEvents_.size() > 32)
+         victim == kActorPlayer ? ct_ : vb->ct,
+         attacker == kActorPlayer,
+         victim == kActorPlayer});
+    if (killEvents_.size() > 32) {
         killEvents_.erase(killEvents_.begin());
-    if (feed_.size() > 5)
+    }
+    if (feed_.size() > 5) {
         feed_.erase(feed_.begin());
+    }
     SDL_Log("%s", feed_.back().text.c_str());
     return true;
 }
 
-void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
+void Game::resolveShot(int shooter, const cs::ShotEvent &s) {
     shooter_ = shooter;
 
     auto hit = [this, shooter, &s](int ent, float d, int hg) {
         if (ent >= kTargetBase) {
-            if (bleed_.valid)
+            if (bleed_.valid) {
                 bleedOntoWorld(bleed_.pos, bleed_.dir, d * cs::hitgroupMultiplier(hg));
-            damageTarget(ent - kTargetBase, int(d * cs::hitgroupMultiplier(hg)),
-                         shooter == kActorPlayer);
-        } else
+            }
+            damageTarget(
+                ent - kTargetBase, int(d * cs::hitgroupMultiplier(hg)), shooter == kActorPlayer);
+        } else {
             damage(shooter, ent, d, hg, s.id);
+        }
         bleed_.valid = false;
     };
     if (s.id == cs::Id::Knife) {
         const float fl = std::sqrt(s.forward.x * s.forward.x + s.forward.y * s.forward.y);
-        const cs::Vec3 right{fl > 1e-4f ? s.forward.y / fl : 0.f,
-                             fl > 1e-4f ? -s.forward.x / fl : 1.f, 0.f};
+        const cs::Vec3 right{
+            fl > 1e-4f ? s.forward.y / fl : 0.f, fl > 1e-4f ? -s.forward.x / fl : 1.f, 0.f};
         const cs::Vec3 up{0.f, 0.f, 1.f};
         static const float off[5][2] = {{0, 0}, {-9, 0}, {9, 0}, {0, -9}, {0, 9}};
         cs::TraceHit k;
         bool got = false;
         float best = 2.f;
-        for (const auto& o : off) {
+        for (const auto &o : off) {
             const cs::Vec3 to{s.origin.x + s.forward.x * s.distance + right.x * o[0] + up.x * o[1],
                               s.origin.y + s.forward.y * s.distance + right.y * o[0] + up.y * o[1],
                               s.origin.z + s.forward.z * s.distance + right.z * o[0] + up.z * o[1]};
@@ -618,14 +691,15 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
         if (got) {
             float vy = 0.f;
             bool known = true;
-            if (k.entity >= kTargetBase)
+            if (k.entity >= kTargetBase) {
                 vy = targets_[k.entity - kTargetBase].yaw;
-            else if (k.entity == kActorPlayer)
+            } else if (k.entity == kActorPlayer) {
                 vy = player_.yaw;
-            else if (const bot::Bot* vb = bots_.byId(k.entity))
+            } else if (const bot::Bot *vb = bots_.byId(k.entity)) {
                 vy = vb->yaw;
-            else
+            } else {
                 known = false;
+            }
             const float len =
                 std::sqrt(s.forward.x * s.forward.x + s.forward.y * s.forward.y) + 1e-6f;
             const bool back = known && (s.forward.x * std::cos(vy * 0.0174533f) +
@@ -635,28 +709,34 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
             bleed_ = Bleed{true, k.endPos, s.forward};
             hit(k.entity, s.damage * (back && s.distance < 40.f ? 3.f : 1.f), 0);
         }
-        if (shooter == kActorPlayer)
-            SDL_Log("knife %s (%.0f)%s", s.distance < 40.f ? "stab" : "slash", s.damage,
+        if (shooter == kActorPlayer) {
+            SDL_Log("knife %s (%.0f)%s",
+                    s.distance < 40.f ? "stab" : "slash",
+                    s.damage,
                     got ? " hit" : " miss");
+        }
         shooter_ = -1;
         return;
     }
     bool penPending = false;
     cs::Vec3 penEntry{}, penNormal{};
-    auto trace = [&](const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& o) {
+    auto trace = [&](const cs::Vec3 &a, const cs::Vec3 &b, cs::TraceHit &o) {
         const float ox = a.x - s.origin.x, oy = a.y - s.origin.y, oz = a.z - s.origin.z;
         const bool resumed = penPending && ox * ox + oy * oy + oz * oz > 0.25f;
         penPending = false;
         const bool any = traceRay(a, b, o);
         if (resumed) {
             const bool farFace = any && addExitDecal(a, b, o);
-            if (!farFace)
+            if (!farFace) {
                 addPenetrationExit(penEntry, penNormal, a);
+            }
         }
-        if (!any)
+        if (!any) {
             return false;
-        if (o.entity >= 0)
+        }
+        if (o.entity >= 0) {
             bleed_ = Bleed{true, o.endPos, cs::Vec3{b.x - a.x, b.y - a.y, b.z - a.z}};
+        }
         addImpactDecal(a, b, o);
         if (o.entity < 0 && o.fraction > 0.f && o.fraction < 1.f) {
             const float nl = std::sqrt(o.normal.x * o.normal.x + o.normal.y * o.normal.y +
@@ -672,9 +752,7 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
         }
         return true;
     };
-    auto dmg = [&](int ent, float d, int hg, bool) {
-        hit(ent, d, hg);
-    };
+    auto dmg = [&](int ent, float d, int hg, bool) { hit(ent, d, hg); };
     cs::resolve(s, trace, dmg);
     bleed_.valid = false;
     shooter_ = -1;
@@ -683,8 +761,9 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
 void Game::respawnPlayer(bool bonus) {
     dead_ = false;
     health_ = 100;
-    if (bonus)
+    if (bonus) {
         eco_.add(eco::kLossBase);
+    }
     float o[3], yaw = 0;
     if (freeForAll() && pickDmSpawn(kActorPlayer, o, yaw)) {
         newRound();
@@ -692,14 +771,15 @@ void Game::respawnPlayer(bool bonus) {
         puffs_.clear();
         clearNades();
         placePlayerAt(o, yaw);
-    } else
+    } else {
         respawn(ct_);
+    }
     arsenal_.reset();
     arsenal_.give(cs::Id::Knife);
     giveDefaultPistol();
 }
 
-void Game::respawnBot(bot::Bot& b) {
+void Game::respawnBot(bot::Bot &b) {
     syncActors();
     float o[3], yaw = 0;
     if (freeForAll() ? !pickDmSpawn(b.id, o, yaw) : !findSpawn(b.ct, o, yaw, b.id)) {
@@ -710,18 +790,20 @@ void Game::respawnBot(bot::Bot& b) {
     syncActors();
 }
 
-void Game::botGrenades(bot::Bot& b) {
+void Game::botGrenades(bot::Bot &b) {
     const cs::Id id = b.wantNade;
     b.wantNade = cs::Id::None;
-    if (id == cs::Id::None)
+    if (id == cs::Id::None) {
         return;
+    }
     const float eye[3] = {b.origin[0], b.origin[1], b.origin[2] + 17.f};
     const float dx = b.nadeTarget[0] - eye[0], dy = b.nadeTarget[1] - eye[1],
                 dz = b.nadeTarget[2] - eye[2];
     const float x = std::hypot(dx, dy), v = nade::kThrowSpeed, g = nade::kGravity;
     const float root = v * v * v * v - g * (g * x * x + 2.f * dz * v * v);
-    if (x < 1.f || root < 0.f)
+    if (x < 1.f || root < 0.f) {
         return;
+    }
     const float low = std::atan((v * v - std::sqrt(root)) / (g * x));
     for (const float lift : {0.f, 0.2f, 0.4f}) {
         const float el = low + lift,
@@ -729,68 +811,82 @@ void Game::botGrenades(bot::Bot& b) {
         nade::World probe;
         probe.throwNade(world_, eye, fwd, v, time_, b.id, id);
         nade::Grenade n = probe.nades.front();
-        for (float t = 0.1f; t < float(cs::nadeFuse(id)); t += nade::kStepMs / 1000.f)
+        for (float t = 0.1f; t < float(cs::nadeFuse(id)); t += nade::kStepMs / 1000.f) {
             nade::step(world_, n, nade::kStepMs);
-        if (std::hypot(n.pos[0] - b.nadeTarget[0], n.pos[1] - b.nadeTarget[1]) > 220.f)
+        }
+        if (std::hypot(n.pos[0] - b.nadeTarget[0], n.pos[1] - b.nadeTarget[1]) > 220.f) {
             continue;
+        }
         if (id == cs::Id::HEGrenade) {
-            auto close = [&](const float* p) {
+            auto close = [&](const float *p) {
                 return std::hypot(p[0] - n.pos[0], p[1] - n.pos[1]) < 320.f &&
                        std::fabs(p[2] - n.pos[2]) < 200.f;
             };
             if (close(b.origin) ||
-                (!freeForAll() && !dead_ && ct_ == b.ct && close(player_.origin)))
+                (!freeForAll() && !dead_ && ct_ == b.ct && close(player_.origin))) {
                 continue;
+            }
             bool mate = false;
-            for (const auto& o : bots_.bots())
-                if (!freeForAll() && o->id != b.id && o->alive && o->ct == b.ct && close(o->origin))
+            for (const auto &o : bots_.bots()) {
+                if (!freeForAll() && o->id != b.id && o->alive && o->ct == b.ct &&
+                    close(o->origin)) {
                     mate = true;
-            if (mate)
+                }
+            }
+            if (mate) {
                 continue;
+            }
         }
         nades_.throwNade(world_, eye, fwd, v, time_, b.id, id);
-        if (id == cs::Id::HEGrenade)
+        if (id == cs::Id::HEGrenade) {
             --b.heNades;
-        else if (id == cs::Id::Flashbang)
+        } else if (id == cs::Id::Flashbang) {
             --b.flashNades;
-        else
+        } else {
             --b.smokeNades;
+        }
         b.yaw = std::fmod(std::atan2(dy, dx) * 57.29578f + 360.f, 360.f);
         queueWorldSound("weapons/pinpull.wav", b.origin, 0.8f, 0.8f, 1.f, false);
-        if (id == cs::Id::HEGrenade)
+        if (id == cs::Id::HEGrenade) {
             b.holdPosition(time_ + double(cs::nadeFuse(id)) + 0.3);
+        }
         return;
     }
 }
 
-void Game::botLoot(bot::Bot& b) {
+void Game::botLoot(bot::Bot &b) {
     b.hasLoot = false;
-    if (b.knivesOnly)
+    if (b.knivesOnly) {
         return;
+    }
     const cs::Id have = b.arsenal.inSlot(cs::Slot::Primary);
     const int worth = have == cs::Id::None ? 0 : cs::def(have).price;
     size_t best = drops_.size();
     float bd = 350.f;
     for (size_t i = 0; i < drops_.size(); ++i) {
-        const WeaponDrop& d = drops_[i];
+        const WeaponDrop &d = drops_[i];
         if (d.thrown || time_ < d.pickupAt || cs::def(d.id).slot != cs::Slot::Primary ||
-            cs::def(d.id).price <= worth || d.clip + d.reserve <= 0)
+            cs::def(d.id).price <= worth || d.clip + d.reserve <= 0) {
             continue;
-        if (std::fabs(d.pos[2] - b.origin[2]) > drops::kPickupZ)
+        }
+        if (std::fabs(d.pos[2] - b.origin[2]) > drops::kPickupZ) {
             continue;
+        }
         const float r = std::hypot(d.pos[0] - b.origin[0], d.pos[1] - b.origin[1]);
         if (r < bd) {
             bd = r;
             best = i;
         }
     }
-    if (best >= drops_.size())
+    if (best >= drops_.size()) {
         return;
+    }
     const WeaponDrop d = drops_[best];
     if (bd > drops::kPickupRange) {
         b.hasLoot = true;
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 3; ++k) {
             b.loot[k] = d.pos[k];
+        }
         return;
     }
     drops_.erase(drops_.begin() + long(best));
@@ -810,11 +906,11 @@ void Game::botLoot(bot::Bot& b) {
 }
 
 void Game::bots_afterTick(float dt) {
-    for (const auto& bp : bots_.bots()) {
-        bot::Bot& b = *bp;
+    for (const auto &bp : bots_.bots()) {
+        bot::Bot &b = *bp;
         std::vector<cs::ShotEvent> shots;
         shots.swap(b.shots());
-        for (const cs::ShotEvent& s : shots) {
+        for (const cs::ShotEvent &s : shots) {
             const float at[3] = {s.origin.x, s.origin.y, s.origin.z};
             queueShotSound(s.id, s.silenced, at);
             resolveShot(b.id, s);
@@ -831,36 +927,43 @@ void Game::bots_afterTick(float dt) {
             respawnPlayer(false);
         }
     } else if (!roundBased()) {
-        for (const auto& bp : bots_.bots())
-            if (!bp->remote && !bp->alive && time_ - bp->diedAt >= kRespawnDelay)
+        for (const auto &bp : bots_.bots()) {
+            if (!bp->remote && !bp->alive && time_ - bp->diedAt >= kRespawnDelay) {
                 respawnBot(*bp);
+            }
+        }
         if (dead_ && time_ - diedAt_ >= kRespawnDelay &&
-            !(active_ && phase_ == gm::Phase::MatchEnd))
+            !(active_ && phase_ == gm::Phase::MatchEnd)) {
             respawnPlayer();
+        }
     }
-    for (KillMsg& m : feed_)
+    for (KillMsg &m : feed_) {
         m.age += 0.f;
+    }
 }
 
-void Game::tick(const UserCmd& cmdIn, float dt) {
+void Game::tick(const UserCmd &cmdIn, float dt) {
     UserCmd cmd = cmdIn;
     if (dead_ || inputLocked()) {
         cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
         cmd.jump = cmd.fire = cmd.attack2 = cmd.reload = cmd.use = false;
         cmd.duck = false;
     }
-    for (Target& t : targets_)
-        if (t.health <= 0 && (t.dead -= dt) <= 0)
+    for (Target &t : targets_) {
+        if (t.health <= 0 && (t.dead -= dt) <= 0) {
             t.health = 100;
+        }
+    }
     const float fallSpeed = -player_.velocity[2];
     const bool wasAir = !player_.onGround;
     pm_.step(cmd, dt);
     {
         const float at[3] = {pm_.origin()[0], pm_.origin()[1], pm_.origin()[2]};
-        if (dead_)
+        if (dead_) {
             pm_.takeSounds();
-        else
+        } else {
             queuePmSounds(pm_, at, true);
+        }
     }
     std::memcpy(player_.origin, pm_.origin(), sizeof player_.origin);
     std::memcpy(player_.velocity, pm_.velocity(), sizeof player_.velocity);
@@ -868,10 +971,12 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     player_.pitch = cmd.pitch;
     player_.onGround = pm_.onGround();
     player_.ducking = pm_.ducking();
-    if (dt <= 0.f)
+    if (dt <= 0.f) {
         return;
-    if (world_.actors.size() != size_t(bots_.count()) + 1)
+    }
+    if (world_.actors.size() != size_t(bots_.count()) + 1) {
         syncActors();
+    }
     {
         const float h = player_.ducking ? 18.f : 36.f;
         world_.actors[0] = {
@@ -890,12 +995,13 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
                       !dead_,
                       time_ - playerShotAt_ < 0.25});
         constexpr float kTeammateSpeed = 1.0f;
-        for (const auto& bp : bots_.bots())
+        for (const auto &bp : bots_.bots()) {
             bp->speedScale = !freeForAll() && bp->ct == ct_ ? kTeammateSpeed : 1.f;
+        }
         bots_.tick(world_, dt, time_, pl);
     }
     separateActors(dt);
-    for (const auto& bp : bots_.bots()) {
+    for (const auto &bp : bots_.bots()) {
         if (bp->remote) {
             remoteFootsteps(*bp, dt);
             continue;
@@ -905,16 +1011,19 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
             continue;
         }
         const float at[3] = {bp->origin[0], bp->origin[1], bp->origin[2]};
-        for (const PmGlue::Sound& s : bp->takeSounds())
+        for (const PmGlue::Sound &s : bp->takeSounds()) {
             queueWorldSound(s.name, at, s.volume, s.attenuation, float(s.pitch) / 100.f, false);
+        }
     }
     bots_afterTick(dt);
     modeTick(dt);
     netRoundEmit(dt);
-    for (KillMsg& m : feed_)
+    for (KillMsg &m : feed_) {
         m.age += dt;
-    while (!feed_.empty() && feed_.front().age > 6.f)
+    }
+    while (!feed_.empty() && feed_.front().age > 6.f) {
         feed_.erase(feed_.begin());
+    }
 
     const float eyeZ = pm_.origin()[2] + pm_.viewHeight();
     if (wasDucking_ && !player_.ducking && !cmd.duck) {
@@ -929,23 +1038,27 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         eyeT_ += dt;
         float u = eyeT_ >= kStandEase ? 1.f : eyeT_ / kStandEase;
         eyeOffset_ = eyeStart_ * (1.f - u * u * (3.f - 2.f * u));
-    } else
+    } else {
         eyeOffset_ = 0;
+    }
     wasDucking_ = player_.ducking;
     lastEyeZ_ = eyeZ;
     shake_.tick(dt);
 
     time_ += dt;
-    if (buyTimeLeft_ > 0.f)
+    if (buyTimeLeft_ > 0.f) {
         buyTimeLeft_ = buyTimeLeft_ > dt ? buyTimeLeft_ - dt : 0.f;
+    }
     cs::PlayerInput in;
-    if (wasAir && player_.onGround)
+    if (wasAir && player_.onGround) {
         shake_.land(fallSpeed);
+    }
     if (wasAir && player_.onGround && fallSpeed > 580.f) {
         const int fallDmg = int((fallSpeed - 580.f) * (100.f / 444.f) * 1.25f);
         hurt(fallDmg, false);
-        if (!dead_)
+        if (!dead_) {
             shake_.fallDamage(float(fallDmg));
+        }
     }
     in.onGround = player_.onGround;
     in.ducking = player_.ducking;
@@ -961,9 +1074,10 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     pickupTick(cmd.use);
     pm_.setMaxSpeed(arsenal_.maxSpeed());
 
-    if (!ev.shots.empty())
+    if (!ev.shots.empty()) {
         playerShotAt_ = time_;
-    for (const cs::ShotEvent& s : ev.shots) {
+    }
+    for (const cs::ShotEvent &s : ev.shots) {
         if (netOut_ && netShots_.size() < 32) {
             NetShot ns;
             ns.weapon = s.id;
@@ -982,46 +1096,50 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
                            s.origin.y + s.forward.y * s.distance,
                            s.origin.z + s.forward.z * s.distance};
         shooter_ = kActorPlayer;
-        if (traceRay(s.origin, end, h))
+        if (traceRay(s.origin, end, h)) {
             L.to = h.endPos;
-        else
+        } else {
             L.to = end;
+        }
         shooter_ = -1;
         shotLog_.push_back(L);
-        if (shotLog_.size() > 64)
+        if (shotLog_.size() > 64) {
             shotLog_.erase(shotLog_.begin());
+        }
     }
     ev.shots.clear();
     throwNades(ev);
     {
         std::vector<nade::Blast> blasts;
         nades_.update(world_, time_, blasts);
-        for (nade::Grenade& g : nades_.nades) {
+        for (nade::Grenade &g : nades_.nades) {
             if (g.impact > 60.f) {
                 const std::string n =
                     g.id == cs::Id::HEGrenade
                         ? std::string("weapons/he_bounce-1.wav")
                         : "weapons/grenade_hit" + std::to_string(1 + sndNext() % 3u) + ".wav";
-                queueWorldSound(n, g.pos, std::min(1.f, 0.35f + g.impact / 600.f), 0.8f, 1.f,
-                                false);
+                queueWorldSound(
+                    n, g.pos, std::min(1.f, 0.35f + g.impact / 600.f), 0.8f, 1.f, false);
             }
             g.impact = 0;
         }
         smoke_.update(time_);
-        for (const nade::Blast& b : blasts) {
+        for (const nade::Blast &b : blasts) {
             explodeNade(b);
             if (netOut_ && b.uid && !b.mirror && b.owner == kActorPlayer && netNades_.size() < 64) {
                 NetNade n{};
                 n.boom = true;
                 n.id = b.id;
                 n.uid = b.uid;
-                for (int k = 0; k < 3; ++k)
+                for (int k = 0; k < 3; ++k) {
                     n.pos[k] = b.pos[k];
+                }
                 netNades_.push_back(n);
             }
         }
-        for (const auto& bp : bots_.bots())
+        for (const auto &bp : bots_.bots()) {
             bp->smoke = &smoke_;
+        }
     }
     pending_.animThrow |= ev.animThrow;
     pending_.animFire |= ev.animFire;
@@ -1033,38 +1151,50 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     pending_.sfx.insert(pending_.sfx.end(), ev.sfx.begin(), ev.sfx.end());
 }
 
-void Game::ejectBrass(brass::Shell s, const float port[3], const float fwd[3], const float right[3],
+void Game::ejectBrass(brass::Shell s,
+                      const float port[3],
+                      const float fwd[3],
+                      const float right[3],
                       const float up[3]) {
     brass_.eject(s, port, player_.velocity, fwd, right, up, player_.yaw);
 }
 
-void Game::ejectBrassFrom(brass::Shell s, const float port[3], const float vel[3],
-                          const float fwd[3], const float right[3], const float up[3], float yaw) {
+void Game::ejectBrassFrom(brass::Shell s,
+                          const float port[3],
+                          const float vel[3],
+                          const float fwd[3],
+                          const float right[3],
+                          const float up[3],
+                          float yaw) {
     brass_.eject(s, port, vel, fwd, right, up, yaw);
 }
 
 void Game::updateEffects(float dt) {
     updateDrops(dt);
-    for (puff::Instance& p : puffs_) {
+    for (puff::Instance &p : puffs_) {
         p.age += dt;
-        if (p.age <= 0.f)
+        if (p.age <= 0.f) {
             continue;
-        for (int i = 0; i < 3; ++i)
+        }
+        for (int i = 0; i < 3; ++i) {
             p.pos[i] += p.vel[i] * dt;
+        }
     }
-    puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(),
-                                [](const puff::Instance& p) { return puff::frameOf(p) >= 30; }),
+    puffs_.erase(std::remove_if(puffs_.begin(),
+                                puffs_.end(),
+                                [](const puff::Instance &p) { return puff::frameOf(p) >= 30; }),
                  puffs_.end());
     {
         nadeBodies_.clear();
-        for (const nade::Grenade& g : nades_.nades) {
+        for (const nade::Grenade &g : nades_.nades) {
             WeaponDrop d;
             d.id = g.id;
             d.thrown = true;
             d.yaw = g.yaw;
             d.pitch = g.pitch;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 3; ++i) {
                 d.pos[i] = g.pos[i];
+            }
             nadeBodies_.push_back(d);
         }
         auto rnd = [this]() {
@@ -1073,33 +1203,33 @@ void Game::updateEffects(float dt) {
             nadeRng_ ^= nadeRng_ << 5;
             return nadeRng_;
         };
-        auto unit = [&rnd]() {
-            return float(rnd() & 0xFFFF) / 65535.f;
-        };
-        for (nade::SmokeCloud& c : smoke_.clouds) {
+        auto unit = [&rnd]() { return float(rnd() & 0xFFFF) / 65535.f; };
+        for (nade::SmokeCloud &c : smoke_.clouds) {
             const double age = time_ - c.born;
             while (c.nextPuff <= time_ && c.nextPuff < c.born + nade::kSmokeLife) {
                 c.nextPuff += 0.12;
                 const double a = c.nextPuff - c.born;
-                if (nade::Smoke::density(a) < 0.15f || nade::Smoke::radiusAt(a) < 8.f)
+                if (nade::Smoke::density(a) < 0.15f || nade::Smoke::radiusAt(a) < 8.f) {
                     continue;
+                }
                 const float r = nade::Smoke::radiusAt(a) * 0.75f * std::cbrt(unit());
                 const float th = unit() * 6.2831853f, ph = std::acos(2.f * unit() - 1.f);
                 const float pos[3] = {c.pos[0] + r * std::sin(ph) * std::cos(th),
                                       c.pos[1] + r * std::sin(ph) * std::sin(th),
                                       c.pos[2] + r * std::cos(ph) * 0.6f};
-                const float vel[3] = {(unit() - .5f) * 8.f, (unit() - .5f) * 8.f,
-                                      4.f + unit() * 6.f};
+                const float vel[3] = {
+                    (unit() - .5f) * 8.f, (unit() - .5f) * 8.f, 4.f + unit() * 6.f};
                 nadePuff(pos, vel, 4.4f + unit() * 1.8f, 4.5f, true);
             }
             (void)age;
         }
     }
-    brass_.update(dt, [this](const float a[3], const float b[3], brass::Hit& h) {
+    brass_.update(dt, [this](const float a[3], const float b[3], brass::Hit &h) {
         const float z[3] = {0, 0, 0};
         SweepResult r = sweepWorld(world_, a, b, z, z);
-        if (!r.hit && !r.startsolid)
+        if (!r.hit && !r.startsolid) {
             return false;
+        }
         h.fraction = r.startsolid ? 0.f : r.fraction;
         for (int i = 0; i < 3; ++i) {
             h.endpos[i] = r.endpos[i];
@@ -1117,8 +1247,9 @@ void Game::giveDefaultPistol() {
 
 bool Game::inBuyZone() const {
     constexpr float kRadius = 450.f, kHeight = 150.f;
-    if (!hasMap_ || map_.spawns().empty())
+    if (!hasMap_ || map_.spawns().empty()) {
         return true;
+    }
     const bool side = ct_ != swapSpawns_;
 
     std::vector<float> fl = spawnFloor_;
@@ -1126,7 +1257,7 @@ bool Game::inBuyZone() const {
         fl.clear();
         bool allHit = true;
         const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
-        for (const map::Spawn& sp : map_.spawns()) {
+        for (const map::Spawn &sp : map_.spawns()) {
             const float a[3] = {sp.origin[0], sp.origin[1], sp.origin[2] + 36},
                         z[3] = {a[0], a[1], a[2] - 4096};
             const SweepResult dn = sweepWorld(world_, a, z, mn, mx);
@@ -1134,34 +1265,39 @@ bool Game::inBuyZone() const {
             allHit = allHit && ok;
             fl.push_back(ok ? dn.endpos[2] + 1 : sp.origin[2]);
         }
-        if (allHit)
+        if (allHit) {
             spawnFloor_ = fl;
+        }
     }
     for (size_t i = 0; i < map_.spawns().size(); ++i) {
-        const map::Spawn& sp = map_.spawns()[i];
-        if (sp.ct != side)
+        const map::Spawn &sp = map_.spawns()[i];
+        if (sp.ct != side) {
             continue;
+        }
         const float dx = player_.origin[0] - sp.origin[0], dy = player_.origin[1] - sp.origin[1];
         if (dx * dx + dy * dy <= kRadius * kRadius &&
-            std::fabs(player_.origin[2] - fl[i]) <= kHeight)
+            std::fabs(player_.origin[2] - fl[i]) <= kHeight) {
             return true;
+        }
     }
     return false;
 }
 
 bool Game::weaponInReach() const {
-    if (dead_)
+    if (dead_) {
         return false;
-    for (const WeaponDrop& d : drops_) {
+    }
+    for (const WeaponDrop &d : drops_) {
         const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1];
         if (time_ >= d.pickupAt && std::fabs(d.pos[2] - player_.origin[2]) <= drops::kPickupZ &&
-            dx * dx + dy * dy < drops::kPickupRange * drops::kPickupRange)
+            dx * dx + dy * dy < drops::kPickupRange * drops::kPickupRange) {
             return true;
+        }
     }
     return false;
 }
 
-bool Game::changeMap(const std::string& assets, const std::string& mapName) {
+bool Game::changeMap(const std::string &assets, const std::string &mapName) {
     std::string err;
     navJob_.reset();
     bots_.kickAll(true);
@@ -1173,11 +1309,15 @@ bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     world_.boxes.clear();
     world_.mesh.clear();
     if (hasMap_) {
-        for (const map::Tri& t : map_.tris())
-            if (t.solid)
+        for (const map::Tri &t : map_.tris()) {
+            if (t.solid) {
                 world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
+            }
+        }
         world_.mesh.build();
-        SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(),
+        SDL_Log("map %s: %zu triangles, %zu spawns",
+                mapName.c_str(),
+                map_.tris().size(),
                 map_.spawns().size());
     } else {
         SDL_Log("map %s not loaded (%s), using the box test level", mapName.c_str(), err.c_str());
@@ -1195,14 +1335,16 @@ bool Game::changeMap(const std::string& assets, const std::string& mapName) {
 void Game::clipCamera(const float from[3], float to[3]) const {
     const float mn[3] = {-4, -4, -4}, mx[3] = {4, 4, 4};
     const SweepResult r = sweepMove(world_, from, to, mn, mx, -1);
-    if (!r.startsolid)
-        for (int i = 0; i < 3; ++i)
+    if (!r.startsolid) {
+        for (int i = 0; i < 3; ++i) {
             to[i] = r.endpos[i];
+        }
+    }
 }
 
 std::string Game::deathSound() {
-    static const char* const k[4] = {"player/die1.wav", "player/die2.wav", "player/die3.wav",
-                                     "player/death6.wav"};
+    static const char *const k[4] = {
+        "player/die1.wav", "player/die2.wav", "player/die3.wav", "player/death6.wav"};
     return k[sndNext() % 4u];
 }
 
@@ -1220,11 +1362,17 @@ void Game::killPlayer() {
 }
 
 void Game::hurt(int dmg, bool useArmor) {
-    if (dmg <= 0 || dead_)
+    if (dmg <= 0 || dead_) {
         return;
-    if (!useArmor)
+    }
+    if (!useArmor) {
         queueWorldSound(sndNext() & 1u ? "player/pl_fallpain3.wav" : "player/pl_fallpain2.wav",
-                        player_.origin, 1.f, 0.8f, 1.f, true);
+                        player_.origin,
+                        1.f,
+                        0.8f,
+                        1.f,
+                        true);
+    }
     health_ -= useArmor ? eco_.absorb(dmg) : dmg;
     if (health_ <= 0) {
         killerId_ = 0;
@@ -1234,15 +1382,18 @@ void Game::hurt(int dmg, bool useArmor) {
 }
 
 void Game::damageTarget(int i, int dmg, bool reward) {
-    if (i < 0 || i >= int(targets_.size()) || dmg <= 0 || targets_[i].health <= 0)
+    if (i < 0 || i >= int(targets_.size()) || dmg <= 0 || targets_[i].health <= 0) {
         return;
-    Target& t = targets_[i];
+    }
+    Target &t = targets_[i];
     t.health -= dmg;
-    if (t.health > 0)
+    if (t.health > 0) {
         return;
+    }
     t.dead = 5.f;
-    if (reward)
+    if (reward) {
         eco_.add(t.ct == ct_ ? -500 : 500);
+    }
 }
 
 void Game::newRound() {
@@ -1255,8 +1406,9 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     bots_.setFreeForAll(false);
     bots_.setCombat(true);
     bots_.setWander(true);
-    for (Target& t : targets_)
+    for (Target &t : targets_) {
         t.health = 100;
+    }
     bots_.kickAll(true);
     drops_.clear();
     health_ = 100;
@@ -1265,8 +1417,9 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     feed_.clear();
     killEvents_.clear();
     lastLoadout_ = Loadout();
-    if (bots > 0)
+    if (bots > 0) {
         ensureNav();
+    }
     bots_.setSkill(botSkill);
     spawnIdx_[0] = spawnIdx_[1] = 0;
     swapSpawns_ = false;
@@ -1278,39 +1431,49 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     giveDefaultPistol();
     bots = std::clamp(bots, 0, bot::kMaxBots);
     const int mates = bots / 2, enemies = bots - mates;
-    for (int i = 0; i < enemies; ++i)
+    for (int i = 0; i < enemies; ++i) {
         addBot(!ct);
-    for (int i = 0; i < mates; ++i)
+    }
+    for (int i = 0; i < mates; ++i) {
         addBot(ct);
+    }
 }
 
 void Game::separateActors(float dt) {
-    if (dt <= 0.f)
+    if (dt <= 0.f) {
         return;
+    }
     constexpr float kMinDist = 32.f;
     constexpr float kMaxPush = 420.f;
+
     struct A {
-        float* o;
+        float *o;
         bool duck;
-        bot::Bot* b;
+        bot::Bot *b;
     };
+
     std::vector<A> a;
-    if (!dead_)
+    if (!dead_) {
         a.push_back({player_.origin, player_.ducking, nullptr});
-    for (const auto& bp : bots_.bots())
-        if (bp->alive)
+    }
+    for (const auto &bp : bots_.bots()) {
+        if (bp->alive) {
             a.push_back({bp->origin, bp->ducking, bp.get()});
+        }
+    }
     float push[64][2] = {};
     const size_t n = std::min<size_t>(a.size(), 64);
-    for (size_t i = 0; i < n; ++i)
+    for (size_t i = 0; i < n; ++i) {
         for (size_t j = i + 1; j < n; ++j) {
             const float hi = a[i].duck ? 18.f : 36.f, hj = a[j].duck ? 18.f : 36.f;
-            if (std::fabs(a[i].o[2] - a[j].o[2]) >= hi + hj)
+            if (std::fabs(a[i].o[2] - a[j].o[2]) >= hi + hj) {
                 continue;
+            }
             float dx = a[j].o[0] - a[i].o[0], dy = a[j].o[1] - a[i].o[1];
             float d = std::sqrt(dx * dx + dy * dy);
-            if (d >= kMinDist)
+            if (d >= kMinDist) {
                 continue;
+            }
             if (d < 0.01f) {
                 const float ang = float(i * 7 + j * 13);
                 dx = std::cos(ang);
@@ -1336,10 +1499,12 @@ void Game::separateActors(float dt) {
             push[j][0] += dx * pen * wj;
             push[j][1] += dy * pen * wj;
         }
+    }
     bool moved = false;
     for (size_t i = 0; i < n; ++i) {
-        if (push[i][0] == 0.f && push[i][1] == 0.f)
+        if (push[i][0] == 0.f && push[i][1] == 0.f) {
             continue;
+        }
         moved = true;
         if (a[i].b) {
             a[i].b->nudge(world_, push[i][0], push[i][1]);
@@ -1347,17 +1512,19 @@ void Game::separateActors(float dt) {
         }
         const float h = player_.ducking ? 18.f : 36.f;
         const float mn[3] = {-16.f, -16.f, -h}, mx[3] = {16.f, 16.f, h};
-        const float e[3] = {player_.origin[0] + push[i][0], player_.origin[1] + push[i][1],
-                            player_.origin[2]};
+        const float e[3] = {
+            player_.origin[0] + push[i][0], player_.origin[1] + push[i][1], player_.origin[2]};
         SweepResult r = sweepWorld(world_, player_.origin, e, mn, mx);
-        if (r.allsolid)
+        if (r.allsolid) {
             continue;
+        }
         player_.origin[0] = r.endpos[0];
         player_.origin[1] = r.endpos[1];
         pm_.setOrigin(player_.origin[0], player_.origin[1], player_.origin[2]);
     }
-    if (moved)
+    if (moved) {
         syncActors();
+    }
 }
 
 void Game::syncActors() {
@@ -1370,23 +1537,29 @@ void Game::syncActors() {
     bots_.appendBoxes(world_.actors);
 }
 
-bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
+bool Game::findSpawn(bool ct, float o[3], float &yaw, int skipActor) {
     struct Base {
         float p[3];
         float yaw;
     };
+
     std::vector<Base> list;
     if (hasMap_) {
         const bool spawnSide = ct != swapSpawns_;
-        for (const map::Spawn& sp : map_.spawns())
-            if (sp.ct == spawnSide)
+        for (const map::Spawn &sp : map_.spawns()) {
+            if (sp.ct == spawnSide) {
                 list.push_back({{sp.origin[0], sp.origin[1], sp.origin[2]}, sp.yaw});
-        if (list.empty())
-            for (const map::Spawn& sp : map_.spawns())
+            }
+        }
+        if (list.empty()) {
+            for (const map::Spawn &sp : map_.spawns()) {
                 list.push_back({{sp.origin[0], sp.origin[1], sp.origin[2]}, sp.yaw});
+            }
+        }
     }
-    if (list.empty())
+    if (list.empty()) {
         list.push_back({{0.f, 0.f, 40.f}, 0.f});
+    }
     static const float ring[][2] = {{0, 0},    {40, 0},    {-40, 0},   {0, 40},    {0, -40},
                                     {40, 40},  {-40, 40},  {40, -40},  {-40, -40}, {80, 0},
                                     {-80, 0},  {0, 80},    {0, -80},   {80, 80},   {-80, 80},
@@ -1396,27 +1569,31 @@ bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
     const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
     const size_t start = size_t(spawnIdx_[ct]);
     syncActors();
-    auto taken = [&](const float* p) {
-        for (const ActorBox& ab : world_.actors) {
-            if (ab.id == skipActor || (ab.id == kActorPlayer && dead_))
+    auto taken = [&](const float *p) {
+        for (const ActorBox &ab : world_.actors) {
+            if (ab.id == skipActor || (ab.id == kActorPlayer && dead_)) {
                 continue;
+            }
             if (p[0] + 16 > ab.box.mn[0] && p[0] - 16 < ab.box.mx[0] && p[1] + 16 > ab.box.mn[1] &&
-                p[1] - 16 < ab.box.mx[1] && p[2] + 36 > ab.box.mn[2] && p[2] - 36 < ab.box.mx[2])
+                p[1] - 16 < ab.box.mx[1] && p[2] + 36 > ab.box.mn[2] && p[2] - 36 < ab.box.mx[2]) {
                 return true;
+            }
         }
         return false;
     };
     for (int k = 0; k < nr * int(list.size()); ++k) {
-        const Base& b = list[(start + size_t(k)) % list.size()];
-        const float* off = ring[k / int(list.size())];
+        const Base &b = list[(start + size_t(k)) % list.size()];
+        const float *off = ring[k / int(list.size())];
         const float a[3] = {b.p[0] + off[0], b.p[1] + off[1], b.p[2] + 36},
                     z[3] = {a[0], a[1], a[2] - 4096};
         SweepResult dn = sweepWorld(world_, a, z, mn, mx);
-        if (dn.startsolid || !dn.hit)
+        if (dn.startsolid || !dn.hit) {
             continue;
+        }
         const float p[3] = {dn.endpos[0], dn.endpos[1], dn.endpos[2] + 1};
-        if (taken(p) || sweepMove(world_, p, p, mn, mx, skipActor).startsolid)
+        if (taken(p) || sweepMove(world_, p, p, mn, mx, skipActor).startsolid) {
             continue;
+        }
         spawnIdx_[ct] = int(start) + k + 1;
         o[0] = p[0];
         o[1] = p[1];
@@ -1437,20 +1614,23 @@ struct Game::NavJob {
     nav::Graph graph;
     bool fromCache = false, meshTried = false, meshOk = false;
     double ms = 0;
-    SDL_Thread* th = nullptr;
+    SDL_Thread *th = nullptr;
+
     ~NavJob() {
-        if (th)
+        if (th) {
             SDL_WaitThread(th, nullptr);
+        }
     }
-    static int SDLCALL run(void* p) {
-        NavJob& j = *static_cast<NavJob*>(p);
+
+    static int SDLCALL run(void *p) {
+        NavJob &j = *static_cast<NavJob *>(p);
         const Uint64 t0 = SDL_GetTicks();
         if (!j.cache.empty()) {
             size_t n = 0;
-            void* d = SDL_LoadFile(j.cache.c_str(), &n);
+            void *d = SDL_LoadFile(j.cache.c_str(), &n);
             if (d) {
-                const std::vector<uint8_t> b(static_cast<const uint8_t*>(d),
-                                             static_cast<const uint8_t*>(d) + n);
+                const std::vector<uint8_t> b(static_cast<const uint8_t *>(d),
+                                             static_cast<const uint8_t *>(d) + n);
                 SDL_free(d);
                 j.fromCache = j.graph.deserialize(b);
             }
@@ -1474,8 +1654,9 @@ struct Game::NavJob {
 
 void Game::startNavPrebuild() {
     navJob_.reset();
-    if (!hasMap_ || nav_.ready())
+    if (!hasMap_ || nav_.ready()) {
         return;
+    }
     auto j = std::make_shared<NavJob>();
     j->world = world_;
     j->world.actors.clear();
@@ -1484,13 +1665,14 @@ void Game::startNavPrebuild() {
         j->maxs[k] = map_.maxs()[k];
         j->meshOff[k] = map_.navOffset()[k];
     }
-    for (const map::Spawn& sp : map_.spawns())
+    for (const map::Spawn &sp : map_.spawns()) {
         j->seeds.push_back({sp.origin[0], sp.origin[1], sp.origin[2]});
+    }
     j->meshData = map_.navData();
     j->meshScale = map_.navScale();
     uint64_t h = 1469598103934665603ull;
-    auto mix = [&h](const void* p, size_t n) {
-        const uint8_t* b = static_cast<const uint8_t*>(p);
+    auto mix = [&h](const void *p, size_t n) {
+        const uint8_t *b = static_cast<const uint8_t *>(p);
         for (size_t i = 0; i < n; ++i) {
             h ^= b[i];
             h *= 1099511628211ull;
@@ -1500,12 +1682,15 @@ void Game::startNavPrebuild() {
     mix(&kNavVersion, 4);
     mix(j->mins, sizeof j->mins);
     mix(j->maxs, sizeof j->maxs);
-    for (const auto& s : j->seeds)
+    for (const auto &s : j->seeds) {
         mix(s.data(), sizeof(float) * 3);
-    for (const map::Tri& t : map_.tris())
-        if (t.solid)
+    }
+    for (const map::Tri &t : map_.tris()) {
+        if (t.solid) {
             mix(t.p, sizeof t.p);
-    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+        }
+    }
+    char *dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
     if (dir) {
         char name[48];
         std::snprintf(name, sizeof name, "nav_%016llx.bin", (unsigned long long)h);
@@ -1521,33 +1706,40 @@ void Game::ensureNav() {
         bots_.setNav(nav_.ready() ? &nav_ : nullptr);
         return;
     }
-    if (!navJob_)
+    if (!navJob_) {
         startNavPrebuild();
+    }
     if (navJob_) {
-        NavJob& j = *navJob_;
+        NavJob &j = *navJob_;
         if (j.th) {
             SDL_WaitThread(j.th, nullptr);
             j.th = nullptr;
-        } else
+        } else {
             NavJob::run(&j);
+        }
         nav_ = std::move(j.graph);
-        SDL_Log("nav: %d nodes, %d edges, %s in %.0f ms", nav_.count(), nav_.edgeCount(),
-                j.fromCache ? "loaded from the cache" : "built", j.ms);
+        SDL_Log("nav: %d nodes, %d edges, %s in %.0f ms",
+                nav_.count(),
+                nav_.edgeCount(),
+                j.fromCache ? "loaded from the cache" : "built",
+                j.ms);
         if (j.meshTried) {
-            if (j.meshOk)
+            if (j.meshOk) {
                 SDL_Log("nav: mesh applied, %d hiding spots", int(nav_.spots().size()));
-            else
+            } else {
                 SDL_Log("nav: the .nav file could not be read");
+            }
         }
         navJob_.reset();
     }
     {
         double sum[2][3] = {{0, 0, 0}, {0, 0, 0}};
         int cnt[2] = {0, 0};
-        for (const map::Spawn& sp : map_.spawns()) {
+        for (const map::Spawn &sp : map_.spawns()) {
             const int s = sp.ct ? 1 : 0;
-            for (int k = 0; k < 3; ++k)
+            for (int k = 0; k < 3; ++k) {
                 sum[s][k] += sp.origin[k];
+            }
             ++cnt[s];
         }
         if (cnt[0] && cnt[1]) {
@@ -1562,73 +1754,88 @@ void Game::ensureNav() {
     bots_.setNav(nav_.ready() ? &nav_ : nullptr);
 }
 
-bot::Bot* Game::addBot(bool ct, int skill, const std::string& name) {
-    if (noBots_)
+bot::Bot *Game::addBot(bool ct, int skill, const std::string &name) {
+    if (noBots_) {
         return nullptr;
+    }
     ensureNav();
     syncActors();
-    bot::Bot* b = bots_.add(
-        world_, [this](bool c, float o[3], float& y) { return findSpawn(c, o, y, -1); }, ct, skill,
+    bot::Bot *b = bots_.add(
+        world_,
+        [this](bool c, float o[3], float &y) { return findSpawn(c, o, y, -1); },
+        ct,
+        skill,
         name);
-    if (b)
+    if (b) {
         syncActors();
-    else
+    } else {
         SDL_Log("bot_add: no free spawn spot or too many bots (max %d)", bot::kMaxBots);
+    }
     return b;
 }
 
-bot::Bot* Game::addRemote(bool ct, const std::string& name, int model) {
+bot::Bot *Game::addRemote(bool ct, const std::string &name, int model) {
     syncActors();
-    bot::Bot* b = bots_.add(
-        world_, [this](bool c, float o[3], float& y) { return findSpawn(c, o, y, -1); }, ct, -1,
+    bot::Bot *b = bots_.add(
+        world_,
+        [this](bool c, float o[3], float &y) { return findSpawn(c, o, y, -1); },
+        ct,
+        -1,
         name);
-    if (!b)
+    if (!b) {
         return nullptr;
+    }
     b->remote = true;
     b->model = std::clamp(model, 0, 7);
     b->knivesOnly = true;
     syncActors();
     return b;
 }
-void Game::layDownRemote(bot::Bot& b) {
-    if (!b.alive)
+
+void Game::layDownRemote(bot::Bot &b) {
+    if (!b.alive) {
         return;
+    }
     b.alive = false;
     b.health = 0;
     ++b.deaths;
     b.diedAt = time_;
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < 3; ++k) {
         b.velocity[k] = 0;
+    }
     syncActors();
 }
 
-void Game::remoteFootsteps(bot::Bot& b, float dt) {
+void Game::remoteFootsteps(bot::Bot &b, float dt) {
     if (!b.alive) {
         b.stepTimer = 0;
         b.airFallSpeed = 0;
         b.stepWasGround = true;
         return;
     }
-    if (b.stepTimer > 0.f)
+    if (b.stepTimer > 0.f) {
         b.stepTimer -= dt;
-    const float* v = b.velocity;
+    }
+    const float *v = b.velocity;
     const float speed = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const bool jumped = b.stepWasGround && !b.onGround && v[2] > 100.f && speed >= 150.f;
     const bool landed = !b.stepWasGround && b.onGround && b.airFallSpeed >= 350.f;
     const float fall = b.airFallSpeed;
     b.stepWasGround = b.onGround;
-    if (b.onGround)
+    if (b.onGround) {
         b.airFallSpeed = 0;
-    else
+    } else {
         b.airFallSpeed = std::max(b.airFallSpeed, -v[2]);
+    }
 
     const bool walking = b.onGround && speed > 150.f && b.stepTimer <= 0.f;
-    if (!jumped && !landed && !walking)
+    if (!jumped && !landed && !walking) {
         return;
+    }
 
     const char t =
         world_.mesh.surfaceBelow(b.origin[0], b.origin[1], b.origin[2], b.origin[2] - 64.f);
-    const char* base = "step";
+    const char *base = "step";
     float vol = 0.5f;
     switch (t) {
     case 'M':
@@ -1657,51 +1864,72 @@ void Game::remoteFootsteps(bot::Bot& b, float dt) {
     default:
         break;
     }
-    if (jumped)
+    if (jumped) {
         vol = 1.f;
-    else if (landed)
+    } else if (landed) {
         vol = fall > 580.f ? 1.f : 0.85f;
-    else if (b.ducking)
+    } else if (b.ducking) {
         vol *= 0.35f;
+    }
 
     b.stepLeft = !b.stepLeft;
     const int n = 1 + int(sndNext() & 1u) * 2 + (b.stepLeft ? 1 : 0);
-    queueWorldSound("player/pl_" + std::string(base) + std::to_string(n) + ".wav", b.origin, vol,
-                    0.8f, 1.f, false);
+    queueWorldSound("player/pl_" + std::string(base) + std::to_string(n) + ".wav",
+                    b.origin,
+                    vol,
+                    0.8f,
+                    1.f,
+                    false);
     b.stepTimer = b.ducking ? 0.4f : 0.3f;
 }
-void Game::setRemoteState(int id, const float origin[3], const float vel[3], float yaw, float pitch,
-                          bool ducking, bool onGround, const std::string& weapon, bool alive) {
-    bot::Bot* b = bots_.byId(id);
-    if (!b || !b->remote)
+
+void Game::setRemoteState(int id,
+                          const float origin[3],
+                          const float vel[3],
+                          float yaw,
+                          float pitch,
+                          bool ducking,
+                          bool onGround,
+                          const std::string &weapon,
+                          bool alive) {
+    bot::Bot *b = bots_.byId(id);
+    if (!b || !b->remote) {
         return;
+    }
     if (!alive) {
         layDownRemote(*b);
         return;
     }
     if (!b->alive) {
-        if (time_ - b->diedAt < 0.75)
+        if (time_ - b->diedAt < 0.75) {
             return;
+        }
         b->spawn(origin, yaw);
     }
     b->setRemoteState(origin, vel, yaw, pitch, ducking, onGround, weapon);
 }
+
 bool Game::netHitMe(int attackerActor, float dmg, int hitgroup, cs::Id weapon) {
-    const bot::Bot* ab = bots_.byId(attackerActor);
-    if (!ab || !ab->remote || !ab->alive || !(dmg > 0.f && dmg < 1000.f) || inputLocked())
+    const bot::Bot *ab = bots_.byId(attackerActor);
+    if (!ab || !ab->remote || !ab->alive || !(dmg > 0.f && dmg < 1000.f) || inputLocked()) {
         return false;
-    if (int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count))
+    }
+    if (int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count)) {
         return false;
+    }
     return damage(attackerActor, kActorPlayer, dmg, hitgroup, weapon);
 }
+
 void Game::netKill(int killerActor, int victimActor, cs::Id weapon, bool headshot) {
-    bot::Bot* vb = bots_.byId(victimActor);
-    if (!vb || !vb->remote)
+    bot::Bot *vb = bots_.byId(victimActor);
+    if (!vb || !vb->remote) {
         return;
+    }
     layDownRemote(*vb);
-    if (headshot && killerActor == kActorPlayer)
+    if (headshot && killerActor == kActorPlayer) {
         queueWorldSound("player/headshot.wav", player_.origin, 1.f, 0.4f, 1.f, true);
-    bot::Bot* kb = killerActor > 0 ? bots_.byId(killerActor) : nullptr;
+    }
+    bot::Bot *kb = killerActor > 0 ? bots_.byId(killerActor) : nullptr;
     const bool killerYou = killerActor == kActorPlayer;
     if (killerYou) {
         ++kills_;
@@ -1713,52 +1941,76 @@ void Game::netKill(int killerActor, int victimActor, cs::Id weapon, bool headsho
     const std::string an = killerYou ? "You" : kb ? kb->name : "World";
     feed_.push_back(
         {an + " killed " + vb->name + " [" + cs::name(weapon) + (headshot ? ", headshot]" : "]"),
-         0.f, killerYou, false});
+         0.f,
+         killerYou,
+         false});
     killEvents_.push_back({killerYou ? playerName_
                            : kb      ? kb->name
                                      : std::string("World"),
-                           vb->name, cs::name(weapon), headshot,
+                           vb->name,
+                           cs::name(weapon),
+                           headshot,
                            killerYou ? ct_
                            : kb      ? kb->ct
                                      : false,
-                           vb->ct, killerYou, false});
-    if (killEvents_.size() > 32)
+                           vb->ct,
+                           killerYou,
+                           false});
+    if (killEvents_.size() > 32) {
         killEvents_.erase(killEvents_.begin());
-    if (feed_.size() > 5)
+    }
+    if (feed_.size() > 5) {
         feed_.erase(feed_.begin());
+    }
 }
-void Game::setRemoteVitals(int id, int health, int armor, bool helmet, int clip, int reserve,
-                           bool noAmmo, int fov, bool reloading) {
-    bot::Bot* b = bots_.byId(id);
-    if (!b || !b->remote)
+
+void Game::setRemoteVitals(int id,
+                           int health,
+                           int armor,
+                           bool helmet,
+                           int clip,
+                           int reserve,
+                           bool noAmmo,
+                           int fov,
+                           bool reloading) {
+    bot::Bot *b = bots_.byId(id);
+    if (!b || !b->remote) {
         return;
+    }
     b->net = {health, armor, clip, reserve, fov, helmet, noAmmo, reloading};
 }
+
 void Game::remoteShot(int actor, cs::Id weapon, const float origin[3], const float fwd[3]) {
-    bot::Bot* b = bots_.byId(actor);
-    if (!b || !b->remote || !b->alive)
+    bot::Bot *b = bots_.byId(actor);
+    if (!b || !b->remote || !b->alive) {
         return;
+    }
     ++b->shotsFired;
-    if (int(weapon) > 0 && int(weapon) < int(cs::Id::Count))
+    if (int(weapon) > 0 && int(weapon) < int(cs::Id::Count)) {
         queueShotSound(weapon, false, origin);
-    if (weapon == cs::Id::Knife || int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count))
+    }
+    if (weapon == cs::Id::Knife || int(weapon) <= 0 || int(weapon) >= int(cs::Id::Count)) {
         return;
+    }
     const float l = std::sqrt(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
-    if (l < 1e-3f)
+    if (l < 1e-3f) {
         return;
-    const cs::Vec3 a{origin[0], origin[1], origin[2]},
-        e{origin[0] + fwd[0] / l * 8192.f, origin[1] + fwd[1] / l * 8192.f,
-          origin[2] + fwd[2] / l * 8192.f};
+    }
+    const cs::Vec3 a{origin[0], origin[1], origin[2]}, e{origin[0] + fwd[0] / l * 8192.f,
+                                                         origin[1] + fwd[1] / l * 8192.f,
+                                                         origin[2] + fwd[2] / l * 8192.f};
     shooter_ = actor;
     cs::TraceHit t;
-    if (traceRay(a, e, t))
+    if (traceRay(a, e, t)) {
         addImpactDecal(a, e, t);
+    }
     shooter_ = -1;
 }
 
 void Game::removeRemote(int id) {
-    if (bots_.kickById(id))
+    if (bots_.kickById(id)) {
         syncActors();
+    }
 }
 
 void Game::respawn(bool ct) {
@@ -1782,10 +2034,12 @@ void Game::respawn(bool ct) {
         const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
         found = !sweepMove(world_, o, o, mn, mx, kActorPlayer).startsolid;
     }
-    if (!found)
+    if (!found) {
         found = findSpawn(ct, o, yaw, kActorPlayer);
-    if (!found)
+    }
+    if (!found) {
         SDL_Log("respawn: no free spawn spot, using %.0f %.0f %.0f", o[0], o[1], o[2]);
+    }
     placePlayerAt(o, yaw);
 }
 
@@ -1810,8 +2064,13 @@ bool Game::nadeLos(const float a[3], const float b[3]) const {
     return !r.startsolid && !r.hit;
 }
 
-void Game::nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark,
-                    int fire, float delay) {
+void Game::nadePuff(const float pos[3],
+                    const float vel[3],
+                    float scale,
+                    float life,
+                    bool dark,
+                    int fire,
+                    float delay) {
     nadeRng_ ^= nadeRng_ << 13;
     nadeRng_ ^= nadeRng_ >> 17;
     nadeRng_ ^= nadeRng_ << 5;
@@ -1826,13 +2085,14 @@ void Game::nadePuff(const float pos[3], const float vel[3], float scale, float l
     p.life = life;
     p.dark = dark;
     p.fire = fire;
-    if (puffs_.size() >= size_t(puff::kMaxInstances))
+    if (puffs_.size() >= size_t(puff::kMaxInstances)) {
         puffs_.erase(puffs_.begin());
+    }
     puffs_.push_back(p);
 }
 
-void Game::throwNades(const cs::Events& ev) {
-    for (const cs::ThrowEvent& t : ev.throws) {
+void Game::throwNades(const cs::Events &ev) {
+    for (const cs::ThrowEvent &t : ev.throws) {
         const float eye[3] = {t.origin.x, t.origin.y, t.origin.z},
                     fwd[3] = {t.forward.x, t.forward.y, t.forward.z};
         unsigned uid = 0;
@@ -1852,47 +2112,62 @@ void Game::throwNades(const cs::Events& ev) {
                 netNades_.push_back(n);
             }
         }
-        nades_.throwNade(world_, eye, fwd, t.drop ? 0.f : nade::kThrowSpeed, t.born, kActorPlayer,
-                         t.id, uid);
+        nades_.throwNade(
+            world_, eye, fwd, t.drop ? 0.f : nade::kThrowSpeed, t.born, kActorPlayer, t.id, uid);
     }
 }
 
 bool Game::teamBlocks(int attacker, int victim) {
-    if (attacker == victim)
+    if (attacker == victim) {
         return false;
-    const bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
-    const bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
+    }
+    const bot::Bot *vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
+    const bot::Bot *ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
     const bool vct = victim == kActorPlayer ? ct_ : (vb ? vb->ct : false);
     const bool act = attacker == kActorPlayer ? ct_ : (ab ? ab->ct : !vct);
     return vct == act && !freeForAll() && !(active_ && cfg_.friendlyFire);
 }
 
-void Game::netNadeIn(int actor, const NetNade& n, float delaySec) {
-    bot::Bot* b = bots_.byId(actor);
-    if (!b || !b->remote || !n.uid)
+void Game::netNadeIn(int actor, const NetNade &n, float delaySec) {
+    bot::Bot *b = bots_.byId(actor);
+    if (!b || !b->remote || !n.uid) {
         return;
-    if (n.id != cs::Id::HEGrenade && n.id != cs::Id::Flashbang && n.id != cs::Id::Smoke)
+    }
+    if (n.id != cs::Id::HEGrenade && n.id != cs::Id::Flashbang && n.id != cs::Id::Smoke) {
         return;
+    }
     const float delay = std::clamp(delaySec, 0.f, 1.5f);
     if (!n.boom) {
-        for (const nade::Grenade& g : nades_.nades)
-            if (g.uid == n.uid)
+        for (const nade::Grenade &g : nades_.nades) {
+            if (g.uid == n.uid) {
                 return;
+            }
+        }
         const float len =
             std::sqrt(n.fwd[0] * n.fwd[0] + n.fwd[1] * n.fwd[1] + n.fwd[2] * n.fwd[2]);
-        if (len < 1e-3f)
+        if (len < 1e-3f) {
             return;
+        }
         const float fwd[3] = {n.fwd[0] / len, n.fwd[1] / len, n.fwd[2] / len};
-        nades_.throwNade(world_, n.pos, fwd, n.drop ? 0.f : nade::kThrowSpeed,
-                         time_ - double(std::clamp(n.age, 0.f, 10.f)) - double(delay), actor, n.id,
-                         n.uid, true, delay * 1000.f);
+        nades_.throwNade(world_,
+                         n.pos,
+                         fwd,
+                         n.drop ? 0.f : nade::kThrowSpeed,
+                         time_ - double(std::clamp(n.age, 0.f, 10.f)) - double(delay),
+                         actor,
+                         n.id,
+                         n.uid,
+                         true,
+                         delay * 1000.f);
     } else {
         nade::Grenade g;
-        if (!nades_.take(n.uid, g))
+        if (!nades_.take(n.uid, g)) {
             return;
+        }
         nade::Blast bl;
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 3; ++k) {
             bl.pos[k] = n.pos[k];
+        }
         bl.owner = actor;
         bl.id = g.id;
         bl.uid = n.uid;
@@ -1901,7 +2176,7 @@ void Game::netNadeIn(int actor, const NetNade& n, float delaySec) {
     }
 }
 
-void Game::explodeNade(const nade::Blast& b) {
+void Game::explodeNade(const nade::Blast &b) {
     auto unit = [this]() {
         nadeRng_ ^= nadeRng_ << 13;
         nadeRng_ ^= nadeRng_ >> 17;
@@ -1909,7 +2184,7 @@ void Game::explodeNade(const nade::Blast& b) {
         return float(nadeRng_ & 0xFFFF) / 65535.f;
     };
     {
-        const char* n =
+        const char *n =
             b.id == cs::Id::Smoke ? "weapons/sg_explode.wav"
             : b.id == cs::Id::Flashbang
                 ? (sndNext() & 1u ? "weapons/flashbang-1.wav" : "weapons/flashbang-2.wav")
@@ -1929,26 +2204,28 @@ void Game::explodeNade(const nade::Blast& b) {
             const float v[3] = {(unit() - .5f) * 200.f, (unit() - .5f) * 200.f, unit() * 100.f};
             nadePuff(b.pos, v, 1.6f, 0.6f);
         }
-        auto blind = [&](const float eye[3], float yaw, float pitch, double& holdOut,
-                         double& endOut) {
-            const nade::FlashResult f =
-                nade::flashExposure(b.pos, eye, yaw, pitch, nadeLos(b.pos, eye));
-            if (!f.hit())
-                return;
-            holdOut = std::max(holdOut, time_ + double(f.hold));
-            endOut = std::max(endOut, time_ + double(f.total));
-        };
+        auto blind =
+            [&](const float eye[3], float yaw, float pitch, double &holdOut, double &endOut) {
+                const nade::FlashResult f =
+                    nade::flashExposure(b.pos, eye, yaw, pitch, nadeLos(b.pos, eye));
+                if (!f.hit()) {
+                    return;
+                }
+                holdOut = std::max(holdOut, time_ + double(f.hold));
+                endOut = std::max(endOut, time_ + double(f.total));
+            };
         if (!dead_) {
-            const float eye[3] = {player_.origin[0], player_.origin[1],
-                                  player_.origin[2] + pm_.viewHeight()};
+            const float eye[3] = {
+                player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
             blind(eye, player_.yaw, player_.pitch, flashHold_, flashEnd_);
         }
-        for (const auto& bp : bots_.bots()) {
-            bot::Bot& bt = *bp;
-            if (!bt.alive)
+        for (const auto &bp : bots_.bots()) {
+            bot::Bot &bt = *bp;
+            if (!bt.alive) {
                 continue;
-            const float eye[3] = {bt.origin[0], bt.origin[1],
-                                  bt.origin[2] + (bt.ducking ? 12.f : 17.f)};
+            }
+            const float eye[3] = {
+                bt.origin[0], bt.origin[1], bt.origin[2] + (bt.ducking ? 12.f : 17.f)};
             double hold = bt.blindUntil, end = 0;
             blind(eye, bt.yaw, bt.pitch, hold, end);
             bt.blindUntil = hold;
@@ -1977,10 +2254,11 @@ void Game::explodeNade(const nade::Blast& b) {
         for (int i = 0; i < 8; ++i) {
             const float th = unit() * 6.2831853f, sp = 15.f + unit() * 60.f;
             const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 25.f + unit() * 45.f};
-            const float p[3] = {up[0] + (unit() - .5f) * 50.f, up[1] + (unit() - .5f) * 50.f,
+            const float p[3] = {up[0] + (unit() - .5f) * 50.f,
+                                up[1] + (unit() - .5f) * 50.f,
                                 up[2] + unit() * 25.f};
-            nadePuff(p, v, 3.2f + unit() * 1.6f, 2.4f + unit() * 1.2f, true, 0,
-                     0.18f + unit() * 0.2f);
+            nadePuff(
+                p, v, 3.2f + unit() * 1.6f, 2.4f + unit() * 1.2f, true, 0, 0.18f + unit() * 0.2f);
         }
     }
     auto reaches = [&](const float body[3]) {
@@ -2007,17 +2285,21 @@ void Game::explodeNade(const nade::Blast& b) {
         }
     }
     std::vector<int> ids;
-    for (const auto& bp : bots_.bots())
-        if (bp->alive && !bp->remote)
+    for (const auto &bp : bots_.bots()) {
+        if (bp->alive && !bp->remote) {
             ids.push_back(bp->id);
+        }
+    }
     for (int id : ids) {
-        bot::Bot* bt = bots_.byId(id);
-        if (!bt || !bt->alive || teamBlocks(b.owner, id))
+        bot::Bot *bt = bots_.byId(id);
+        if (!bt || !bt->alive || teamBlocks(b.owner, id)) {
             continue;
+        }
         const float c[3] = {bt->origin[0], bt->origin[1], bt->origin[2]};
         const nade::BlastHit h = nade::blastOnBody(b.pos, c);
-        if (!h.hit || !reaches(c))
+        if (!h.hit || !reaches(c)) {
             continue;
+        }
         damage(b.owner, id, h.damage, 0, cs::Id::HEGrenade);
         bt = bots_.byId(id);
         if (bt && bt->alive) {
@@ -2027,25 +2309,29 @@ void Game::explodeNade(const nade::Blast& b) {
         }
     }
     for (int i = 0; i < int(targets_.size()); ++i) {
-        if (targets_[i].health <= 0)
+        if (targets_[i].health <= 0) {
             continue;
+        }
         const nade::BlastHit h = nade::blastOnBody(b.pos, targets_[i].pos);
-        if (h.hit && reaches(targets_[i].pos))
+        if (h.hit && reaches(targets_[i].pos)) {
             damageTarget(i, int(std::ceil(h.damage)), b.owner == kActorPlayer);
+        }
     }
 }
 
 float Game::flashAmount() const {
-    if (time_ >= flashEnd_)
+    if (time_ >= flashEnd_) {
         return 0.f;
-    if (time_ <= flashHold_)
+    }
+    if (time_ <= flashHold_) {
         return 1.f;
+    }
     return float((flashEnd_ - time_) / std::max(flashEnd_ - flashHold_, 1e-3));
 }
 
 float Game::smokeAmount() const {
-    const float eye[3] = {player_.origin[0], player_.origin[1],
-                          player_.origin[2] + pm_.viewHeight()};
+    const float eye[3] = {
+        player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
     return std::min(1.f, smoke_.thicknessAt(eye) * 0.9f);
 }
 
@@ -2055,28 +2341,29 @@ cs::Events Game::takeEvents() {
     return e;
 }
 
-void Game::onCommand(const std::string& cmd) {
+void Game::onCommand(const std::string &cmd) {
 
-    if (cmd == "slot1")
+    if (cmd == "slot1") {
         arsenal_.selectSlot(1);
-    else if (cmd == "slot2")
+    } else if (cmd == "slot2") {
         arsenal_.selectSlot(2);
-    else if (cmd == "slot3")
+    } else if (cmd == "slot3") {
         arsenal_.selectSlot(3);
-    else if (cmd == "slot4")
+    } else if (cmd == "slot4") {
         arsenal_.selectSlot(4);
-    else if (cmd == "nade_he")
+    } else if (cmd == "nade_he") {
         arsenal_.select(cs::Id::HEGrenade);
-    else if (cmd == "nade_flash")
+    } else if (cmd == "nade_flash") {
         arsenal_.select(cs::Id::Flashbang);
-    else if (cmd == "nade_smoke")
+    } else if (cmd == "nade_smoke") {
         arsenal_.select(cs::Id::Smoke);
-    else if (cmd.rfind("give ", 0) == 0 || cmd.rfind("weapon ", 0) == 0) {
+    } else if (cmd.rfind("give ", 0) == 0 || cmd.rfind("weapon ", 0) == 0) {
         cs::Id id = cs::idFromName(cmd.substr(cmd.find(' ') + 1).c_str());
-        if (id != cs::Id::None)
+        if (id != cs::Id::None) {
             arsenal_.give(id);
-        else
+        } else {
             SDL_Log("unknown weapon: %s", cmd.c_str());
+        }
     } else if (doBuy(cmd)) {
     } else if (cmd.rfind("bot_", 0) == 0) {
         doBotCommand(cmd);
@@ -2090,22 +2377,21 @@ void Game::onCommand(const std::string& cmd) {
         pm_.setAutoBhop(on);
         bots_.setAutoBhop(on);
         SDL_Log("autohop %s", on ? "on" : "off");
-    } else if (cmd == "drop")
+    } else if (cmd == "drop") {
         dropWeapon();
-    else if (cmd == "pickup")
+    } else if (cmd == "pickup") {
         pickupWeapon(true);
-    else if (cmd == "respawn" || cmd == "spawn_t")
+    } else if (cmd == "respawn" || cmd == "spawn_t") {
         respawn(false);
-    else if (cmd == "spawn_ct")
+    } else if (cmd == "spawn_ct") {
         respawn(true);
-    else
+    } else {
         SDL_Log("command: %s", cmd.c_str());
+    }
 }
 
-bool Game::doBuy(const std::string& cmd) {
-    auto arg = [&](size_t n) {
-        return cmd.size() > n ? cmd.substr(n) : std::string();
-    };
+bool Game::doBuy(const std::string &cmd) {
+    auto arg = [&](size_t n) { return cmd.size() > n ? cmd.substr(n) : std::string(); };
     eco::Result r = eco::Result::Unknown;
     if (cmd == "savebuy") {
         favorite_ = snapshotLoadout();
@@ -2119,15 +2405,16 @@ bool Game::doBuy(const std::string& cmd) {
         return true;
     }
     if (cmd == "rebuy" || cmd == "autobuy") {
-        const Loadout& l = cmd == "rebuy" ? lastLoadout_ : favorite_;
-        if (!inBuyZone())
+        const Loadout &l = cmd == "rebuy" ? lastLoadout_ : favorite_;
+        if (!inBuyZone()) {
             lastBuy_ = eco::Result::NotInBase;
-        else if (buyTimeLeft_ <= 0.f)
+        } else if (buyTimeLeft_ <= 0.f) {
             lastBuy_ = eco::Result::BuyTimeOver;
-        else if (!l.valid)
+        } else if (!l.valid) {
             lastBuy_ = eco::Result::Unknown;
-        else
+        } else {
             lastBuy_ = buyLoadout(l);
+        }
         ++buySerial_;
         return true;
     }
@@ -2140,19 +2427,20 @@ bool Game::doBuy(const std::string& cmd) {
     }
     if (cmd.rfind("buy ", 0) == 0) {
         std::string n = arg(4);
-        if (n == "flash")
+        if (n == "flash") {
             n = "flashbang";
-        else if (n == "smoke" || n == "sgren")
+        } else if (n == "smoke" || n == "sgren") {
             n = "smokegrenade";
+        }
         r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver
                                 : eco_.buyWeapon(arsenal_, team(), cs::idFromName(n.c_str()));
-    } else if (cmd == "buyammo1" || cmd == "primammo")
+    } else if (cmd == "buyammo1" || cmd == "primammo") {
         r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver
                                 : eco_.buyAmmo(arsenal_, cs::Slot::Primary);
-    else if (cmd == "buyammo2" || cmd == "secammo")
+    } else if (cmd == "buyammo2" || cmd == "secammo") {
         r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver
                                 : eco_.buyAmmo(arsenal_, cs::Slot::Pistol);
-    else if (cmd == "vest" || cmd == "vesthelm" || cmd == "defuser" || cmd == "nvgs") {
+    } else if (cmd == "vest" || cmd == "vesthelm" || cmd == "defuser" || cmd == "nvgs") {
         const eco::Item it = cmd == "vest"       ? eco::Item::Vest
                              : cmd == "vesthelm" ? eco::Item::VestHelm
                              : cmd == "defuser"  ? eco::Item::Defuser
@@ -2172,12 +2460,14 @@ bool Game::doBuy(const std::string& cmd) {
         newRound();
         eco_.onRoundEnd(w != "loss", w == "bomb");
         return true;
-    } else
+    } else {
         return false;
+    }
     lastBuy_ = r;
     ++buySerial_;
-    if (r != eco::Result::Ok)
+    if (r != eco::Result::Ok) {
         SDL_Log("buy '%s': %s", cmd.c_str(), eco::message(r));
+    }
     return true;
 }
 
@@ -2186,9 +2476,7 @@ Game::Loadout Game::snapshotLoadout() const {
     l.valid = true;
     l.primary = arsenal_.inSlot(cs::Slot::Primary);
     l.pistol = arsenal_.inSlot(cs::Slot::Pistol);
-    auto nades = [&](cs::Id id) {
-        return arsenal_.owns(id) ? arsenal_.count(id) : 0;
-    };
+    auto nades = [&](cs::Id id) { return arsenal_.owns(id) ? arsenal_.count(id) : 0; };
     l.he = nades(cs::Id::HEGrenade);
     l.flash = nades(cs::Id::Flashbang);
     l.smoke = nades(cs::Id::Smoke);
@@ -2199,67 +2487,84 @@ Game::Loadout Game::snapshotLoadout() const {
     return l;
 }
 
-eco::Result Game::buyLoadout(const Loadout& l) {
+eco::Result Game::buyLoadout(const Loadout &l) {
     int bought = 0;
     bool broke = false;
     auto note = [&](eco::Result r) {
-        if (r == eco::Result::Ok)
+        if (r == eco::Result::Ok) {
             ++bought;
-        else if (r == eco::Result::NoMoney)
+        } else if (r == eco::Result::NoMoney) {
             broke = true;
+        }
     };
-    if (l.primary != cs::Id::None && arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None)
+    if (l.primary != cs::Id::None && arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None) {
         note(eco_.buyWeapon(arsenal_, team(), l.primary));
-    if (l.pistol != cs::Id::None && !arsenal_.owns(l.pistol))
+    }
+    if (l.pistol != cs::Id::None && !arsenal_.owns(l.pistol)) {
         note(eco_.buyWeapon(arsenal_, team(), l.pistol));
-    if (l.helm)
+    }
+    if (l.helm) {
         note(eco_.buyItem(eco::Item::VestHelm, team()));
-    else if (l.vest)
+    } else if (l.vest) {
         note(eco_.buyItem(eco::Item::Vest, team()));
+    }
+
     const struct {
         cs::Id id;
         int want;
     } nades[3] = {
         {cs::Id::HEGrenade, l.he}, {cs::Id::Flashbang, l.flash}, {cs::Id::Smoke, l.smoke}};
-    for (const auto& n : nades)
+
+    for (const auto &n : nades) {
         while (arsenal_.owns(n.id) ? arsenal_.count(n.id) < n.want : n.want > 0) {
             const eco::Result r = eco_.buyWeapon(arsenal_, team(), n.id);
             note(r);
-            if (r != eco::Result::Ok)
+            if (r != eco::Result::Ok) {
                 break;
+            }
         }
-    if (l.defuser)
+    }
+    if (l.defuser) {
         note(eco_.buyItem(eco::Item::Defuser, team()));
-    if (l.nvgs)
+    }
+    if (l.nvgs) {
         note(eco_.buyItem(eco::Item::NVGs, team()));
+    }
     return bought > 0 ? eco::Result::Ok : broke ? eco::Result::NoMoney : eco::Result::AlreadyOwned;
 }
 
-std::string Game::describeLoadout(const Loadout& l) {
-    if (!l.valid)
+std::string Game::describeLoadout(const Loadout &l) {
+    if (!l.valid) {
         return "nothing saved yet";
+    }
     std::string s = l.primary != cs::Id::None ? cs::name(l.primary) : "no primary";
-    if (l.pistol != cs::Id::None)
+    if (l.pistol != cs::Id::None) {
         s += std::string(" + ") + cs::name(l.pistol);
-    if (l.helm)
+    }
+    if (l.helm) {
         s += ", vest + helmet";
-    else if (l.vest)
+    } else if (l.vest) {
         s += ", vest";
+    }
     const int n = l.he + l.flash + l.smoke;
-    if (n > 0)
+    if (n > 0) {
         s += ", " + std::to_string(n) + (n == 1 ? " grenade" : " grenades");
-    if (l.defuser)
+    }
+    if (l.defuser) {
         s += ", defuser";
-    if (l.nvgs)
+    }
+    if (l.nvgs) {
         s += ", nvgs";
+    }
     return s;
 }
 
 std::string Game::loadoutText() const {
     std::string t = std::string("autobuy=") + (autoBuy_ ? "1" : "0") + "\n";
-    auto put = [&](const char* p, const Loadout& l) {
-        if (!l.valid)
+    auto put = [&](const char *p, const Loadout &l) {
+        if (!l.valid) {
             return;
+        }
         const std::string k = p;
         t += k + "primary=" + (l.primary == cs::Id::None ? "none" : cs::name(l.primary)) + "\n" +
              k + "pistol=" + (l.pistol == cs::Id::None ? "none" : cs::name(l.pistol)) + "\n";
@@ -2274,20 +2579,23 @@ std::string Game::loadoutText() const {
     return t;
 }
 
-void Game::setLoadoutText(const std::string& text) {
+void Game::setLoadoutText(const std::string &text) {
     Loadout fav, last;
     size_t pos = 0;
     while (pos < text.size()) {
         size_t e = text.find('\n', pos);
-        if (e == std::string::npos)
+        if (e == std::string::npos) {
             e = text.size();
+        }
         std::string line = text.substr(pos, e - pos);
         pos = e + 1;
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
             line.pop_back();
+        }
         const size_t eq = line.find('=');
-        if (eq == std::string::npos)
+        if (eq == std::string::npos) {
             continue;
+        }
         std::string k = line.substr(0, eq);
         const std::string v = line.substr(eq + 1);
         const int iv = std::atoi(v.c_str());
@@ -2295,71 +2603,76 @@ void Game::setLoadoutText(const std::string& text) {
             autoBuy_ = iv != 0;
             continue;
         }
-        Loadout* l = k.rfind("fav.", 0) == 0 ? &fav : k.rfind("last.", 0) == 0 ? &last : nullptr;
-        if (!l)
+        Loadout *l = k.rfind("fav.", 0) == 0 ? &fav : k.rfind("last.", 0) == 0 ? &last : nullptr;
+        if (!l) {
             continue;
+        }
         k = k.substr(k.find('.') + 1);
         l->valid = true;
-        auto id = [&](const std::string& n) {
+        auto id = [&](const std::string &n) {
             return n == "none" ? cs::Id::None : cs::idFromName(n.c_str());
         };
-        auto cnt = [&](int x) {
-            return std::clamp(x, 0, 2);
-        };
-        if (k == "primary")
+        auto cnt = [&](int x) { return std::clamp(x, 0, 2); };
+        if (k == "primary") {
             l->primary = id(v);
-        else if (k == "pistol")
+        } else if (k == "pistol") {
             l->pistol = id(v);
-        else if (k == "he")
+        } else if (k == "he") {
             l->he = cnt(iv);
-        else if (k == "flash")
+        } else if (k == "flash") {
             l->flash = cnt(iv);
-        else if (k == "smoke")
+        } else if (k == "smoke") {
             l->smoke = cnt(iv);
-        else if (k == "vest")
+        } else if (k == "vest") {
             l->vest = iv != 0;
-        else if (k == "helm")
+        } else if (k == "helm") {
             l->helm = iv != 0;
-        else if (k == "defuser")
+        } else if (k == "defuser") {
             l->defuser = iv != 0;
-        else if (k == "nvgs")
+        } else if (k == "nvgs") {
             l->nvgs = iv != 0;
+        }
     }
     favorite_ = fav;
     lastLoadout_ = last;
     loadoutDirty_ = false;
 }
 
-void Game::doBotCommand(const std::string& cmd) {
+void Game::doBotCommand(const std::string &cmd) {
     std::istringstream in(cmd);
     std::string verb, a, b;
     in >> verb >> a >> b;
     if (verb == "bot_add") {
         bool ct = !ct_;
         int skill = -1;
-        for (const std::string& t : {a, b}) {
-            if (t == "t")
+        for (const std::string &t : {a, b}) {
+            if (t == "t") {
                 ct = false;
-            else if (t == "ct")
+            } else if (t == "ct") {
                 ct = true;
-            else if (!t.empty()) {
+            } else if (!t.empty()) {
                 const int s = bot::parseSkill(t);
-                if (s >= 0)
+                if (s >= 0) {
                     skill = s;
-                else
+                } else {
                     SDL_Log("bot_add: unknown argument '%s'", t.c_str());
+                }
             }
         }
-        if (bot::Bot* bt = addBot(ct, skill))
-            SDL_Log("bot_add: %s joined the %s (skill %s)", bt->name.c_str(), ct ? "CT" : "T",
+        if (bot::Bot *bt = addBot(ct, skill)) {
+            SDL_Log("bot_add: %s joined the %s (skill %s)",
+                    bt->name.c_str(),
+                    ct ? "CT" : "T",
                     bot::skillName(bt->skill));
+        }
     } else if (verb == "bot_kick") {
         std::string who;
         if (a.empty() ? bots_.kickLast(who) : bots_.kickByName(a, who)) {
             syncActors();
             SDL_Log("bot_kick: %s left", who.c_str());
-        } else
+        } else {
             SDL_Log("bot_kick: no such bot");
+        }
     } else if (verb == "bot_kickall") {
         bots_.kickAll(true);
         syncActors();
@@ -2370,34 +2683,39 @@ void Game::doBotCommand(const std::string& cmd) {
             SDL_Log("bot_skill: use best|good|medium|worse|bad|expert|mixed or 1-6");
             return;
         }
-        bot::Bot* one = b.empty() ? nullptr : bots_.byName(b);
+        bot::Bot *one = b.empty() ? nullptr : bots_.byName(b);
         if (!b.empty() && !one) {
             SDL_Log("bot_skill: no bot named %s", b.c_str());
             return;
         }
         bots_.setSkill(s, one);
-    } else
+    } else {
         SDL_Log("unknown bot command: %s", cmd.c_str());
+    }
 }
 
 int Game::aliveCount(bool ct) const {
     int n = (ct_ == ct && !dead_) ? 1 : 0;
-    for (const auto& b : bots_.bots())
+    for (const auto &b : bots_.bots()) {
         n += b->ct == ct && b->alive;
+    }
     return n;
 }
 
 int Game::aliveHealth(bool ct) const {
     int n = (ct_ == ct && !dead_) ? std::max(health_, 0) : 0;
-    for (const auto& b : bots_.bots())
-        if (b->ct == ct && b->alive)
+    for (const auto &b : bots_.bots()) {
+        if (b->ct == ct && b->alive) {
             n += std::max(b->health, 0);
+        }
+    }
     return n;
 }
 
 bool Game::newRoundNow() {
-    if (!canNewRound())
+    if (!canNewRound()) {
         return false;
+    }
     --round_;
     brass_.clear();
     puffs_.clear();
@@ -2409,9 +2727,10 @@ bool Game::newRoundNow() {
 std::vector<Game::Standing> Game::standings() const {
     std::vector<Standing> v;
     v.push_back({playerName_, kills_, deaths_, true, ct_, !dead_, false});
-    for (const auto& b : bots_.bots())
+    for (const auto &b : bots_.bots()) {
         v.push_back({b->name, b->kills, b->deaths, false, b->ct, b->alive, !b->remote});
-    std::stable_sort(v.begin(), v.end(), [](const Standing& a, const Standing& b) {
+    }
+    std::stable_sort(v.begin(), v.end(), [](const Standing &a, const Standing &b) {
         return a.kills != b.kills ? a.kills > b.kills : a.deaths < b.deaths;
     });
     return v;
@@ -2424,15 +2743,17 @@ Game::MatchSummary Game::matchSummary() const {
     s.winner = wins_[0] == wins_[1] ? -1 : (wins_[1] > wins_[0] ? 1 : 0);
     s.table = standings();
     for (int i = 0; i < int(s.table.size()); ++i) {
-        if (s.mostKills < 0)
+        if (s.mostKills < 0) {
             s.mostKills = i;
-        if (s.mvp < 0 && (s.winner < 0 || s.table[size_t(i)].ct == (s.winner == 1)))
+        }
+        if (s.mvp < 0 && (s.winner < 0 || s.table[size_t(i)].ct == (s.winner == 1))) {
             s.mvp = i;
+        }
     }
     return s;
 }
 
-void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
+void Game::startMatch(const gm::Config &cfgIn, bool ct, int botSkill) {
     cfg_ = cfgIn;
     cfg_.clamp();
     botSkill_ = botSkill;
@@ -2448,30 +2769,36 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
     vipId_ = -1;
     lmsAlivePrev_ = 0;
     bots_.setFreeForAll(dm);
-    if (!noBots_)
+    if (!noBots_) {
         ensureNav();
+    }
     if (dm) {
-        for (int i = 0; i < cfg_.dmPlayers - 1; ++i)
+        for (int i = 0; i < cfg_.dmPlayers - 1; ++i) {
             addBot(i % 2 == 0);
+        }
         if (cfg_.mode == gm::Mode::Deathmatch) {
             phase_ = gm::Phase::Live;
             phaseT_ = cfg_.timeLimit;
             newRound();
             buyTimeLeft_ = eco::kBuyTime;
-        } else
+        } else {
             beginRound();
+        }
     } else {
-        for (int i = 0; i < cfg_.perTeam; ++i)
+        for (int i = 0; i < cfg_.perTeam; ++i) {
             addBot(!ct);
-        for (int i = 0; i < cfg_.perTeam - 1; ++i)
+        }
+        for (int i = 0; i < cfg_.perTeam - 1; ++i) {
             addBot(ct);
+        }
         if (cfg_.mode == gm::Mode::TeamDeathmatch) {
             phase_ = gm::Phase::Live;
             phaseT_ = cfg_.timeLimit;
             newRound();
             buyTimeLeft_ = eco::kBuyTime;
-        } else
+        } else {
             beginRound();
+        }
     }
     if (joinWait_ > 0.f) {
         dead_ = true;
@@ -2482,11 +2809,14 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
     sentRound_ = round_;
     clockT_ = 0.f;
     netRounds_.clear();
-    for (const auto& b : bots_.bots()) {
+    for (const auto &b : bots_.bots()) {
         b->kills = b->deaths = 0;
     }
-    SDL_Log("match: %s, %d bots (%d v %d)", gm::name(cfg_.mode), bots_.count(),
-            dm ? 1 : cfg_.perTeam, dm ? cfg_.dmPlayers - 1 : cfg_.perTeam);
+    SDL_Log("match: %s, %d bots (%d v %d)",
+            gm::name(cfg_.mode),
+            bots_.count(),
+            dm ? 1 : cfg_.perTeam,
+            dm ? cfg_.dmPlayers - 1 : cfg_.perTeam);
 }
 
 void Game::beginRound() {
@@ -2502,10 +2832,11 @@ void Game::beginRound() {
     spawnIdx_[0] = spawnIdx_[1] = 0;
     bots_.setCombat(false);
     bots_.setWander(false);
-    for (const auto& bp : bots_.bots()) {
-        bot::Bot& b = *bp;
-        if (b.remote)
+    for (const auto &bp : bots_.bots()) {
+        bot::Bot &b = *bp;
+        if (b.remote) {
             continue;
+        }
         syncActors();
         float o[3], yaw = 0;
         if (!findSpawn(b.ct, o, yaw, b.id)) {
@@ -2525,8 +2856,9 @@ void Game::beginRound() {
         arsenal_.reset();
         arsenal_.give(cs::Id::Knife);
         giveDefaultPistol();
-        if (prevVip == kActorPlayer)
+        if (prevVip == kActorPlayer) {
             eco_.setArmor(0, false);
+        }
     }
     health_ = 100;
     respawn(ct_);
@@ -2534,26 +2866,34 @@ void Game::beginRound() {
         dead_ = true;
         health_ = 0;
     }
-    if (autoBuy_ && favorite_.valid)
+    if (autoBuy_ && favorite_.valid) {
         buyLoadout(favorite_);
-    if (arsenal_.current() == cs::Id::Knife)
+    }
+    if (arsenal_.current() == cs::Id::Knife) {
         arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
-    if (cfg_.mode == gm::Mode::Vip && netRole_ != 2)
+    }
+    if (cfg_.mode == gm::Mode::Vip && netRole_ != 2) {
         pickVip();
-    if (cfg_.mode == gm::Mode::LastManStanding)
+    }
+    if (cfg_.mode == gm::Mode::LastManStanding) {
         lmsAlivePrev_ = lmsAlive();
+    }
 }
 
 void Game::pickVip() {
     vipId_ = -1;
     std::vector<int> c;
-    if (ct_ && !dead_)
+    if (ct_ && !dead_) {
         c.push_back(kActorPlayer);
-    for (const auto& b : bots_.bots())
-        if (b->ct && b->alive && !b->remote)
+    }
+    for (const auto &b : bots_.bots()) {
+        if (b->ct && b->alive && !b->remote) {
             c.push_back(b->id);
-    if (c.empty())
+        }
+    }
+    if (c.empty()) {
         return;
+    }
     vipId_ = c[std::min(c.size() - 1, size_t(dropRnd() * float(c.size())))];
     if (vipId_ == kActorPlayer) {
         arsenal_.reset();
@@ -2562,10 +2902,11 @@ void Game::pickVip() {
         arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
         eco_.setArmor(100, true);
         health_ = 100;
-    } else if (bot::Bot* v = bots_.byId(vipId_))
+    } else if (bot::Bot *v = bots_.byId(vipId_)) {
         v->makeVip();
-    for (const auto& bp : bots_.bots()) {
-        bot::Bot& b = *bp;
+    }
+    for (const auto &bp : bots_.bots()) {
+        bot::Bot &b = *bp;
         b.vipSelf = b.id == vipId_;
         b.vipGuard = b.ct;
         b.vipTarget = b.id == vipId_ ? -1 : vipId_;
@@ -2574,37 +2915,42 @@ void Game::pickVip() {
 }
 
 std::string Game::vipName() const {
-    if (vipId_ < 0)
+    if (vipId_ < 0) {
         return std::string();
-    if (vipId_ == kActorPlayer)
+    }
+    if (vipId_ == kActorPlayer) {
         return playerName_;
-    const bot::Bot* b = bots_.byId(vipId_);
+    }
+    const bot::Bot *b = bots_.byId(vipId_);
     return b ? b->name : std::string();
 }
 
 bool Game::actorAlive(int actorId) const {
-    if (actorId == kActorPlayer)
+    if (actorId == kActorPlayer) {
         return !dead_;
-    const bot::Bot* b = bots_.byId(actorId);
+    }
+    const bot::Bot *b = bots_.byId(actorId);
     return b && b->alive;
 }
 
 int Game::lmsAlive() const {
     int n = dead_ ? 0 : 1;
-    for (const auto& b : bots_.bots())
+    for (const auto &b : bots_.bots()) {
         n += b->alive;
+    }
     return n;
 }
 
 void Game::syncTeamScore() {
     wins_[0] = wins_[1] = 0;
     wins_[ct_ ? 1 : 0] += kills_;
-    for (const auto& b : bots_.bots())
+    for (const auto &b : bots_.bots()) {
         wins_[b->ct ? 1 : 0] += b->kills;
+    }
 }
 
 void Game::applyRoundEnd(int winner) {
-    static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+    static const char *const teamName[2] = {"Terrorists", "Counter-Terrorists"};
     banner_ =
         winner >= 0 ? std::string(teamName[winner]) + " win the round" : std::string("Round draw");
     if (!dead_) {
@@ -2612,15 +2958,17 @@ void Game::applyRoundEnd(int winner) {
         loadoutDirty_ = true;
     }
     eco_.onRoundEnd(winner == (ct_ ? 1 : 0));
-    for (const auto& b : bots_.bots())
+    for (const auto &b : bots_.bots()) {
         b->eco.onRoundEnd(winner == (b->ct ? 1 : 0));
+    }
 }
 
 void Game::finishRound(int winner) {
-    static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+    static const char *const teamName[2] = {"Terrorists", "Counter-Terrorists"};
     lastWinner_ = winner;
-    if (winner >= 0)
+    if (winner >= 0) {
         ++wins_[winner];
+    }
     applyRoundEnd(winner);
     if ((winner >= 0 && wins_[winner] >= cfg_.winRounds) || round_ >= cfg_.maxRounds) {
         endMatch(wins_[0] == wins_[1]
@@ -2633,7 +2981,7 @@ void Game::finishRound(int winner) {
     bots_.setCombat(false);
 }
 
-void Game::endMatch(const std::string& text) {
+void Game::endMatch(const std::string &text) {
     banner_ = text;
     phase_ = gm::Phase::MatchEnd;
     phaseT_ = cfg_.matchEndDelay;
@@ -2642,24 +2990,28 @@ void Game::endMatch(const std::string& text) {
     SDL_Log("match over: %s", text.c_str());
 }
 
-bool Game::pickDmSpawn(int skip, float o[3], float& yaw) {
+bool Game::pickDmSpawn(int skip, float o[3], float &yaw) {
     syncActors();
     bool have = false;
     float bestD = -1.f;
     for (int k = 0; k < 6; ++k) {
         float t[3], y = 0;
-        if (!findSpawn((k & 1) != 0, t, y, skip))
+        if (!findSpawn((k & 1) != 0, t, y, skip)) {
             continue;
+        }
         float d = 1e30f;
-        auto near = [&](const float* p) {
+        auto near = [&](const float *p) {
             const float dx = p[0] - t[0], dy = p[1] - t[1], dz = p[2] - t[2];
             d = std::min(d, dx * dx + dy * dy + dz * dz);
         };
-        if (skip != kActorPlayer && !dead_)
+        if (skip != kActorPlayer && !dead_) {
             near(player_.origin);
-        for (const auto& b : bots_.bots())
-            if (b->alive && b->id != skip)
+        }
+        for (const auto &b : bots_.bots()) {
+            if (b->alive && b->id != skip) {
                 near(b->origin);
+            }
+        }
         if (d > bestD) {
             bestD = d;
             o[0] = t[0];
@@ -2673,20 +3025,24 @@ bool Game::pickDmSpawn(int skip, float o[3], float& yaw) {
 }
 
 void Game::modeTick(float dt) {
-    if (!active_)
+    if (!active_) {
         return;
+    }
     phaseT_ -= dt;
     if (netRole_ == 2) {
-        if (phaseT_ < 0.f)
+        if (phaseT_ < 0.f) {
             phaseT_ = 0.f;
-        if (gm::respawning(cfg_.mode))
+        }
+        if (gm::respawning(cfg_.mode)) {
             buyTimeLeft_ = eco::kBuyTime;
+        }
         return;
     }
     if (cfg_.mode == gm::Mode::TeamDeathmatch) {
         if (phase_ == gm::Phase::MatchEnd) {
-            if (phaseT_ <= 0.f)
+            if (phaseT_ <= 0.f) {
                 startMatch(cfg_, ct_, botSkill_);
+            }
             return;
         }
         buyTimeLeft_ = eco::kBuyTime;
@@ -2695,17 +3051,19 @@ void Game::modeTick(float dt) {
             return;
         }
         syncTeamScore();
-        static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
-        if (wins_[0] >= cfg_.fragLimit || wins_[1] >= cfg_.fragLimit || phaseT_ <= 0.f)
+        static const char *const teamName[2] = {"Terrorists", "Counter-Terrorists"};
+        if (wins_[0] >= cfg_.fragLimit || wins_[1] >= cfg_.fragLimit || phaseT_ <= 0.f) {
             endMatch(wins_[0] == wins_[1]
                          ? std::string("Match draw")
                          : std::string(teamName[wins_[1] > wins_[0] ? 1 : 0]) + " win the match");
+        }
         return;
     }
     if (cfg_.mode == gm::Mode::Deathmatch) {
         if (phase_ == gm::Phase::MatchEnd) {
-            if (phaseT_ <= 0.f)
+            if (phaseT_ <= 0.f) {
                 startMatch(cfg_, ct_, botSkill_);
+            }
             return;
         }
         buyTimeLeft_ = eco::kBuyTime;
@@ -2715,15 +3073,17 @@ void Game::modeTick(float dt) {
         }
         int best = kills_;
         std::string who = playerName_;
-        for (const auto& b : bots_.bots())
+        for (const auto &b : bots_.bots()) {
             if (b->kills > best) {
                 best = b->kills;
                 who = b->name;
             }
-        if (best >= cfg_.fragLimit || phaseT_ <= 0.f)
+        }
+        if (best >= cfg_.fragLimit || phaseT_ <= 0.f) {
             endMatch(best <= 0 ? std::string("Nobody scored")
                                : (who == playerName_ ? std::string("You win the match")
                                                      : who + " wins the match"));
+        }
         return;
     }
     switch (phase_) {
@@ -2742,38 +3102,44 @@ void Game::modeTick(float dt) {
                 phaseT_ = cfg_.roundTime;
                 break;
             }
-            if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f)
+            if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) {
                 break;
+            }
             const int alive = lmsAlive();
             if (alive < lmsAlivePrev_) {
                 const float cap = gm::kLmsBase + gm::kLmsPerAlive * float(alive);
-                if (phaseT_ > cap)
+                if (phaseT_ > cap) {
                     phaseT_ = cap;
+                }
             }
             lmsAlivePrev_ = alive;
             if (alive <= 1 || phaseT_ <= 0.f) {
                 std::string who;
                 int bestHp = -1, bestKills = -1;
-                auto consider = [&](const std::string& n, int hp, int k) {
+                auto consider = [&](const std::string &n, int hp, int k) {
                     if (hp > bestHp || (hp == bestHp && k > bestKills)) {
                         bestHp = hp;
                         bestKills = k;
                         who = n;
                     }
                 };
-                if (!dead_)
+                if (!dead_) {
                     consider(playerName_, std::max(health_, 0), kills_);
-                for (const auto& b : bots_.bots())
-                    if (b->alive)
+                }
+                for (const auto &b : bots_.bots()) {
+                    if (b->alive) {
                         consider(b->name, std::max(b->health, 0), b->kills);
-                if (who.empty())
+                    }
+                }
+                if (who.empty()) {
                     lmsFinish("Nobody is left standing");
-                else
+                } else {
                     lmsFinish(
                         who == playerName_
                             ? std::string(alive <= 1 ? "You are the last one standing"
                                                      : "You win on health")
                             : who + (alive <= 1 ? " is the last one standing" : " wins on health"));
+                }
             }
             break;
         }
@@ -2781,50 +3147,56 @@ void Game::modeTick(float dt) {
             phaseT_ = cfg_.roundTime;
             break;
         }
-        if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f)
+        if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) {
             break;
+        }
         if (cfg_.mode == gm::Mode::Vip) {
             if (vipId_ < 0) {
                 phaseT_ = cfg_.roundTime;
                 break;
             }
-            if (!actorAlive(vipId_))
+            if (!actorAlive(vipId_)) {
                 finishRound(0);
-            else if (aliveCount(false) == 0 || phaseT_ <= 0.f)
+            } else if (aliveCount(false) == 0 || phaseT_ <= 0.f) {
                 finishRound(1);
+            }
             break;
         }
         const int t = aliveCount(false), c = aliveCount(true);
-        if (t == 0 && c == 0)
+        if (t == 0 && c == 0) {
             finishRound(-1);
-        else if (t == 0)
+        } else if (t == 0) {
             finishRound(1);
-        else if (c == 0)
+        } else if (c == 0) {
             finishRound(0);
-        else if (phaseT_ <= 0.f) {
+        } else if (phaseT_ <= 0.f) {
             const int ht = aliveHealth(false), hc = aliveHealth(true);
             finishRound(c > t ? 1 : t > c ? 0 : hc > ht ? 1 : ht > hc ? 0 : -1);
         }
         break;
     }
     case gm::Phase::RoundEnd:
-        if (phaseT_ <= 0.f)
+        if (phaseT_ <= 0.f) {
             beginRound();
+        }
         break;
     case gm::Phase::MatchEnd:
-        if (phaseT_ <= 0.f)
+        if (phaseT_ <= 0.f) {
             startMatch(cfg_, ct_, botSkill_);
+        }
         break;
     }
 }
 
 void Game::netRoundEmit(float dt) {
-    if (netRole_ != 1 || !active_)
+    if (netRole_ != 1 || !active_) {
         return;
+    }
     clockT_ += dt;
     const bool changed = int(phase_) != sentPhase_ || round_ != sentRound_;
-    if (!changed && clockT_ < 1.f)
+    if (!changed && clockT_ < 1.f) {
         return;
+    }
     NetRound n;
     n.phase = int(phase_);
     n.winner = lastWinner_;
@@ -2834,16 +3206,18 @@ void Game::netRoundEmit(float dt) {
     n.wins[1] = wins_[1];
     n.phaseT = phaseT_ > 0.f ? phaseT_ : 0.f;
     n.banner = banner_;
-    if (netRounds_.size() < 16)
+    if (netRounds_.size() < 16) {
         netRounds_.push_back(n);
+    }
     sentPhase_ = int(phase_);
     sentRound_ = round_;
     clockT_ = 0.f;
 }
 
-void Game::netRoundIn(const NetRound& n) {
-    if (netRole_ != 2 || !active_ || n.phase < 0 || n.phase > int(gm::Phase::MatchEnd))
+void Game::netRoundIn(const NetRound &n) {
+    if (netRole_ != 2 || !active_ || n.phase < 0 || n.phase > int(gm::Phase::MatchEnd)) {
         return;
+    }
     const gm::Phase ph = gm::Phase(n.phase);
     const gm::Phase before = phase_;
     if (roundBased()) {
@@ -2860,23 +3234,28 @@ void Game::netRoundIn(const NetRound& n) {
             }
         }
         if (before == gm::Phase::Live && (ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) &&
-            n.winner >= -1 && n.winner <= 1 && cfg_.mode != gm::Mode::LastManStanding)
+            n.winner >= -1 && n.winner <= 1 && cfg_.mode != gm::Mode::LastManStanding) {
             applyRoundEnd(n.winner);
+        }
     }
     wins_[0] = n.wins[0];
     wins_[1] = n.wins[1];
     phase_ = ph;
-    if (!n.clock || std::fabs(phaseT_ - n.phaseT) > 0.4f)
+    if (!n.clock || std::fabs(phaseT_ - n.phaseT) > 0.4f) {
         phaseT_ = n.phaseT;
-    if (!n.clock || ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd)
+    }
+    if (!n.clock || ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) {
         banner_ = n.banner;
-    if (ph == gm::Phase::Live)
+    }
+    if (ph == gm::Phase::Live) {
         banner_.clear();
+    }
 }
 
 void Game::switchTeam(bool ct) {
-    if (ct == ct_)
+    if (ct == ct_) {
         return;
+    }
     ct_ = ct;
     if (!active_) {
         respawn(ct);
@@ -2897,32 +3276,50 @@ void Game::switchTeam(bool ct) {
     }
 }
 
-void Game::netDropCreate(unsigned uid, cs::Id id, int clip, int reserve, const float pos[3],
-                         const float vel[3], float yaw) {
-    for (const WeaponDrop& d : drops_)
-        if (d.uid == uid)
+void Game::netDropCreate(unsigned uid,
+                         cs::Id id,
+                         int clip,
+                         int reserve,
+                         const float pos[3],
+                         const float vel[3],
+                         float yaw) {
+    for (const WeaponDrop &d : drops_) {
+        if (d.uid == uid) {
             return;
+        }
+    }
     suppressDropEv_ = true;
     spawnDrop(id, clip, reserve, pos, vel, yaw, 0.8f, false, uid);
     suppressDropEv_ = false;
 }
+
 void Game::netDropTaken(unsigned uid) {
-    for (size_t i = 0; i < drops_.size(); ++i)
+    for (size_t i = 0; i < drops_.size(); ++i) {
         if (drops_[i].uid == uid) {
             drops_.erase(drops_.begin() + long(i));
             return;
         }
+    }
 }
 
-void Game::spawnDrop(cs::Id id, int clip, int reserve, const float pos[3], const float vel[3],
-                     float yaw, float pickupDelay, bool byPlayer, unsigned uid) {
-    if (id == cs::Id::None || id == cs::Id::Knife)
+void Game::spawnDrop(cs::Id id,
+                     int clip,
+                     int reserve,
+                     const float pos[3],
+                     const float vel[3],
+                     float yaw,
+                     float pickupDelay,
+                     bool byPlayer,
+                     unsigned uid) {
+    if (id == cs::Id::None || id == cs::Id::Knife) {
         return;
-    if (!uid && netOut_)
+    }
+    if (!uid && netOut_) {
         uid = (unsigned(netId_ + 1) << 20) | (++dropSeq_ & 0xFFFFFu);
+    }
     if (netOut_ && !suppressDropEv_ && uid && netDrops_.size() < 64) {
-        NetDrop e{false, uid, id, clip, reserve, {pos[0], pos[1], pos[2]}, {vel[0], vel[1], vel[2]},
-                  yaw};
+        NetDrop e{
+            false, uid, id, clip, reserve, {pos[0], pos[1], pos[2]}, {vel[0], vel[1], vel[2]}, yaw};
         netDrops_.push_back(e);
     }
     WeaponDrop d;
@@ -2940,70 +3337,89 @@ void Game::spawnDrop(cs::Id id, int clip, int reserve, const float pos[3], const
     }
     d.spin = (dropRnd() - 0.5f) * 540.f;
     drops_.push_back(d);
-    while (int(drops_.size()) > drops::kMax)
+    while (int(drops_.size()) > drops::kMax) {
         drops_.erase(drops_.begin());
+    }
 }
 
-void Game::dropOnDeath(const cs::Arsenal& a, const float origin[3], float yaw,
-                       const float velocity[3], bool removeFromArsenal, cs::Arsenal* mut,
+void Game::dropOnDeath(const cs::Arsenal &a,
+                       const float origin[3],
+                       float yaw,
+                       const float velocity[3],
+                       bool removeFromArsenal,
+                       cs::Arsenal *mut,
                        bool byPlayer) {
     cs::Id id = a.inSlot(cs::Slot::Primary);
-    if (id == cs::Id::None)
+    if (id == cs::Id::None) {
         id = a.inSlot(cs::Slot::Pistol);
-    if (id == cs::Id::None)
+    }
+    if (id == cs::Id::None) {
         return;
+    }
     cs::Arsenal::Slotted st{id, 0, 0};
-    if (removeFromArsenal && mut)
+    if (removeFromArsenal && mut) {
         mut->remove(id, &st);
-    else {
+    } else {
         st.clip = a.clip(id);
         st.reserve = a.count(id);
     }
     const float a0 = (dropRnd() * 360.f) * 0.0174533f, sp = 60.f + dropRnd() * 60.f;
     const float vel[3] = {velocity[0] * 0.5f + std::cos(a0) * sp,
-                          velocity[1] * 0.5f + std::sin(a0) * sp, 120.f + dropRnd() * 60.f};
+                          velocity[1] * 0.5f + std::sin(a0) * sp,
+                          120.f + dropRnd() * 60.f};
     spawnDrop(id, st.clip, st.reserve, origin, vel, yaw, 0.8f, byPlayer);
 }
 
 std::string Game::droppableName() const {
-    if (dead_ || inputLocked())
+    if (dead_ || inputLocked()) {
         return std::string();
+    }
     const cs::Id id = arsenal_.current();
-    if (id == cs::Id::None || id == cs::Id::Knife)
+    if (id == cs::Id::None || id == cs::Id::Knife) {
         return std::string();
+    }
     return cs::name(id);
 }
 
 bool Game::dropWeapon() {
-    if (droppableName().empty())
+    if (droppableName().empty()) {
         return false;
+    }
     cs::Arsenal::Slotted st;
     const cs::Id id = arsenal_.current();
-    if (!arsenal_.remove(id, &st))
+    if (!arsenal_.remove(id, &st)) {
         return false;
+    }
     const float yr = player_.yaw * 0.0174533f, pr = player_.pitch * 0.0174533f;
     const float fx = std::cos(yr) * std::cos(pr), fy = std::sin(yr) * std::cos(pr),
                 fz = -std::sin(pr);
-    float pos[3] = {player_.origin[0] + fx * 18.f, player_.origin[1] + fy * 18.f,
+    float pos[3] = {player_.origin[0] + fx * 18.f,
+                    player_.origin[1] + fy * 18.f,
                     player_.origin[2] + pm_.viewHeight() - 6.f + fz * 18.f};
-    float to[3] = {pos[0], pos[1], pos[2]}, from[3] = {player_.origin[0], player_.origin[1],
+    float to[3] = {pos[0], pos[1], pos[2]}, from[3] = {player_.origin[0],
+                                                       player_.origin[1],
                                                        player_.origin[2] + pm_.viewHeight() - 6.f};
     const float mn[3] = {-drops::kHalfXY, -drops::kHalfXY, -drops::kHalfZ},
                 mx[3] = {drops::kHalfXY, drops::kHalfXY, drops::kHalfZ};
     {
         const SweepResult r = sweepWorld(world_, from, to, mn, mx);
-        if (!r.startsolid)
-            for (int i = 0; i < 3; ++i)
+        if (!r.startsolid) {
+            for (int i = 0; i < 3; ++i) {
                 pos[i] = r.endpos[i];
-        else
-            for (int i = 0; i < 3; ++i)
+            }
+        } else {
+            for (int i = 0; i < 3; ++i) {
                 pos[i] = from[i];
+            }
+        }
     }
-    const float vel[3] = {fx * 260.f + player_.velocity[0], fy * 260.f + player_.velocity[1],
+    const float vel[3] = {fx * 260.f + player_.velocity[0],
+                          fy * 260.f + player_.velocity[1],
                           fz * 260.f + 90.f + player_.velocity[2] * 0.5f};
     spawnDrop(id, st.clip, st.reserve, pos, vel, player_.yaw, 1.6f);
-    if (!drops_.empty())
+    if (!drops_.empty()) {
         drops_.back().noMagnet = true;
+    }
     SDL_Log("dropped %s (%d/%d)", cs::name(id), st.clip, st.reserve);
     return true;
 }
@@ -3012,17 +3428,18 @@ void Game::updateDrops(float dt) {
     const float mn[3] = {-drops::kHalfXY, -drops::kHalfXY, -drops::kHalfZ},
                 mx[3] = {drops::kHalfXY, drops::kHalfXY, drops::kHalfZ};
     for (size_t i = 0; i < drops_.size();) {
-        WeaponDrop& d = drops_[i];
+        WeaponDrop &d = drops_[i];
         if (time_ - d.born > drops::kLife || d.pos[2] < -9000.f) {
             drops_.erase(drops_.begin() + long(i));
             continue;
         }
         ++i;
-        if (d.resting)
+        if (d.resting) {
             continue;
+        }
         d.vel[2] -= 800.f * dt;
-        const float to[3] = {d.pos[0] + d.vel[0] * dt, d.pos[1] + d.vel[1] * dt,
-                             d.pos[2] + d.vel[2] * dt};
+        const float to[3] = {
+            d.pos[0] + d.vel[0] * dt, d.pos[1] + d.vel[1] * dt, d.pos[2] + d.vel[2] * dt};
         const SweepResult r = sweepWorld(world_, d.pos, to, mn, mx);
         d.yaw += d.spin * dt;
         if (r.startsolid) {
@@ -3031,13 +3448,15 @@ void Game::updateDrops(float dt) {
             d.spin = 0.f;
             continue;
         }
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 3; ++k) {
             d.pos[k] = r.endpos[k];
+        }
         if (r.hit && r.fraction < 1.f) {
             const float vn =
                 d.vel[0] * r.normal[0] + d.vel[1] * r.normal[1] + d.vel[2] * r.normal[2];
-            for (int k = 0; k < 3; ++k)
+            for (int k = 0; k < 3; ++k) {
                 d.vel[k] -= 1.35f * vn * r.normal[k];
+            }
             if (r.normal[2] > 0.7f) {
                 d.vel[0] *= 0.6f;
                 d.vel[1] *= 0.6f;
@@ -3053,10 +3472,11 @@ void Game::updateDrops(float dt) {
 }
 
 bool Game::takeDrop(size_t index, bool swap) {
-    if (index >= drops_.size())
+    if (index >= drops_.size()) {
         return false;
+    }
     const WeaponDrop d = drops_[index];
-    const cs::WeaponDef& wd = cs::def(d.id);
+    const cs::WeaponDef &wd = cs::def(d.id);
     auto announceTaken = [&] {
         if (netOut_ && d.uid && netDrops_.size() < 64) {
             NetDrop e{true, d.uid, d.id, 0, 0, {0, 0, 0}, {0, 0, 0}, 0};
@@ -3065,8 +3485,9 @@ bool Game::takeDrop(size_t index, bool swap) {
     };
     if (wd.slot == cs::Slot::Grenade) {
         if (arsenal_.owns(d.id)) {
-            if (!arsenal_.addAmmo(d.id, d.reserve))
+            if (!arsenal_.addAmmo(d.id, d.reserve)) {
                 return false;
+            }
         } else {
             arsenal_.give(d.id);
             arsenal_.setAmmo(d.id, 0, d.reserve);
@@ -3076,8 +3497,9 @@ bool Game::takeDrop(size_t index, bool swap) {
         return true;
     }
     const cs::Id held = arsenal_.inSlot(wd.slot);
-    if (held != cs::Id::None && !swap)
+    if (held != cs::Id::None && !swap) {
         return false;
+    }
     drops_.erase(drops_.begin() + long(index));
     announceTaken();
     if (held != cs::Id::None) {
@@ -3086,8 +3508,9 @@ bool Game::takeDrop(size_t index, bool swap) {
         const float vel[3] = {0.f, 0.f, 40.f},
                     pos[3] = {player_.origin[0], player_.origin[1], player_.origin[2] - 30.f};
         spawnDrop(held, st.clip, st.reserve, pos, vel, player_.yaw, 1.0f);
-        if (!drops_.empty())
+        if (!drops_.empty()) {
             drops_.back().noMagnet = true;
+        }
     }
     arsenal_.give(d.id);
     arsenal_.setAmmo(d.id, d.clip, d.reserve);
@@ -3096,18 +3519,21 @@ bool Game::takeDrop(size_t index, bool swap) {
 }
 
 bool Game::pickupWeapon(bool swap) {
-    if (dead_ || inputLocked())
+    if (dead_ || inputLocked()) {
         return false;
+    }
     size_t best = drops_.size();
     float bd = 1e9f;
     for (size_t i = 0; i < drops_.size(); ++i) {
-        const WeaponDrop& d = drops_[i];
-        if (time_ < d.pickupAt)
+        const WeaponDrop &d = drops_[i];
+        if (time_ < d.pickupAt) {
             continue;
+        }
         const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1],
                     dz = d.pos[2] - player_.origin[2];
-        if (std::fabs(dz) > drops::kPickupZ)
+        if (std::fabs(dz) > drops::kPickupZ) {
             continue;
+        }
         const float dd = std::sqrt(dx * dx + dy * dy);
         if (dd < drops::kPickupRange && dd < bd) {
             bd = dd;
@@ -3120,42 +3546,51 @@ bool Game::pickupWeapon(bool swap) {
 void Game::pickupTick(bool use) {
     const bool useEdge = use && !useWas_;
     useWas_ = use;
-    if (dead_ || drops_.empty())
+    if (dead_ || drops_.empty()) {
         return;
-    if (useEdge && pickupWeapon(true))
+    }
+    if (useEdge && pickupWeapon(true)) {
         return;
+    }
     const bool noPrimary = arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None;
     for (size_t i = 0; i < drops_.size(); ++i) {
-        const WeaponDrop& d = drops_[i];
-        if (time_ < d.pickupAt)
+        const WeaponDrop &d = drops_[i];
+        if (time_ < d.pickupAt) {
             continue;
+        }
         const float dx = d.pos[0] - player_.origin[0], dy = d.pos[1] - player_.origin[1],
                     dz = d.pos[2] - player_.origin[2];
 
         float reach = drops::kPickupRange;
-        if (noPrimary && !d.noMagnet && cs::def(d.id).slot == cs::Slot::Primary)
+        if (noPrimary && !d.noMagnet && cs::def(d.id).slot == cs::Slot::Primary) {
             reach = d.byPlayer ? drops::kKillRange : drops::kAutoRange;
-        if (std::fabs(dz) > drops::kPickupZ || dx * dx + dy * dy > reach * reach)
+        }
+        if (std::fabs(dz) > drops::kPickupZ || dx * dx + dy * dy > reach * reach) {
             continue;
-        if (takeDrop(i, false))
+        }
+        if (takeDrop(i, false)) {
             return;
+        }
     }
 }
 
 std::string Game::lookedAtName() const {
-    if (dead_ || !map())
+    if (dead_ || !map()) {
         return std::string();
+    }
     const float d = 3.14159265f / 180.f, cp = std::cos(player_.pitch * d),
                 sp = std::sin(player_.pitch * d);
     const cs::Vec3 a{player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
     const cs::Vec3 b{a.x + cp * std::cos(player_.yaw * d) * 8192.f,
-                     a.y + cp * std::sin(player_.yaw * d) * 8192.f, a.z - sp * 8192.f};
+                     a.y + cp * std::sin(player_.yaw * d) * 8192.f,
+                     a.z - sp * 8192.f};
     cs::TraceHit h;
     shooter_ = kActorPlayer;
     const bool got = traceRay(a, b, h);
     shooter_ = -1;
-    if (!got || h.entity <= 0 || h.entity >= kTargetBase)
+    if (!got || h.entity <= 0 || h.entity >= kTargetBase) {
         return std::string();
-    const bot::Bot* bt = bots_.byId(h.entity);
+    }
+    const bot::Bot *bt = bots_.byId(h.entity);
     return bt && bt->alive ? bt->name : std::string();
 }

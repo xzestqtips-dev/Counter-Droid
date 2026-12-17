@@ -12,22 +12,26 @@ static int fails = 0;
         if (!ok_)                                                                                  \
             ++fails;                                                                               \
     } while (0)
+
 static bool near(float a, float b, float e = 0.05f) {
     return std::fabs(a - b) < e;
 }
+
 using namespace mdl;
 
-static std::string parseErr(const Model& m, const char* text) {
+static std::string parseErr(const Model &m, const char *text) {
     AnimGraph g;
     std::string e;
     return g.parse(text, m, &e) ? std::string("OK") : e;
 }
-static void run(AnimController& c, float secs, float dt = 0.01f) {
-    for (float t = 0; t < secs - 1e-6f; t += dt)
+
+static void run(AnimController &c, float secs, float dt = 0.01f) {
+    for (float t = 0; t < secs - 1e-6f; t += dt) {
         c.update(dt);
+    }
 }
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     if (argc < 3) {
         printf("usage: anim_test test.mdl graph.anim\n");
         return 2;
@@ -44,13 +48,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     CHECK(g.states.size() == 3 && g.params.size() == 3 && g.transitions.size() == 5,
-          "graph parsed: %zu states, %zu params, %zu transitions", g.states.size(), g.params.size(),
+          "graph parsed: %zu states, %zu params, %zu transitions",
+          g.states.size(),
+          g.params.size(),
           g.transitions.size());
 
     AnimController c;
     c.init(&m, &g);
     std::vector<std::string> events;
-    c.setEventCallback([&](const AnimEvent& e) {
+    c.setEventCallback([&](const AnimEvent &e) {
         events.push_back(e.name == "mdl" ? "mdl:" + std::to_string(e.mdlEvent) + ":" + e.options
                                          : e.name);
     });
@@ -77,21 +83,26 @@ int main(int argc, char** argv) {
     c.update(0.01f);
     CHECK(c.stateName() == "flash", "trigger fire -> flash");
     CHECK(c.get("fire") == 0.f, "trigger consumed after one update");
-    CHECK(!events.empty() && events[0] == "flash_start", "on_enter event emitted first (got %s)",
+    CHECK(!events.empty() && events[0] == "flash_start",
+          "on_enter event emitted first (got %s)",
           events.empty() ? "none" : events[0].c_str());
     run(c, 0.7f);
     int mdlEvents = 0;
-    for (auto& e : events)
-        if (e == "mdl:5001:muzzle")
+    for (auto &e : events) {
+        if (e == "mdl:5001:muzzle") {
             ++mdlEvents;
+        }
+    }
     CHECK(mdlEvents == 1, "MDL sequence event forwarded exactly once (%d)", mdlEvents);
     CHECK(c.stateName() == "flash", "still playing one-shot (norm=%.2f)", c.normalizedTime());
     run(c, 0.6f);
     CHECK(c.stateName() == "idle" || c.stateName() == "fast",
-          "exit transition returned to idle/fast after finishing (got %s)", c.stateName().c_str());
+          "exit transition returned to idle/fast after finishing (got %s)",
+          c.stateName().c_str());
     bool gotEnd = false;
-    for (auto& e : events)
+    for (auto &e : events) {
         gotEnd |= (e == "flash_end");
+    }
     CHECK(gotEnd, "on_exit event emitted");
 
     std::vector<Mat34> a, b, mid;
@@ -99,7 +110,8 @@ int main(int argc, char** argv) {
     m.pose(0, 0.f, b);
     m.poseMix(0, 9.f, 0, 0, 0.f, 0, 0.5f, mid);
     CHECK(near(mid[1].m[0][3], (a[1].m[0][3] + b[1].m[0][3]) * 0.5f),
-          "poseMix t=0.5 is halfway (x=%.2f)", mid[1].m[0][3]);
+          "poseMix t=0.5 is halfway (x=%.2f)",
+          mid[1].m[0][3]);
     m.poseMix(0, 9.f, 0, 0, 0.f, 0, 0.f, mid);
     CHECK(near(mid[1].m[0][3], 18.f), "poseMix t=0 == A");
     m.poseMix(0, 9.f, 0, 0, 0.f, 0, 1.f, mid);
@@ -129,16 +141,14 @@ int main(int argc, char** argv) {
     CHECK(parseErr(m, "").find("no states") != std::string::npos, "empty graph rejected");
     CHECK(parseErr(m, "state a seq=spin\ndefault b\n").find("does not exist") != std::string::npos,
           "bad default state");
-    CHECK(
-        parseErr(
-            m,
-            "param s float\nstate a seq=spin\nstate b seq=once\ntransition a b if s>=1.5 && s != 3\n") ==
-            "OK",
-        "compact operators parse (s>=1.5)");
+    CHECK(parseErr(m,
+                   "param s float\nstate a seq=spin\nstate b seq=once\ntransition a b if s>=1.5 && "
+                   "s != 3\n") == "OK",
+          "compact operators parse (s>=1.5)");
 
     srand(3);
     int ok = 0;
-    const char* frag[] = {"param", "state",    "transition", "default", "any",     "if",  "&&",
+    const char *frag[] = {"param", "state",    "transition", "default", "any",     "if",  "&&",
                           "!",     "seq=spin", "once",       "fade=",   "x",       "1.5", ">=",
                           "exit",  "\n",       "=",          "restart", "blend=s", "#c"};
     for (int i = 0; i < 3000; ++i) {
@@ -153,8 +163,9 @@ int main(int argc, char** argv) {
         if (gg.parse(t, m, &e)) {
             AnimController cc;
             cc.init(&m, &gg);
-            for (int s = 0; s < 20; ++s)
+            for (int s = 0; s < 20; ++s) {
                 cc.update(0.05f);
+            }
             std::vector<Mat34> bb;
             cc.evaluate(bb);
             ++ok;
@@ -178,21 +189,25 @@ int main(int argc, char** argv) {
                 default:
                     t.insert(at, frag[rand() % 20]);
                 }
-                if (t.empty())
+                if (t.empty()) {
                     t = "x";
+                }
             }
             AnimGraph gg;
             std::string e;
             if (gg.parse(t, m, &e)) {
                 AnimController cc;
                 cc.init(&m, &gg);
-                for (size_t p = 0; p < gg.params.size(); ++p)
+                for (size_t p = 0; p < gg.params.size(); ++p) {
                     cc.set((int)p, (float)(rand() % 300));
+                }
                 for (int s = 0; s < 60; ++s) {
                     cc.update(0.03f);
-                    if (s % 7 == 0)
-                        for (size_t p = 0; p < gg.params.size(); ++p)
+                    if (s % 7 == 0) {
+                        for (size_t p = 0; p < gg.params.size(); ++p) {
                             cc.set((int)p, (float)(rand() % 300));
+                        }
+                    }
                 }
                 std::vector<Mat34> bb;
                 cc.evaluate(bb);

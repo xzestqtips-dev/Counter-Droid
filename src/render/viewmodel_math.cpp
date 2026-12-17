@@ -82,11 +82,11 @@ void angleVectors(float pitch, float yaw, float roll, float f[3], float r[3], fl
     u[2] = cr * cp;
 }
 
-static float dot(const float* a, const float* b) {
+static float dot(const float *a, const float *b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bool rightHand) {
+Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3 &punch, bool rightHand) {
     float fc[3], rc[3], uc[3], fg[3], rg[3], ug[3];
     angleVectors(pitch + punch.x, yaw + punch.y, punch.z, fc, rc, uc);
     angleVectors(pitch, yaw, 0.f, fg, rg, ug);
@@ -98,15 +98,19 @@ Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bo
     Placement p;
     if (kGunIsCameraChild) {
 
-        for (int i = 0; i < 3; ++i)
-            for (int j = 0; j < 3; ++j)
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
                 p.R[i][j] = (i == j) ? 1.f : 0.f;
+            }
+        }
         p.t[0] = 0.f;
         p.t[1] = 0.f;
         p.t[2] = o[2];
-        if (rightHand != (id == cs::Id::Knife))
-            for (int i = 0; i < 3; ++i)
+        if (rightHand != (id == cs::Id::Knife)) {
+            for (int i = 0; i < 3; ++i) {
                 p.R[i][1] = -p.R[i][1];
+            }
+        }
         p.t[0] += kLookDownFar * down;
         p.t[2] -= kLookUpLower * up;
         p.t[2] += gunOffsetUp(id);
@@ -118,9 +122,11 @@ Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bo
         p.R[1][j] = -dot(ax[j], rc);
         p.R[2][j] = dot(ax[j], uc);
     }
-    if (rightHand != (id == cs::Id::Knife))
-        for (int i = 0; i < 3; ++i)
+    if (rightHand != (id == cs::Id::Knife)) {
+        for (int i = 0; i < 3; ++i) {
             p.R[i][1] = -p.R[i][1];
+        }
+    }
     p.t[0] = dot(o, fc);
     p.t[1] = -dot(o, rc);
     p.t[2] = dot(o, uc);
@@ -134,19 +140,28 @@ namespace {
 struct CV {
     float x, y, z, u, v, s, cu, cv;
 };
-CV lerp(const CV& a, const CV& b, float t) {
-    return {a.x + (b.x - a.x) * t,    a.y + (b.y - a.y) * t,   a.z + (b.z - a.z) * t,
-            a.u + (b.u - a.u) * t,    a.v + (b.v - a.v) * t,   a.s + (b.s - a.s) * t,
-            a.cu + (b.cu - a.cu) * t, a.cv + (b.cv - a.cv) * t};
-}
-}
 
-float focal(const View& v) {
+CV lerp(const CV &a, const CV &b, float t) {
+    return {a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            a.z + (b.z - a.z) * t,
+            a.u + (b.u - a.u) * t,
+            a.v + (b.v - a.v) * t,
+            a.s + (b.s - a.s) * t,
+            a.cu + (b.cu - a.cu) * t,
+            a.cv + (b.cv - a.cv) * t};
+}
+} // namespace
+
+float focal(const View &v) {
     return std::min(float(v.w), v.h * 4.f / 3.f) * 0.5f / std::tan(v.fov * 0.5f * 0.01745329252f);
 }
 
-void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, int cull,
-             std::vector<STri>& out) {
+void project(const mdl::MeshBuffer &mesh,
+             const Placement &pl,
+             const View &v,
+             int cull,
+             std::vector<STri> &out) {
     out.clear();
     const float near = 1.f;
     const float f = focal(v);
@@ -154,7 +169,7 @@ void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, in
     const float Ln = std::sqrt(dot(L, L));
     std::vector<CV> cv(mesh.verts.size());
     for (size_t i = 0; i < mesh.verts.size(); ++i) {
-        const mdl::DrawVertex& d = mesh.verts[i];
+        const mdl::DrawVertex &d = mesh.verts[i];
         const float p[3] = {d.x, d.y, d.z}, n[3] = {d.nx, d.ny, d.nz};
         float c[3], nc[3];
         for (int r = 0; r < 3; ++r) {
@@ -172,49 +187,56 @@ void project(const mdl::MeshBuffer& mesh, const Placement& pl, const View& v, in
                  (-nc[1] + 1.f) * 0.5f,
                  (nc[2] + 1.f) * 0.5f};
     }
-    auto emit = [&](const CV& a, const CV& b, const CV& c, int tex) {
-        const CV* q[3] = {&a, &b, &c};
+    auto emit = [&](const CV &a, const CV &b, const CV &c, int tex) {
+        const CV *q[3] = {&a, &b, &c};
         STri t;
         t.tex = tex;
         t.depth = (a.x + b.x + c.x) / 3.f;
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 3; ++k) {
             t.v[k] = {v.w * 0.5f - q[k]->y * f / q[k]->x,
                       v.h * 0.5f - q[k]->z * f / q[k]->x,
                       q[k]->x,
                       q[k]->u,
                       q[k]->v,
                       q[k]->s};
+        }
         float area = (t.v[1].x - t.v[0].x) * (t.v[2].y - t.v[0].y) -
                      (t.v[1].y - t.v[0].y) * (t.v[2].x - t.v[0].x);
-        if ((cull > 0 && area < 0) || (cull < 0 && area > 0))
+        if ((cull > 0 && area < 0) || (cull < 0 && area > 0)) {
             return;
+        }
         out.push_back(t);
     };
-    for (const mdl::DrawBatch& b : mesh.batches) {
+    for (const mdl::DrawBatch &b : mesh.batches) {
         for (uint32_t i = 0; i + 2 < b.count; i += 3) {
             CV tri[3] = {cv[b.first + i], cv[b.first + i + 1], cv[b.first + i + 2]};
-            if (b.flags & mdl::NF_CHROME)
-                for (CV& q : tri) {
+            if (b.flags & mdl::NF_CHROME) {
+                for (CV &q : tri) {
                     q.u = q.cu;
                     q.v = q.cv;
                 }
+            }
             CV poly[4];
             int n = 0;
             for (int k = 0; k < 3; ++k) {
-                const CV& a = tri[k];
-                const CV& c = tri[(k + 1) % 3];
+                const CV &a = tri[k];
+                const CV &c = tri[(k + 1) % 3];
                 bool ain = a.x >= near, cin = c.x >= near;
-                if (ain)
+                if (ain) {
                     poly[n++] = a;
-                if (ain != cin)
+                }
+                if (ain != cin) {
                     poly[n++] = lerp(a, c, (near - a.x) / (c.x - a.x));
+                }
             }
-            if (n >= 3)
+            if (n >= 3) {
                 emit(poly[0], poly[1], poly[2], b.texture);
-            if (n == 4)
+            }
+            if (n == 4) {
                 emit(poly[0], poly[2], poly[3], b.texture);
+            }
         }
     }
 }
 
-}
+} // namespace vm

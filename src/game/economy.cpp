@@ -3,7 +3,7 @@
 namespace eco {
 using cs::Id;
 
-const char* message(Result r) {
+const char *message(Result r) {
     switch (r) {
     case Result::Ok:
         return "Purchased";
@@ -98,7 +98,8 @@ int itemPrice(Item it, bool hasVest) {
     }
     return 0;
 }
-const char* itemName(Item it) {
+
+const char *itemName(Item it) {
     switch (it) {
     case Item::Vest:
         return "Kevlar Vest";
@@ -132,43 +133,53 @@ int killReward(Id w) {
     }
 }
 
-Result Economy::buyWeapon(cs::Arsenal& a, Team t, Id id) {
-    if (id == Id::None || id >= Id::Count || id == Id::Knife)
+Result Economy::buyWeapon(cs::Arsenal &a, Team t, Id id) {
+    if (id == Id::None || id >= Id::Count || id == Id::Knife) {
         return Result::Unknown;
-    const cs::WeaponDef& d = cs::def(id);
-    if (!allowedFor(id, t))
+    }
+    const cs::WeaponDef &d = cs::def(id);
+    if (!allowedFor(id, t)) {
         return Result::WrongTeam;
+    }
     if (d.slot == cs::Slot::Grenade) {
-        if (a.count(id) >= d.reserveMax && a.owns(id))
+        if (a.count(id) >= d.reserveMax && a.owns(id)) {
             return Result::AlreadyOwned;
-    } else if (a.owns(id))
+        }
+    } else if (a.owns(id)) {
         return Result::AlreadyOwned;
-    if (money_ < d.price)
+    }
+    if (money_ < d.price) {
         return Result::NoMoney;
+    }
     money_ -= d.price;
     a.give(id);
     return Result::Ok;
 }
 
-Result Economy::buyAmmo(cs::Arsenal& a, cs::Slot slot) {
+Result Economy::buyAmmo(cs::Arsenal &a, cs::Slot slot) {
     const Id id = a.inSlot(slot);
-    if (id == Id::None)
+    if (id == Id::None) {
         return Result::NoWeapon;
+    }
     const int price = clipPrice(id);
-    if (price <= 0)
+    if (price <= 0) {
         return Result::NoWeapon;
-    if (a.count(id) >= cs::def(id).reserveMax)
+    }
+    if (a.count(id) >= cs::def(id).reserveMax) {
         return Result::AmmoFull;
-    if (money_ < price)
+    }
+    if (money_ < price) {
         return Result::NoMoney;
+    }
     money_ -= price;
     a.addAmmo(id, cs::def(id).clip);
     return Result::Ok;
 }
 
 Result Economy::buyItem(Item it, Team t) {
-    if (it == Item::Defuser && t != Team::CT)
+    if (it == Item::Defuser && t != Team::CT) {
         return Result::WrongTeam;
+    }
     bool owned = false;
     switch (it) {
     case Item::Vest:
@@ -184,11 +195,13 @@ Result Economy::buyItem(Item it, Team t) {
         owned = nvgs_;
         break;
     }
-    if (owned)
+    if (owned) {
         return Result::AlreadyOwned;
+    }
     const int price = itemPrice(it, armor_ >= 100);
-    if (money_ < price)
+    if (money_ < price) {
         return Result::NoMoney;
+    }
     money_ -= price;
     switch (it) {
     case Item::Vest:
@@ -215,14 +228,16 @@ int Economy::onRoundEnd(bool won, bool bombWin) {
         lossStreak_ = 0;
     } else {
         amount = kLossBase + kLossStep * lossStreak_;
-        if (amount > kLossMax)
+        if (amount > kLossMax) {
             amount = kLossMax;
-        if (lossStreak_ < 5)
+        }
+        if (lossStreak_ < 5) {
             ++lossStreak_;
+        }
     }
     const int before = money_;
     add(amount);
     return money_ - before;
 }
 
-}
+} // namespace eco

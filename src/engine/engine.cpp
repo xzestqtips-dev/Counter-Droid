@@ -8,7 +8,7 @@
 #include "render/scoreboard.h"
 #include "render/retro_ui.h"
 #include "audio/weapon_sounds.h"
-static void loadMenuTheme(const std::string& assets);
+static void loadMenuTheme(const std::string &assets);
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -20,13 +20,13 @@ static void loadMenuTheme(const std::string& assets);
 #include <cstdio>
 #include <string>
 #include "render/viewmodel_math.h"
-static gm::Config netCfgToConfig(const Net::CfgMsg& m);
+static gm::Config netCfgToConfig(const Net::CfgMsg &m);
 
 static constexpr float kKillFlashHold = 0.25f, kKillFlashFade = 0.2f,
                        kKillFlashTime = kKillFlashHold + kKillFlashFade, kKillFlashAlpha = 128.f;
 static constexpr float kDmgShowTime = 1.2f;
 
-bool Engine::init(int w, int h, const char* title) {
+bool Engine::init(int w, int h, const char *title) {
 
     bool simulate = std::getenv("CS16_TOUCH") != nullptr;
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
@@ -36,15 +36,16 @@ bool Engine::init(int w, int h, const char* title) {
         return false;
     }
 
-    const char* cpuEnv = std::getenv("CS16_CPU");
+    const char *cpuEnv = std::getenv("CS16_CPU");
     const bool forceCpu = cpuEnv && *cpuEnv && *cpuEnv != '0';
 #ifdef __ANDROID__
-    const char* glDriver = "opengles2";
+    const char *glDriver = "opengles2";
 #else
-    const char* glDriver = "opengl";
+    const char *glDriver = "opengl";
 #endif
-    if (!forceCpu)
+    if (!forceCpu) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, glDriver);
+    }
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #ifdef __ANDROID__
     const SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN;
@@ -53,7 +54,8 @@ bool Engine::init(int w, int h, const char* title) {
 #endif
     if (!SDL_CreateWindowAndRenderer(title, w, h, winFlags, &window_, &renderer_)) {
         SDL_Log("Window/renderer (%s) failed: %s - retrying with SDL's default renderer",
-                forceCpu ? "default" : glDriver, SDL_GetError());
+                forceCpu ? "default" : glDriver,
+                SDL_GetError());
         SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
         if (!SDL_CreateWindowAndRenderer(title, w, h, winFlags, &window_, &renderer_)) {
             SDL_Log("Window failed: %s", SDL_GetError());
@@ -62,30 +64,32 @@ bool Engine::init(int w, int h, const char* title) {
     }
 
     {
-        const char* vs = std::getenv("CS16_VSYNC");
+        const char *vs = std::getenv("CS16_VSYNC");
         SDL_SetRenderVSync(renderer_, (vs && *vs == '0') ? 0 : 1);
     }
     {
-        const char* rn = SDL_GetRendererName(renderer_);
+        const char *rn = SDL_GetRendererName(renderer_);
         const bool glBackend =
             rn && (std::string(rn) == "opengl" || std::string(rn) == "opengles2");
         char why[256] = "CS16_CPU set";
-        if (!forceCpu && !glBackend)
+        if (!forceCpu && !glBackend) {
             std::snprintf(why, sizeof why, "SDL renderer is '%s', not GL", rn ? rn : "?");
-        if (!forceCpu && glBackend && gpu_.init(why, sizeof why))
-            SDL_Log("world renderer: GPU (%s, %s)", rn, (const char*)gl::GetString(gl::VERSION));
-        else
+        }
+        if (!forceCpu && glBackend && gpu_.init(why, sizeof why)) {
+            SDL_Log("world renderer: GPU (%s, %s)", rn, (const char *)gl::GetString(gl::VERSION));
+        } else {
             SDL_Log("world renderer: CPU rasteriser (%s)", why);
+        }
     }
     int nTouch = 0;
-    SDL_TouchID* devs = SDL_GetTouchDevices(&nTouch);
+    SDL_TouchID *devs = SDL_GetTouchDevices(&nTouch);
     SDL_free(devs);
 #ifdef __ANDROID__
     touch_.enabled = true;
     const std::string assets = "cstrike/";
 #else
     touch_.enabled = simulate || nTouch > 0;
-    const char* base = SDL_GetBasePath();
+    const char *base = SDL_GetBasePath();
     const std::string assets = std::string(base ? base : "") + "assets/cstrike/";
 #endif
     gfs::init(assets);
@@ -103,20 +107,22 @@ bool Engine::init(int w, int h, const char* title) {
     red_.init(renderer_);
     hud_.init(renderer_, assets);
     {
-        const char* q[4] = {"nw", "ne", "sw", "se"};
+        const char *q[4] = {"nw", "ne", "sw", "se"};
         for (int i = 0; i < 4; ++i) {
             size_t n = 0;
-            void* d = gfs::load((assets + "scope/" + q[i] + ".png").c_str(), &n);
-            if (!d)
+            void *d = gfs::load((assets + "scope/" + q[i] + ".png").c_str(), &n);
+            if (!d) {
                 continue;
+            }
             int tw, th, ch;
-            unsigned char* px =
-                stbi_load_from_memory((const unsigned char*)d, int(n), &tw, &th, &ch, 4);
+            unsigned char *px =
+                stbi_load_from_memory((const unsigned char *)d, int(n), &tw, &th, &ch, 4);
             SDL_free(d);
-            if (!px)
+            if (!px) {
                 continue;
-            scope_[i] = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                          SDL_TEXTUREACCESS_STATIC, tw, th);
+            }
+            scope_[i] = SDL_CreateTexture(
+                renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, tw, th);
             if (scope_[i]) {
                 SDL_UpdateTexture(scope_[i], nullptr, px, tw * 4);
                 SDL_SetTextureBlendMode(scope_[i], SDL_BLENDMODE_BLEND);
@@ -131,8 +137,9 @@ bool Engine::init(int w, int h, const char* title) {
     game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);
     scanMaps();
     mainMenu_.setMaps(maps_, curMap_);
-    if (renderer_)
+    if (renderer_) {
         mainMenu_.loadBackground(renderer_, assets);
+    }
     mainMenu_.loadResources(assets);
     if (audio_.init(assets)) {
         audio_.precacheDirLater("weapons/");
@@ -140,48 +147,51 @@ bool Engine::init(int w, int h, const char* title) {
         applyVolumes();
     }
     {
-        const char* senv = std::getenv("CS16_SKY");
+        const char *senv = std::getenv("CS16_SKY");
         skyName_ = senv ? senv : "des";
         skyDir_ = assets;
         skyNext_ = skyName_.empty() ? 6 : 0;
     }
     {
         size_t n = 0;
-        void* data = gfs::load((assets + "decals.wad").c_str(), &n);
-        if (!data)
+        void *data = gfs::load((assets + "decals.wad").c_str(), &n);
+        if (!data) {
             SDL_Log("decals: %sdecals.wad not found, no bullet holes", assets.c_str());
-        else {
-            std::vector<uint8_t> bytes((const uint8_t*)data, (const uint8_t*)data + n);
+        } else {
+            std::vector<uint8_t> bytes((const uint8_t *)data, (const uint8_t *)data + n);
             SDL_free(data);
             std::string err;
-            if (!decalTex_.loadWad(std::move(bytes), &err))
+            if (!decalTex_.loadWad(std::move(bytes), &err)) {
                 SDL_Log("decals: %s", err.c_str());
+            }
         }
     }
     for (int i = 0; i < puff::kVariants; ++i) {
         std::string err;
         if (!puffSpr_.s[i].load(assets + "sprites/wall_puff" + std::to_string(i + 1) + ".spr",
-                                &err))
+                                &err)) {
             SDL_Log("puff: %s", err.c_str());
+        }
     }
     playerView_.load(assets + "models/player/", mdl::defaultFileReader());
     buildStandIns();
     setStandIns(true);
-    if (const char* md = std::getenv("CS16_MODE")) {
+    if (const char *md = std::getenv("CS16_MODE")) {
         const char c0 = char(std::tolower(md[0]));
         settings_.mode = c0 == 'd' ? 1 : c0 == 't' ? 2 : c0 == 'l' ? 3 : c0 == 'v' ? 4 : 0;
     }
-    if (const char* np = std::getenv("CS16_PLAYERS")) {
+    if (const char *np = std::getenv("CS16_PLAYERS")) {
         const int n = std::atoi(np);
         if (n > 0) {
             settings_.perTeam = std::clamp(n, 1, gm::kMaxPerTeam);
             settings_.dmPlayers = std::clamp(n, 2, gm::kMaxDmPlayers);
         }
     }
-    if (const char* sk = std::getenv("CS16_BOT_SKILL")) {
+    if (const char *sk = std::getenv("CS16_BOT_SKILL")) {
         const int s = bot::parseSkill(sk);
-        if (s >= 0)
+        if (s >= 0) {
             settings_.botSkill = s;
+        }
     }
     loadSettings();
     loadLoadout();
@@ -203,21 +213,23 @@ bool Engine::init(int w, int h, const char* title) {
 }
 
 void Engine::skyStep(int faces) {
-    static const char* faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
+    static const char *faceName[6] = {"ft", "bk", "lf", "rt", "up", "dn"};
     while (faces-- > 0 && skyNext_ < 6) {
         const int i = skyNext_++;
         size_t n = 0;
         // CS 1.6 layout first: gfx/env/<name><face>.png (desft.png, desbk.png ...). The old
         // sky/<name>/<face>.png location still works.
-        void* data = gfs::load(
-            (skyDir_ + "gfx/env/" + skyName_ + faceName[i] + ".png").c_str(), &n);
-        if (!data)
-            data = gfs::load((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
+        void *data =
+            gfs::load((skyDir_ + "gfx/env/" + skyName_ + faceName[i] + ".png").c_str(), &n);
+        if (!data) {
+            data =
+                gfs::load((skyDir_ + "sky/" + skyName_ + "/" + faceName[i] + ".png").c_str(), &n);
+        }
         if (!data) {
             SDL_Log("sky: missing gfx/env/%s%s.png", skyName_.c_str(), faceName[i]);
             skyNext_ = 6;
         } else {
-            const bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t*)data, int(n));
+            const bool ok = sky_.setFace(wr::Skybox::Face(i), (const uint8_t *)data, int(n));
             SDL_free(data);
             if (!ok) {
                 SDL_Log("sky: bad %s/%s.png", skyName_.c_str(), faceName[i]);
@@ -231,13 +243,15 @@ void Engine::skyStep(int faces) {
     }
 }
 
-void Engine::runBuy(const std::string& cmd) {
-    if (cmd.empty())
+void Engine::runBuy(const std::string &cmd) {
+    if (cmd.empty()) {
         return;
+    }
     const unsigned serial = game_.buySerial();
     game_.onCommand(cmd);
-    if (game_.takeLoadoutDirty())
+    if (game_.takeLoadoutDirty()) {
         saveLoadout();
+    }
     if (cmd == "savebuy") {
         buyMenu_.setToast("FAVORITE SAVED", true);
         return;
@@ -246,14 +260,16 @@ void Engine::runBuy(const std::string& cmd) {
         buyMenu_.setToast(game_.autoBuyEnabled() ? "AUTOBUY: ON" : "AUTOBUY: OFF", true);
         return;
     }
-    if (game_.buySerial() == serial)
+    if (game_.buySerial() == serial) {
         return;
+    }
     const eco::Result r = game_.lastBuyResult();
     if (r == eco::Result::Ok) {
         buyMenu_.close();
         buyMenu_.setToast("PURCHASED", true);
-    } else
+    } else {
         buyMenu_.setToast(eco::message(r), false);
+    }
 }
 
 void Engine::toggleBuy() {
@@ -263,23 +279,26 @@ void Engine::toggleBuy() {
     }
     int w, h;
     SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
-    if (!buyMenu_.isOpen() && vgui::openBuy(game_, w, h))
+    if (!buyMenu_.isOpen() && vgui::openBuy(game_, w, h)) {
         return;
+    }
     loadMenuTheme(assets_);
     buyMenu_.toggle();
 }
 
-void Engine::runVgui(const vgui::Result& r) {
-    if (!r.buy.empty())
+void Engine::runVgui(const vgui::Result &r) {
+    if (!r.buy.empty()) {
         runBuy(r.buy);
+    }
     if (r.team == 1 || r.team == 2 || r.team == 5) {
         settings_.ct = r.team == 5 ? SDL_rand(2) != 0 : r.team == 2;
         game_.switchTeam(settings_.ct);
     }
-    if (r.model >= 1 && r.model <= 4)
+    if (r.model >= 1 && r.model <= 4) {
         settings_.model = r.model - 1;
-    else if (r.model == 6) // auto select
+    } else if (r.model == 6) { // auto select
         settings_.model = SDL_rand(4);
+    }
     if (r.team || r.model) {
         playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
         game_.setPlayerModel(playerModel_);
@@ -312,8 +331,9 @@ void Engine::runMenu(MainMenu::Action a) {
         setStandIns(true);
         mainMenu_.setInGame(false);
         mainMenu_.show(settings_.ct, settings_.model);
-        if (wasNet)
+        if (wasNet) {
             mainMenu_.setStatus(wasHost ? "Server stopped" : "Left the game");
+        }
     } break;
     case A::ChangeMap: {
         if (net_.mode() == Net::Mode::Client) {
@@ -354,8 +374,9 @@ void Engine::runMenu(MainMenu::Action a) {
             last_ = SDL_GetPerformanceCounter();
             break;
         }
-        if (net_.mode() == Net::Mode::Client && hasNetCfg_ && std::string(netCfg_.map) != curMap_)
+        if (net_.mode() == Net::Mode::Client && hasNetCfg_ && std::string(netCfg_.map) != curMap_) {
             switchMap(netCfg_.map);
+        }
         setStandIns(false);
         botAnim_.clear();
         game_.spectateFor(0.f);
@@ -370,14 +391,16 @@ void Engine::runMenu(MainMenu::Action a) {
             c.perTeam = settings_.perTeam;
             c.dmPlayers = settings_.dmPlayers;
             gm::applyOptions(c, settings_.opt);
-            if (net_.mode() == Net::Mode::Client && hasNetCfg_)
+            if (net_.mode() == Net::Mode::Client && hasNetCfg_) {
                 c = netCfgToConfig(netCfg_);
+            }
             game_.startMatch(c, settings_.ct, settings_.botSkill);
         }
         {
             float y;
-            if (game_.takeSpawnYaw(y))
+            if (game_.takeSpawnYaw(y)) {
                 input_.setAngles(y, 0);
+            }
         }
         buyMenu_.close();
         inGame_ = true;
@@ -389,14 +412,15 @@ void Engine::runMenu(MainMenu::Action a) {
             joinHidden_ = true;
             joinReadyT_ = 0.f;
             net_.setReady(false);
-        } else
+        } else {
             net_.setReady(true);
+        }
         break;
     }
     case A::OptionsApply:
         break;
     case A::OptionsCancel: {
-        const MenuSettings& before = mainMenu_.snapshot();
+        const MenuSettings &before = mainMenu_.snapshot();
         const bool fsChanged = before.fullscreen != settings_.fullscreen ||
                                before.res != settings_.res || before.aspect != settings_.aspect ||
                                before.stretch != settings_.stretch;
@@ -426,15 +450,17 @@ void Engine::runMenu(MainMenu::Action a) {
         settings_.stretch = before.stretch;
         settings_.gamma = before.gamma;
         settings_.bright = before.bright;
-        for (int j = 0; j < ui::kNumBinds; ++j)
+        for (int j = 0; j < ui::kNumBinds; ++j) {
             settings_.keys[j] = before.keys[j];
+        }
         settings_.touchSens = before.touchSens;
         settings_.mouseSens = before.mouseSens;
         settings_.invertY = before.invertY;
         settings_.rawInput = before.rawInput;
         applyLook();
-        if (fsChanged)
+        if (fsChanged) {
             applyVideo();
+        }
         break;
     }
     case A::TestMic:
@@ -443,10 +469,11 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::VguiTeam: {
         int w, h;
         SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
-        if (vgui::openTeam(w, h))
+        if (vgui::openTeam(w, h)) {
             showMenu_ = false;
-        else
+        } else {
             mainMenu_.showTeamPage();
+        }
     } break;
     case A::ToggleTeam:
         settings_.ct = !settings_.ct;
@@ -521,9 +548,9 @@ void Engine::runMenu(MainMenu::Action a) {
                 }
             }
             joinServer(ip, port);
-        } else if (mainMenu_.lanRouter() && !net_.found().empty())
+        } else if (mainMenu_.lanRouter() && !net_.found().empty()) {
             joinServer(net_.found()[0].ip, net_.found()[0].port);
-        else {
+        } else {
             net_.stop();
             net_.scan();
             findJoin_ = true;
@@ -532,9 +559,7 @@ void Engine::runMenu(MainMenu::Action a) {
     }
     case A::CycleSetting: {
         const int d = mainMenu_.settingDir();
-        auto step = [d](int v, int n) {
-            return (v + d + n) % n;
-        };
+        auto step = [d](int v, int n) { return (v + d + n) % n; };
         // Volume-style sliders: a tap sets the value, the arrow keys wrap around.
         auto slide = [&](int v) {
             const int a = mainMenu_.settingAbs();
@@ -580,9 +605,11 @@ void Engine::runMenu(MainMenu::Action a) {
         case MainMenu::Setting::Resolution: {
             refreshNative();
             int pos = 0;
-            for (size_t i = 0; i < resList_.size(); ++i)
-                if (resList_[i] == settings_.res)
+            for (size_t i = 0; i < resList_.size(); ++i) {
+                if (resList_[i] == settings_.res) {
                     pos = int(i);
+                }
+            }
             const int n = int(resList_.size());
             settings_.res = resList_[size_t((pos + d + n) % n)];
             applyVideo();
@@ -615,10 +642,10 @@ void Engine::runMenu(MainMenu::Action a) {
             break;
         case MainMenu::Setting::Gamma:
         case MainMenu::Setting::Brightness: {
-            int& v = mainMenu_.setting() == MainMenu::Setting::Gamma ? settings_.gamma
+            int &v = mainMenu_.setting() == MainMenu::Setting::Gamma ? settings_.gamma
                                                                      : settings_.bright;
-            v = std::clamp(mainMenu_.settingAbs() >= 0 ? mainMenu_.settingAbs() : v + d, 0,
-                           ui::kLevels - 1);
+            v = std::clamp(
+                mainMenu_.settingAbs() >= 0 ? mainMenu_.settingAbs() : v + d, 0, ui::kLevels - 1);
             applyLook();
             break;
         }
@@ -628,17 +655,20 @@ void Engine::runMenu(MainMenu::Action a) {
     case A::BindKey: {
         const int i = std::clamp(mainMenu_.bindIndex(), 0, ui::kNumBinds - 1),
                   sc = mainMenu_.bindScancode();
-        for (int j = 0; j < ui::kNumBinds; ++j)
-            if (j != i && settings_.keys[j] == sc)
+        for (int j = 0; j < ui::kNumBinds; ++j) {
+            if (j != i && settings_.keys[j] == sc) {
                 settings_.keys[j] = 0;
+            }
+        }
         settings_.keys[i] = sc;
         applyLook();
         break;
     }
     case A::BindDefaults: {
         const MenuSettings def;
-        for (int j = 0; j < ui::kNumBinds; ++j)
+        for (int j = 0; j < ui::kNumBinds; ++j) {
             settings_.keys[j] = def.keys[j];
+        }
         applyLook();
         break;
     }
@@ -658,11 +688,12 @@ void Engine::runMenu(MainMenu::Action a) {
         settings_.mode = (settings_.mode + 1) % gm::kNumModes;
         break;
     case A::CycleSize:
-        if (gm::teamSized(gm::modeFromIndex(settings_.mode)))
+        if (gm::teamSized(gm::modeFromIndex(settings_.mode))) {
             settings_.perTeam = settings_.perTeam % gm::kMaxPerTeam + 1;
-        else
+        } else {
             settings_.dmPlayers =
                 settings_.dmPlayers >= gm::kMaxDmPlayers ? 2 : settings_.dmPlayers + 1;
+        }
         break;
     case A::CycleOption: {
         const int i = std::clamp(mainMenu_.optionIndex(), 0, gm::kNumOptions - 1),
@@ -683,9 +714,10 @@ void Engine::refreshNative() {
     int nw = 0, nh = 0;
     if (window_) {
         SDL_DisplayID did = SDL_GetDisplayForWindow(window_);
-        if (!did)
+        if (!did) {
             did = SDL_GetPrimaryDisplay();
-        if (const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(did)) {
+        }
+        if (const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(did)) {
             nw = std::max(dm->w, dm->h);
             nh = std::min(dm->w, dm->h);
         }
@@ -701,22 +733,25 @@ void Engine::refreshNative() {
     int idx[ui::kNumRes + 1];
     const int n = ui::availableRes(nw, nh, idx);
     resList_.assign(idx, idx + n);
-    if (std::find(resList_.begin(), resList_.end(), settings_.res) == resList_.end())
+    if (std::find(resList_.begin(), resList_.end(), settings_.res) == resList_.end()) {
         settings_.res = 0;
+    }
 }
 
 void Engine::applyVideo() {
 #ifndef __ANDROID__
-    if (!window_)
+    if (!window_) {
         return;
-    const ui::Res& rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
+    }
+    const ui::Res &rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
     if (settings_.fullscreen) {
         SDL_DisplayMode m;
-        if (rs.w > 0 && SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window_), rs.w,
-                                                            rs.h, 0.f, true, &m))
+        if (rs.w > 0 && SDL_GetClosestFullscreenDisplayMode(
+                            SDL_GetDisplayForWindow(window_), rs.w, rs.h, 0.f, true, &m)) {
             SDL_SetWindowFullscreenMode(window_, &m);
-        else
+        } else {
             SDL_SetWindowFullscreenMode(window_, nullptr);
+        }
         SDL_SetWindowFullscreen(window_, true);
     } else {
         SDL_SetWindowFullscreen(window_, false);
@@ -732,8 +767,8 @@ static_assert(ui::kDifficultyMixed == bot::kSkillMixed,
               "menu and bot manager agree on the Mixed value");
 
 void Engine::applyLook() {
-    input_.setLookOptions(ui::sensScale(settings_.mouseSens), ui::sensScale(settings_.touchSens),
-                          settings_.invertY);
+    input_.setLookOptions(
+        ui::sensScale(settings_.mouseSens), ui::sensScale(settings_.touchSens), settings_.invertY);
     input_.setBinds(settings_.keys, ui::kNumBinds);
     wr::look().gamma = ui::levelValue(settings_.gamma);
     wr::look().bright = ui::levelValue(settings_.bright);
@@ -755,113 +790,127 @@ void Engine::applyVolumes() {
     constexpr int kStep = 1000;
     audio_.setVolumes(settings_.volMaster * kStep / ui::kMaxVolume,
                       int(float(settings_.volFx * kStep / ui::kMaxVolume) * duck_),
-                      settings_.volMusic, kStep);
+                      settings_.volMusic,
+                      kStep);
 }
 
 void Engine::loadSettings() {
-    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
-    if (!dir)
+    char *dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) {
         return;
+    }
     const std::string path = std::string(dir) + "config.cfg";
     SDL_free(dir);
     size_t n = 0;
-    void* d = SDL_LoadFile(path.c_str(), &n);
-    if (!d)
+    void *d = SDL_LoadFile(path.c_str(), &n);
+    if (!d) {
         return;
-    const std::string text(static_cast<const char*>(d), n);
+    }
+    const std::string text(static_cast<const char *>(d), n);
     SDL_free(d);
     size_t pos = 0;
     while (pos < text.size()) {
         size_t e = text.find('\n', pos);
-        if (e == std::string::npos)
+        if (e == std::string::npos) {
             e = text.size();
+        }
         const std::string line = text.substr(pos, e - pos);
         pos = e + 1;
         const size_t eq = line.find('=');
-        if (eq == std::string::npos)
+        if (eq == std::string::npos) {
             continue;
+        }
         std::string k = line.substr(0, eq), v = line.substr(eq + 1);
-        while (!v.empty() && (v.back() == '\r' || v.back() == ' '))
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) {
             v.pop_back();
+        }
         const int iv = std::atoi(v.c_str());
-        if (k == "name")
+        if (k == "name") {
             settings_.name = ui::sanitizeName(v);
-        else if (k == "crossColor")
+        } else if (k == "crossColor") {
             settings_.crossColor = std::clamp(iv, 0, ui::kNumCrossColors - 1);
-        else if (k == "crossSize")
+        } else if (k == "crossSize") {
             settings_.crossSize = std::clamp(iv + 1, 0, ui::kNumCrossSizes - 1);
-        else if (k == "crossSizeV2")
+        } else if (k == "crossSizeV2") {
             settings_.crossSize = std::clamp(iv, 0, ui::kNumCrossSizes - 1);
-        else if (k == "volMaster")
+        } else if (k == "volMaster") {
             settings_.volMaster = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "volFx")
+        } else if (k == "volFx") {
             settings_.volFx = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "volMusic")
+        } else if (k == "volMusic") {
             settings_.volMusic = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "voiceEnable")
+        } else if (k == "voiceEnable") {
             settings_.voiceEnable = iv != 0;
-        else if (k == "voiceMode")
+        } else if (k == "voiceMode") {
             settings_.voicePtt = iv != 0;
-        else if (k == "volVoice")
+        } else if (k == "volVoice") {
             settings_.volVoice = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "micVol")
+        } else if (k == "micVol") {
             settings_.micVol = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "micBoost")
+        } else if (k == "micBoost") {
             settings_.micBoost = iv != 0;
-        else if (k == "micSens")
+        } else if (k == "micSens") {
             settings_.micSens = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "overdrive")
+        } else if (k == "overdrive") {
             settings_.overdrive = std::clamp(iv, 0, ui::kMaxVolume);
-        else if (k == "resW")
+        } else if (k == "resW") {
             loadResW_ = iv;
-        else if (k == "resH") {
+        } else if (k == "resH") {
             settings_.res = ui::resIndexOf(loadResW_, iv);
         } else if (k == "res") {
-            static const int old[8][2] = {{0, 0},      {640, 480},  {800, 600},  {1024, 768},
-                                          {1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}};
+            static const int old[8][2] = {{0, 0},
+                                          {640, 480},
+                                          {800, 600},
+                                          {1024, 768},
+                                          {1280, 720},
+                                          {1366, 768},
+                                          {1600, 900},
+                                          {1920, 1080}};
             const int o = std::clamp(iv, 0, 7);
             settings_.res = ui::resIndexOf(old[o][0], old[o][1]);
-        } else if (k == "aspectMode")
+        } else if (k == "aspectMode") {
             settings_.aspect = iv ? 1 : 0;
-        else if (k == "stretch")
+        } else if (k == "stretch") {
             settings_.stretch = iv ? 1 : 0;
-        else if (k == "touchSens")
+        } else if (k == "touchSens") {
             settings_.touchSens = std::clamp(iv, 0, ui::kNumSens - 1);
-        else if (k == "mouseSens")
+        } else if (k == "mouseSens") {
             settings_.mouseSens = std::clamp(iv, 0, ui::kNumSens - 1);
-        else if (k == "invertY")
+        } else if (k == "invertY") {
             settings_.invertY = iv != 0;
-        else if (k == "rawInput")
+        } else if (k == "rawInput") {
             settings_.rawInput = iv != 0;
-        else if (k == "botSkill")
+        } else if (k == "botSkill") {
             settings_.botSkill = std::clamp(iv, 0, ui::kNumDifficulties - 1);
-        else if (k == "killScope")
+        } else if (k == "killScope") {
             settings_.killScope = iv ? 1 : 0;
-        else if (k == "killFlash")
+        } else if (k == "killFlash") {
             settings_.killFlash = iv != 0;
-        else if (k == "showFps")
+        } else if (k == "showFps") {
             settings_.showFps = iv != 0;
-        else if (k == "leftHand")
+        } else if (k == "leftHand") {
             settings_.leftHand = iv != 0;
-        else if (k == "gamma")
+        } else if (k == "gamma") {
             settings_.gamma = std::clamp(iv, 0, ui::kLevels - 1);
-        else if (k == "bright")
+        } else if (k == "bright") {
             settings_.bright = std::clamp(iv, 0, ui::kLevels - 1);
-        else if (k.rfind("key", 0) == 0 && k.size() > 3 && std::isdigit((unsigned char)k[3])) {
+        } else if (k.rfind("key", 0) == 0 && k.size() > 3 && std::isdigit((unsigned char)k[3])) {
             const int bi = std::atoi(k.c_str() + 3);
-            if (bi >= 0 && bi < ui::kNumBinds && bind::valid(iv))
+            if (bi >= 0 && bi < ui::kNumBinds && bind::valid(iv)) {
                 settings_.keys[bi] = iv;
+            }
         }
     }
 }
 
 void Engine::saveSettings() const {
-    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
-    if (!dir)
+    char *dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) {
         return;
+    }
     const std::string path = std::string(dir) + "config.cfg";
     SDL_free(dir);
-    const MenuSettings& s = settings_;
+    const MenuSettings &s = settings_;
     std::string t =
         "name=" + s.name + "\ncrossColor=" + std::to_string(s.crossColor) +
         "\ncrossSizeV2=" + std::to_string(s.crossSize) +
@@ -884,29 +933,33 @@ void Engine::saveSettings() const {
         "\nshowFps=" + std::to_string(s.showFps ? 1 : 0) +
         "\nleftHand=" + std::to_string(s.leftHand ? 1 : 0) + "\ngamma=" + std::to_string(s.gamma) +
         "\nbright=" + std::to_string(s.bright) + "\n";
-    for (int j = 0; j < ui::kNumBinds; ++j)
+    for (int j = 0; j < ui::kNumBinds; ++j) {
         t += "key" + std::to_string(j) + "=" + std::to_string(s.keys[j]) + "\n";
+    }
     SDL_SaveFile(path.c_str(), t.data(), t.size());
 }
 
 void Engine::loadLoadout() {
-    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
-    if (!dir)
+    char *dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) {
         return;
+    }
     const std::string path = std::string(dir) + "loadout.cfg";
     SDL_free(dir);
     size_t n = 0;
-    void* d = SDL_LoadFile(path.c_str(), &n);
-    if (!d)
+    void *d = SDL_LoadFile(path.c_str(), &n);
+    if (!d) {
         return;
-    game_.setLoadoutText(std::string(static_cast<const char*>(d), n));
+    }
+    game_.setLoadoutText(std::string(static_cast<const char *>(d), n));
     SDL_free(d);
 }
 
 void Engine::saveLoadout() const {
-    char* dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
-    if (!dir)
+    char *dir = SDL_GetPrefPath("cs16", "cs16_sdl3");
+    if (!dir) {
         return;
+    }
     const std::string path = std::string(dir) + "loadout.cfg";
     SDL_free(dir);
     const std::string t = game_.loadoutText();
@@ -944,8 +997,9 @@ void Engine::drawModelPreview(float dt) {
             SDL_SetTextureScaleMode(previewTex_, SDL_SCALEMODE_NEAREST);
         }
     }
-    if (previewTex_)
+    if (previewTex_) {
         SDL_UpdateTexture(previewTex_, nullptr, previewFb_.px.data(), W * 4);
+    }
     mainMenu_.setPreview(previewTex_);
 }
 
@@ -961,7 +1015,7 @@ void Engine::padMenuKey(SDL_Scancode sc) {
     event(k);
 }
 
-void Engine::event(const SDL_Event& e) {
+void Engine::event(const SDL_Event &e) {
     if (vgui::isOpen() && !showMenu_) {
         SDL_Event c = e;
         SDL_ConvertEventToRenderCoordinates(renderer_, &c);
@@ -971,24 +1025,30 @@ void Engine::event(const SDL_Event& e) {
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_UP:
-            if (e.type == SDL_EVENT_FINGER_UP)
+            if (e.type == SDL_EVENT_FINGER_UP) {
                 touch_.event(e); // release the game button that opened the menu
+            }
             runVgui(vgui::pointer(e.tfinger.x * w, e.tfinger.y * h, e.type != SDL_EVENT_FINGER_UP));
             return;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT)
-                runVgui(vgui::pointer(c.button.x, c.button.y, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN));
+            if (e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT) {
+                runVgui(
+                    vgui::pointer(c.button.x, c.button.y, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN));
+            }
             return;
         case SDL_EVENT_MOUSE_MOTION:
-            if (e.motion.which != SDL_TOUCH_MOUSEID)
-                runVgui(vgui::pointer(c.motion.x, c.motion.y, (e.motion.state & SDL_BUTTON_LMASK) != 0));
+            if (e.motion.which != SDL_TOUCH_MOUSEID) {
+                runVgui(vgui::pointer(
+                    c.motion.x, c.motion.y, (e.motion.state & SDL_BUTTON_LMASK) != 0));
+            }
             return;
         case SDL_EVENT_KEY_DOWN:
-            if (bindHit(e, ui::bBuy))
+            if (bindHit(e, ui::bBuy)) {
                 vgui::close();
-            else if (!e.key.repeat)
+            } else if (!e.key.repeat) {
                 runVgui(vgui::key(e.key.scancode));
+            }
             return;
         default:
             break;
@@ -1009,23 +1069,25 @@ void Engine::event(const SDL_Event& e) {
             if (sc != SDL_SCANCODE_UNKNOWN) {
                 padHeld_ = sc;
                 padHeldT_ = 0.f;
-            } else if (b == SDL_GAMEPAD_BUTTON_SOUTH)
+            } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
                 sc = SDL_SCANCODE_RETURN;
-            else if (b == SDL_GAMEPAD_BUTTON_EAST)
+            } else if (b == SDL_GAMEPAD_BUTTON_EAST) {
                 sc = buy ? SDL_SCANCODE_0 : SDL_SCANCODE_ESCAPE;
-            else if (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK)
+            } else if (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) {
                 sc = SDL_SCANCODE_ESCAPE;
-            else if (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)
+            } else if (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
                 sc = SDL_SCANCODE_LEFT;
-            else if (b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+            } else if (b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
                 sc = SDL_SCANCODE_RIGHT;
+            }
             if (sc != SDL_SCANCODE_UNKNOWN) {
                 padMenuKey(sc);
                 return;
             }
         } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
-            if (arrow(e.gbutton.button) == padHeld_)
+            if (arrow(e.gbutton.button) == padHeld_) {
                 padHeld_ = SDL_SCANCODE_UNKNOWN;
+            }
         } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
                    (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX ||
                     e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)) {
@@ -1047,24 +1109,28 @@ void Engine::event(const SDL_Event& e) {
             }
             if (v > -0.35f && padStick_[neg]) {
                 padStick_[neg] = false;
-                if (padHeld_ == sneg)
+                if (padHeld_ == sneg) {
                     padHeld_ = SDL_SCANCODE_UNKNOWN;
+                }
             }
             if (v < 0.35f && padStick_[pos]) {
                 padStick_[pos] = false;
-                if (padHeld_ == spos)
+                if (padHeld_ == spos) {
                     padHeld_ = SDL_SCANCODE_UNKNOWN;
+                }
             }
         }
     } else if (padHeld_ != SDL_SCANCODE_UNKNOWN) {
         padHeld_ = SDL_SCANCODE_UNKNOWN;
-        for (bool& s : padStick_)
+        for (bool &s : padStick_) {
             s = false;
+        }
     }
     const bool esc =
         e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE && !e.key.repeat;
-    if (e.type == SDL_EVENT_QUIT)
+    if (e.type == SDL_EVENT_QUIT) {
         wantsQuit = true;
+    }
     if (!showMenu_ && inGame_ && chat_.isOpen()) {
         if (e.type == SDL_EVENT_TEXT_INPUT) {
             chat_.onText(e.text.text);
@@ -1075,14 +1141,16 @@ void Engine::event(const SDL_Event& e) {
             if (k == Chat::Key::Send) {
                 const std::string m = chat_.takeSent();
                 if (!m.empty()) {
-                    if (net_.connected())
+                    if (net_.connected()) {
                         net_.sendChat(m);
-                    else
+                    } else {
                         chat_.add("<" + settings_.name + "> " + m);
+                    }
                 }
             }
-            if (k != Chat::Key::None)
+            if (k != Chat::Key::None) {
                 SDL_StopTextInput(window_);
+            }
             return;
         }
         if (e.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -1095,8 +1163,9 @@ void Engine::event(const SDL_Event& e) {
             return;
         }
         if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-            e.type == SDL_EVENT_FINGER_MOTION)
+            e.type == SDL_EVENT_FINGER_MOTION) {
             return;
+        }
     } else if (!showMenu_ && inGame_ && !buyMenu_.isOpen()) {
         bool openIt = bindHit(e, ui::bChat);
         if (e.type == SDL_EVENT_FINGER_DOWN) {
@@ -1108,8 +1177,9 @@ void Engine::event(const SDL_Event& e) {
                 const Uint64 t = e.tfinger.timestamp;
                 openIt = chatTapNs_ != 0 && t - chatTapNs_ < 400000000ull;
                 chatTapNs_ = openIt ? 0 : t;
-            } else
+            } else {
                 chatTapNs_ = 0;
+            }
         }
         if (openIt) {
             chat_.openBox();
@@ -1122,10 +1192,11 @@ void Engine::event(const SDL_Event& e) {
         SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
         if (mainMenu_.capturing()) { // Options > Keys: mouse buttons and the wheel can be bound too
             int code = 0;
-            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID)
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID) {
                 code = bind::fromButton(e.button.button);
-            else if (e.type == SDL_EVENT_MOUSE_WHEEL)
+            } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
                 code = bind::fromWheel(e.wheel);
+            }
             if (code) {
                 runMenu(mainMenu_.onBindCode(code));
                 return;
@@ -1158,8 +1229,9 @@ void Engine::event(const SDL_Event& e) {
             return;
         }
         if (e.type != SDL_EVENT_KEY_UP && e.type != SDL_EVENT_FINGER_UP &&
-            e.type != SDL_EVENT_MOUSE_BUTTON_UP)
+            e.type != SDL_EVENT_MOUSE_BUTTON_UP) {
             return;
+        }
     } else if (esc && !buyMenu_.isOpen()) {
         loadMenuTheme(assets_);
         mainMenu_.setInGame(inGame_);
@@ -1171,10 +1243,12 @@ void Engine::event(const SDL_Event& e) {
         if (buyMenu_.isOpen() || game_.canShop()) {
             toggleBuy();
         }
-    } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && buyMenu_.isOpen())
+    } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && buyMenu_.isOpen()) {
         runBuy(buyMenu_.onKey(e.key.scancode, game_));
-    if (bindHit(e, ui::bDrop) && inGame_ && !buyMenu_.isOpen())
+    }
+    if (bindHit(e, ui::bDrop) && inGame_ && !buyMenu_.isOpen()) {
         game_.onCommand("drop");
+    }
     if (buyMenu_.isOpen()) {
         int rw, rh;
         SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
@@ -1195,14 +1269,16 @@ void Engine::event(const SDL_Event& e) {
             buyMenu_.onMove(c.motion.x, c.motion.y, rw, rh, game_);
             return;
         }
-        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             return;
+        }
     }
     if (inGame_ && !showMenu_ && game_.dead()) {
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
             const SDL_Scancode k = e.key.scancode;
-            if ((k == SDL_SCANCODE_N || k == SDL_SCANCODE_RETURN) && game_.newRoundNow())
+            if ((k == SDL_SCANCODE_N || k == SDL_SCANCODE_RETURN) && game_.newRoundNow()) {
                 return;
+            }
             if (k == SDL_SCANCODE_LEFT || k == SDL_SCANCODE_A || k == SDL_SCANCODE_Q) {
                 specCycle(-1);
                 return;
@@ -1217,17 +1293,18 @@ void Engine::event(const SDL_Event& e) {
             if (e.button.button == SDL_BUTTON_LEFT && game_.canNewRound()) {
                 SDL_Event c = e;
                 SDL_ConvertEventToRenderCoordinates(renderer_, &c);
-                const SDL_FRect& nb = newRoundBtn_;
+                const SDL_FRect &nb = newRoundBtn_;
                 if (c.button.x >= nb.x && c.button.x <= nb.x + nb.w && c.button.y >= nb.y &&
                     c.button.y <= nb.y + nb.h) {
                     game_.newRoundNow();
                     return;
                 }
             }
-            if (e.button.button == SDL_BUTTON_LEFT)
+            if (e.button.button == SDL_BUTTON_LEFT) {
                 specCycle(+1);
-            else if (e.button.button == SDL_BUTTON_RIGHT)
+            } else if (e.button.button == SDL_BUTTON_RIGHT) {
                 specCycle(-1);
+            }
             return;
         }
         if (e.type == SDL_EVENT_FINGER_DOWN) {
@@ -1235,7 +1312,7 @@ void Engine::event(const SDL_Event& e) {
             SDL_GetCurrentRenderOutputSize(renderer_, &rw, &rh);
             const float fx = e.tfinger.x * float(rw), fy = e.tfinger.y * float(rh);
             {
-                const SDL_FRect& nb = newRoundBtn_;
+                const SDL_FRect &nb = newRoundBtn_;
                 if (game_.canNewRound() && fx >= nb.x && fx <= nb.x + nb.w && fy >= nb.y &&
                     fy <= nb.y + nb.h) {
                     game_.newRoundNow();
@@ -1243,7 +1320,7 @@ void Engine::event(const SDL_Event& e) {
                 }
             }
             for (int i = 0; i < 2; ++i) {
-                const SDL_FRect& b = specBtn_[i];
+                const SDL_FRect &b = specBtn_[i];
                 if (fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h) {
                     specCycle(i ? +1 : -1);
                     return;
@@ -1255,28 +1332,32 @@ void Engine::event(const SDL_Event& e) {
     touch_.event(e);
 }
 
-std::vector<const bot::Bot*> Engine::specList() const {
-    std::vector<const bot::Bot*> all, mates;
-    for (const auto& b : game_.bots()) {
-        if (!b->alive)
+std::vector<const bot::Bot *> Engine::specList() const {
+    std::vector<const bot::Bot *> all, mates;
+    for (const auto &b : game_.bots()) {
+        if (!b->alive) {
             continue;
+        }
         all.push_back(b.get());
-        if (!game_.freeForAll() && b->ct == game_.isCT())
+        if (!game_.freeForAll() && b->ct == game_.isCT()) {
             mates.push_back(b.get());
+        }
     }
     return (!game_.freeForAll() && !mates.empty()) ? mates : all;
 }
 
 void Engine::specCycle(int dir) {
-    const std::vector<const bot::Bot*> v = specList();
+    const std::vector<const bot::Bot *> v = specList();
     if (v.empty()) {
         specManual_ = false;
         return;
     }
     int cur = -1, from = specManual_ ? specId_ : (game_.killerBot() ? game_.killerBot()->id : -1);
-    for (size_t i = 0; i < v.size(); ++i)
-        if (v[i]->id == from)
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i]->id == from) {
             cur = int(i);
+        }
+    }
     const int n = int(v.size());
     const int idx = cur < 0 ? (dir > 0 ? 0 : n - 1) : ((cur + dir) % n + n) % n;
     specId_ = v[size_t(idx)]->id;
@@ -1286,7 +1367,7 @@ void Engine::specCycle(int dir) {
 void Engine::drawSpectatorUi(int w, int h) {
     const float u = std::max(1.f, float(h) / 360.f);
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    auto text = [&](const std::string& s, float cx, float cy, float sc, Uint8 r, Uint8 g, Uint8 b) {
+    auto text = [&](const std::string &s, float cx, float cy, float sc, Uint8 r, Uint8 g, Uint8 b) {
         const float len = float(s.size()) * 8.f * sc;
         SDL_SetRenderScale(renderer_, sc, sc);
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
@@ -1300,27 +1381,39 @@ void Engine::drawSpectatorUi(int w, int h) {
         text(s, w * .5f, h * .65f, u * 2.f, 255, 235, 140);
     }
     if (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_) {
-        const Game::KilledBy& k = game_.killedBy();
-        const bot::Bot* kb = game_.killerBot();
+        const Game::KilledBy &k = game_.killedBy();
+        const bot::Bot *kb = game_.killerBot();
         char b[96];
         std::snprintf(b, sizeof b, "KILLED BY %s", k.name.c_str());
         text(b, w * .5f, 6.f * u, u * 1.5f, 255, 90, 70);
-        std::snprintf(b, sizeof b, "%s%s  %dm  %s", cs::name(k.weapon),
-                      k.headshot ? "  HEADSHOT" : "", k.distance,
+        std::snprintf(b,
+                      sizeof b,
+                      "%s%s  %dm  %s",
+                      cs::name(k.weapon),
+                      k.headshot ? "  HEADSHOT" : "",
+                      k.distance,
                       kb && kb->alive ? (std::to_string(kb->health) + " HP left").c_str()
                                       : "(dead)");
         text(b, w * .5f, 6.f * u + 14.f * u, u, 235, 235, 235);
     }
     if (!specName_.empty()) {
-        text("SPECTATING", w * .5f,
+        text("SPECTATING",
+             w * .5f,
              game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u
                                                                              : 6.f * u,
-             u, 190, 196, 170);
-        text(specName_, w * .5f,
+             u,
+             190,
+             196,
+             170);
+        text(specName_,
+             w * .5f,
              (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_ ? 6.f * u + 26.f * u
                                                                               : 6.f * u) +
                  12.f * u,
-             u * 1.5f, 255, 235, 140);
+             u * 1.5f,
+             255,
+             235,
+             140);
     }
     const float bw = 34.f * u, bh = 24.f * u, y = h - bh - 10.f * u, gap = 70.f * u;
     specBtn_[0] = {w * .5f - gap - bw, y, bw, bh};
@@ -1330,8 +1423,13 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_RenderFillRect(renderer_, &specBtn_[i]);
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 200);
         SDL_RenderRect(renderer_, &specBtn_[i]);
-        text(i ? ">" : "<", specBtn_[i].x + bw * .5f, specBtn_[i].y + bh * .5f - 4.f * u * 1.5f,
-             u * 1.5f, 255, 255, 255);
+        text(i ? ">" : "<",
+             specBtn_[i].x + bw * .5f,
+             specBtn_[i].y + bh * .5f - 4.f * u * 1.5f,
+             u * 1.5f,
+             255,
+             255,
+             255);
     }
     if (game_.canNewRound()) {
         const float nw = 96.f * u, nh = 22.f * u;
@@ -1340,36 +1438,52 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_RenderFillRect(renderer_, &newRoundBtn_);
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 220);
         SDL_RenderRect(renderer_, &newRoundBtn_);
-        text("NEW ROUND", w * .5f, newRoundBtn_.y + nh * .5f - 4.f * u * 1.25f, u * 1.25f, 255, 255,
+        text("NEW ROUND",
+             w * .5f,
+             newRoundBtn_.y + nh * .5f - 4.f * u * 1.25f,
+             u * 1.25f,
+             255,
+             255,
              255);
-    } else
+    } else {
         newRoundBtn_ = {};
+    }
     text(touch_.enabled ? "tap < > to change player" : "Left/Right or click to change player",
-         w * .5f, y + bh * .5f - 4.f * u, u, 220, 220, 220);
+         w * .5f,
+         y + bh * .5f - 4.f * u,
+         u,
+         220,
+         220,
+         220);
 }
 
 void Engine::voiceUpdate(const float ear[3]) {
-    if (voice_.testing()) // the mic test only runs on the Options > Voice page
+    if (voice_.testing()) { // the mic test only runs on the Options > Voice page
         voice_.setTest(false);
+    }
     const int vk = settings_.keys[ui::bVoice];
     const bool key = !chat_.isOpen() && bind::down(vk);
     voice_.key(key);
     const std::string frame = voice_.capture();
-    if (!frame.empty())
+    if (!frame.empty()) {
         net_.sendVoice(frame);
+    }
     const float master = float(settings_.volMaster) / float(ui::kMaxVolume) *
                          float(settings_.volVoice) / float(ui::kMaxVolume);
     int from;
     std::string data;
     while (net_.popVoice(from, data)) {
-        if (!settings_.voiceEnable)
+        if (!settings_.voiceEnable) {
             continue;
-        for (const Net::Player& p : net_.players()) {
-            if (p.id != from || !p.hasState)
+        }
+        for (const Net::Player &p : net_.players()) {
+            if (p.id != from || !p.hasState) {
                 continue;
+            }
             // The living cannot hear the dead; spectators hear everyone nearby.
-            if (!(p.st.flags & Net::State::kAlive) && !game_.dead())
+            if (!(p.st.flags & Net::State::kAlive) && !game_.dead()) {
                 continue;
+            }
             const float dx = p.st.o[0] - ear[0], dy = p.st.o[1] - ear[1], dz = p.st.o[2] - ear[2];
             voice_.play(from, data, std::sqrt(dx * dx + dy * dy + dz * dz), master);
         }
@@ -1380,36 +1494,42 @@ void Engine::drawSpeakers(int w, int h) {
     const float sc = std::max(1.f, float(h) / 360.f);
     SDL_SetRenderScale(renderer_, sc, sc);
     float y = float(h) * 0.32f / sc;
-    auto line = [&](const std::string& s) {
+    auto line = [&](const std::string &s) {
         const float x = float(w) / sc - float(s.size()) * 8.f - 6.f;
         SDL_SetRenderDrawColor(renderer_, 80, 255, 80, 255);
         SDL_RenderDebugText(renderer_, x, y, s.c_str());
         y += 11.f;
     };
-    if (voice_.micOn())
+    if (voice_.micOn()) {
         line(voice_.selfTalking() ? "You (talking)" : "Mic on");
-    for (const Net::Player& p : net_.players())
-        if (voice_.talking(p.id))
+    }
+    for (const Net::Player &p : net_.players()) {
+        if (voice_.talking(p.id)) {
             line(p.name + " )))");
+        }
+    }
     SDL_SetRenderScale(renderer_, 1.f, 1.f);
 }
 
 void Engine::frame() {
     audio_.precacheStep(3.0);
-    if (skyNext_ < 6)
+    if (skyNext_ < 6) {
         skyStep(1);
+    }
     net_.update();
     {
         std::string line;
-        while (net_.popChat(line))
+        while (net_.popChat(line)) {
             chat_.add(line);
+        }
     }
     joinUpdate();
     const bool freeCursor = vgui::isOpen() || buyMenu_.isOpen() || showMenu_ || chat_.isOpen();
     if (freeCursor != menuWasOpen_) {
         menuWasOpen_ = freeCursor;
-        if (mouseCaptured_)
+        if (mouseCaptured_) {
             SDL_SetWindowRelativeMouseMode(window_, !menuWasOpen_);
+        }
     }
     Uint64 now = SDL_GetPerformanceCounter();
     double dt = double(now - last_) / double(SDL_GetPerformanceFrequency());
@@ -1427,12 +1547,14 @@ void Engine::frame() {
         fpsAcc_ = 0.f;
         fpsFrames_ = 0;
     }
-    if (flashT_ > 0.f)
+    if (flashT_ > 0.f) {
         flashT_ -= float(dt > 0.25 ? 0.25 : dt);
+    }
     if (dmgT_ > 0.f) {
         dmgT_ -= float(dt > 0.25 ? 0.25 : dt);
-        if (dmgT_ <= 0.f)
+        if (dmgT_ <= 0.f) {
             dmgSum_ = 0;
+        }
     }
     if (showMenu_) {
         last_ = now;
@@ -1443,23 +1565,27 @@ void Engine::frame() {
         SDL_RenderClear(renderer_);
         int w, h;
         SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
-        if (const int pm = mainMenu_.previewModel(); pm >= 0)
+        if (const int pm = mainMenu_.previewModel(); pm >= 0) {
             playerView_.setWeapon(pm >= 4 ? "usp" : "glock18");
-        if (game_.map())
+        }
+        if (game_.map()) {
             drawWorld(w, h);
-        else
+        } else {
             drawTopDown(w, h);
+        }
         drawModelPreview(mdt);
         {
             const std::string st = net_.status();
-            if (!st.empty())
+            if (!st.empty()) {
                 mainMenu_.setStatus(st);
+            }
         }
         if (voice_.testing()) {
-            if (mainMenu_.onVoicePage())
+            if (mainMenu_.onVoicePage()) {
                 voice_.capture(); // drives the level meter; nothing is sent
-            else
+            } else {
                 voice_.setTest(false);
+            }
         }
         settings_.micTest = voice_.testing();
         settings_.micLevel = voice_.testLevel();
@@ -1472,8 +1598,9 @@ void Engine::frame() {
     }
     accum_ += dt;
     last_ = now;
-    if (accum_ > 0.25)
+    if (accum_ > 0.25) {
         accum_ = 0.25;
+    }
     {
         int sw, sh;
         SDL_GetCurrentRenderOutputSize(renderer_, &sw, &sh);
@@ -1490,35 +1617,42 @@ void Engine::frame() {
     }
     chat_.update(float(dt > 0.25 ? 0.25 : dt));
     netSync(float(dt > 0.25 ? 0.25 : dt));
-    for (const Game::DmgDealt& d : game_.takeDmgDealt()) {
+    for (const Game::DmgDealt &d : game_.takeDmgDealt()) {
         dmgSum_ = dmgT_ > 0.f ? dmgSum_ + d.dmg : d.dmg;
         dmgT_ = kDmgShowTime;
     }
-    for (const Game::RadioMsg& r : game_.takeRadio()) {
-        if (r.ffa || r.ct != game_.isCT() || !inGame_)
+    for (const Game::RadioMsg &r : game_.takeRadio()) {
+        if (r.ffa || r.ct != game_.isCT() || !inGame_) {
             continue;
+        }
         chat_.add(r.name + " (RADIO): " + r.text, SDL_Color{150, 225, 150, 255});
     }
-    for (const Game::KillEvent& ev : game_.takeKillEvents()) {
+    for (const Game::KillEvent &ev : game_.takeKillEvents()) {
         if (ev.killerYou && !ev.victimYou && settings_.killFlash) {
             flashT_ = kKillFlashTime;
             flashHs_ = ev.headshot;
         }
         if (ev.victimYou && net_.connected()) {
             int killer = -1;
-            if (!ev.killerYou)
-                if (const bot::Bot* kb = game_.botManager().byName(ev.killer))
-                    for (const auto& kv : netActor_)
-                        if (kv.second.actor == kb->id)
+            if (!ev.killerYou) {
+                if (const bot::Bot *kb = game_.botManager().byName(ev.killer)) {
+                    for (const auto &kv : netActor_) {
+                        if (kv.second.actor == kb->id) {
                             killer = kv.first;
+                        }
+                    }
+                }
+            }
             net_.sendKill(killer, (unsigned char)cs::idFromName(ev.weapon.c_str()), ev.headshot);
         }
         const bool mine = game_.isCT();
-        if (settings_.killScope == 1 && !(ev.killerCt == mine || ev.victimYou))
+        if (settings_.killScope == 1 && !(ev.killerCt == mine || ev.victimYou)) {
             continue;
+        }
         if (settings_.killScope == 1 && game_.modeActive() && gm::isFfa(game_.modeConfig().mode) &&
-            !(ev.killerYou || ev.victimYou))
+            !(ev.killerYou || ev.victimYou)) {
             continue;
+        }
         killCount_ += 1;
         const SDL_Color col = ev.killerYou   ? SDL_Color{255, 235, 140, 255}
                               : ev.victimYou ? SDL_Color{255, 120, 100, 255}
@@ -1531,17 +1665,20 @@ void Engine::frame() {
         touch_.setSlotIcon("slot_primary", pri == cs::Id::None ? "" : cs::name(pri));
         touch_.setSlotIcon("slot_pistol", sec == cs::Id::None ? "" : cs::name(sec));
     }
-    if (buyMenu_.isOpen() && !game_.canShop())
+    if (buyMenu_.isOpen() && !game_.canShop()) {
         buyMenu_.close();
-    if (game_.dead() || !inGame_ || (vgui::isBuyOpen() && !game_.canShop()))
+    }
+    if (game_.dead() || !inGame_ || (vgui::isBuyOpen() && !game_.canShop())) {
         vgui::close();
+    }
     touch_.setSuppressed(inGame_ && game_.dead());
     touch_.setVisible("shop", game_.canShop());
     touch_.setVisible("pickup", game_.weaponInReach());
     std::vector<std::string> cmds = touch_.takeCommands();
-    for (std::string& c : input_.takeCommands())
+    for (std::string &c : input_.takeCommands()) {
         cmds.push_back(std::move(c));
-    for (const std::string& c : cmds) {
+    }
+    for (const std::string &c : cmds) {
         if (c == "buy") {
             if (buyMenu_.isOpen() || game_.canShop()) {
                 toggleBuy();
@@ -1551,28 +1688,32 @@ void Engine::frame() {
             mainMenu_.setInGame(inGame_);
             mainMenu_.show(settings_.ct, settings_.model);
             showMenu_ = true;
-        } else if (c == "voicerecord")
+        } else if (c == "voicerecord") {
             voice_.toggle();
-        else
+        } else {
             game_.onCommand(c);
+        }
     }
     {
         float y;
-        if (game_.takeSpawnYaw(y))
+        if (game_.takeSpawnYaw(y)) {
             input_.setAngles(y, 0);
+        }
     }
     {
-        const PlayerState& ps = game_.player();
+        const PlayerState &ps = game_.player();
         const cs::Events ev = game_.takeEvents();
-        const cs::Arsenal& ar = game_.arsenal();
-        const bot::Bot* fpb =
+        const cs::Arsenal &ar = game_.arsenal();
+        const bot::Bot *fpb =
             game_.dead() && specFpId_ >= 0 ? game_.botManager().byId(specFpId_) : nullptr;
-        if (fpb && !fpb->alive)
+        if (fpb && !fpb->alive) {
             fpb = nullptr;
+        }
         if (fpb) {
             cs::Id wid = fpb->remote ? cs::idFromName(fpb->weapon.c_str()) : fpb->arsenal.current();
-            if (wid == cs::Id::None)
+            if (wid == cs::Id::None) {
                 wid = cs::Id::Knife;
+            }
             const bool fpRl = fpb->reloadingNow();
             if (specFpPrev_ != specFpId_) {
                 specFpPrev_ = specFpId_;
@@ -1580,53 +1721,59 @@ void Engine::frame() {
                 specReload_ = fpRl;
                 specMute_ = 0.5f;
             }
-            if (wid != viewModel_.weapon())
+            if (wid != viewModel_.weapon()) {
                 viewModel_.setWeapon(wid);
+            }
             cs::Events sev;
             if (fpb->shotsFired != specShots_) {
                 specShots_ = fpb->shotsFired;
                 sev.animFire = true;
             }
-            if (fpRl && !specReload_)
+            if (fpRl && !specReload_) {
                 sev.animReload = true;
+            }
             specReload_ = fpRl;
             viewModel_.feed(sev, fpb->arsenal);
         } else {
             specFpPrev_ = -1;
-            if (ar.current() != viewModel_.weapon())
+            if (ar.current() != viewModel_.weapon()) {
                 viewModel_.setWeapon(ar.current());
+            }
             viewModel_.feed(ev, ar);
         }
         viewModel_.update(float(dt > 0.25 ? 0.25 : dt));
         applyVolumes();
         specMute_ = std::max(0.f, specMute_ - float(dt > 0.25 ? 0.25 : dt));
-        for (const ViewModel::Snd& s : viewModel_.takeSounds()) {
-            if (!fpb)
+        for (const ViewModel::Snd &s : viewModel_.takeSounds()) {
+            if (!fpb) {
                 audio_.play(s.name, s.volume * wsnd::kWeaponVol);
-            else if (specMute_ <= 0.f) {
-                const float at[3] = {fpb->origin[0], fpb->origin[1],
-                                     fpb->origin[2] + fpb->eyeHeight()};
+            } else if (specMute_ <= 0.f) {
+                const float at[3] = {
+                    fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()};
                 audio_.play3d(s.name, at, s.volume * wsnd::kWeaponVol, wsnd::kAttnNorm, 1.f);
             }
         }
         wsnd::playPlayerEvents(audio_, ev, ar, sndRng_);
         {
-            const float ear[3] = {
-                fpb ? fpb->origin[0] : ps.origin[0], fpb ? fpb->origin[1] : ps.origin[1],
-                fpb ? fpb->origin[2] + fpb->eyeHeight() : ps.origin[2] + game_.viewHeight()};
+            const float ear[3] = {fpb ? fpb->origin[0] : ps.origin[0],
+                                  fpb ? fpb->origin[1] : ps.origin[1],
+                                  fpb ? fpb->origin[2] + fpb->eyeHeight()
+                                      : ps.origin[2] + game_.viewHeight()};
             audio_.setListener(ear, fpb ? fpb->yaw : ps.yaw);
             voiceUpdate(ear);
-            for (const Game::WorldSound& s : game_.takeWorldSounds()) {
-                if (s.local)
+            for (const Game::WorldSound &s : game_.takeWorldSounds()) {
+                if (s.local) {
                     audio_.play(s.name, s.volume, s.pitch);
-                else
+                } else {
                     audio_.play3d(s.name, s.pos, s.volume, s.attenuation, s.pitch);
+                }
             }
-            for (const Game::ShotSound& s : game_.takeShotSounds()) {
+            for (const Game::ShotSound &s : game_.takeShotSounds()) {
                 const std::string n = wsnd::fireSound(s.id, s.silenced, sndRng_);
-                if (!n.empty())
-                    audio_.play3d(n, s.pos, wsnd::kWeaponVol, wsnd::kAttnNorm,
-                                  wsnd::firePitch(sndRng_));
+                if (!n.empty()) {
+                    audio_.play3d(
+                        n, s.pos, wsnd::kWeaponVol, wsnd::kAttnNorm, wsnd::firePitch(sndRng_));
+                }
             }
         }
         {
@@ -1634,24 +1781,34 @@ void Engine::frame() {
             float port[3], fw[3], rt[3], up[3];
             if (fpb) {
                 const cs::Vec3 none{};
-                const float feye[3] = {fpb->origin[0], fpb->origin[1],
-                                       fpb->origin[2] + fpb->eyeHeight()};
+                const float feye[3] = {
+                    fpb->origin[0], fpb->origin[1], fpb->origin[2] + fpb->eyeHeight()};
                 while (viewModel_.takeEject(feye, fpb->pitch, fpb->yaw, none, port)) {
                     vm::angleVectors(fpb->pitch, fpb->yaw, 0.f, fw, rt, up);
-                    if (settings_.leftHand)
-                        for (float& c : rt)
+                    if (settings_.leftHand) {
+                        for (float &c : rt) {
                             c = -c;
-                    game_.ejectBrassFrom(brass::shellFor(viewModel_.weapon()), port, fpb->velocity,
-                                         fw, rt, up, fpb->yaw);
+                        }
+                    }
+                    game_.ejectBrassFrom(brass::shellFor(viewModel_.weapon()),
+                                         port,
+                                         fpb->velocity,
+                                         fw,
+                                         rt,
+                                         up,
+                                         fpb->yaw);
                 }
-            } else
+            } else {
                 while (viewModel_.takeEject(eye, ps.pitch, ps.yaw, game_.viewPunch(), port)) {
                     vm::angleVectors(ps.pitch, ps.yaw, 0.f, fw, rt, up);
-                    if (settings_.leftHand)
-                        for (float& c : rt)
+                    if (settings_.leftHand) {
+                        for (float &c : rt) {
                             c = -c;
+                        }
+                    }
                     game_.ejectBrass(brass::shellFor(viewModel_.weapon()), port, fw, rt, up);
                 }
+            }
         }
         {
             const float pdt = float(dt > 0.25 ? 0.25 : dt);
@@ -1663,13 +1820,14 @@ void Engine::frame() {
                 hp_[i] = hp;
             }
             animateBots(pdt);
-            if (selfWasDead_)
+            if (selfWasDead_) {
                 selfBody_.time += pdt;
+            }
             if (game_.painSerial() != painSeen_) {
                 painSeen_ = game_.painSerial();
-                const auto& me = game_.player();
-                pain_.hurt(game_.painFrom()[0], game_.painFrom()[1], me.origin[0], me.origin[1],
-                           me.yaw);
+                const auto &me = game_.player();
+                pain_.hurt(
+                    game_.painFrom()[0], game_.painFrom()[1], me.origin[0], me.origin[1], me.yaw);
             }
         }
         game_.updateEffects(float(dt > 0.25 ? 0.25 : dt));
@@ -1678,72 +1836,87 @@ void Engine::frame() {
     SDL_RenderClear(renderer_);
     int w, h;
     SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
-    const PlayerState& p = game_.player();
-    if (game_.map())
+    const PlayerState &p = game_.player();
+    if (game_.map()) {
         drawWorld(w, h);
-    else
+    } else {
         drawTopDown(w, h);
+    }
     if (inGame_ && !showMenu_) {
         const float hx =
             settings_.aspect == 0 && settings_.stretch ? float(w) / (float(h) * 4.f / 3.f) : 1.f;
         SDL_SetRenderScale(renderer_, 2.f * hx, 2.f);
         const float W = float(w) / hx / 2.f, H = float(h) / 2.f;
-        auto centered = [&](const std::string& t, float y, Uint8 r, Uint8 g, Uint8 b) {
+        auto centered = [&](const std::string &t, float y, Uint8 r, Uint8 g, Uint8 b) {
             SDL_SetRenderDrawColor(renderer_, r, g, b, 255);
-            SDL_RenderDebugText(renderer_, std::floor(W * 0.5f - 4.f * float(t.size())), y,
-                                t.c_str());
+            SDL_RenderDebugText(
+                renderer_, std::floor(W * 0.5f - 4.f * float(t.size())), y, t.c_str());
         };
         if (game_.modeActive()) {
-            const gm::Config& cf = game_.modeConfig();
+            const gm::Config &cf = game_.modeConfig();
             char b[96];
             const bool teamHud = !gm::isFfa(cf.mode);
             if (teamHud) {
-                if (cf.mode == gm::Mode::TeamDeathmatch)
-                    std::snprintf(b, sizeof b, "Team Deathmatch - first to %d   T %d  -  %d CT",
-                                  cf.fragLimit, game_.teamWins(false), game_.teamWins(true));
-                else
-                    std::snprintf(b, sizeof b, "T %d  -  %d CT", game_.teamWins(false),
+                if (cf.mode == gm::Mode::TeamDeathmatch) {
+                    std::snprintf(b,
+                                  sizeof b,
+                                  "Team Deathmatch - first to %d   T %d  -  %d CT",
+                                  cf.fragLimit,
+                                  game_.teamWins(false),
                                   game_.teamWins(true));
+                } else {
+                    std::snprintf(
+                        b, sizeof b, "T %d  -  %d CT", game_.teamWins(false), game_.teamWins(true));
+                }
                 centered(b, 50.f, 255, 235, 140);
                 if (cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze &&
                     game_.banner().empty()) {
-                    std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(),
+                    std::snprintf(b,
+                                  sizeof b,
+                                  "Round %d - freeze time %d",
+                                  game_.roundNumber(),
                                   int(std::ceil(game_.phaseTimeLeft())));
                     centered(b, H * 0.28f, 255, 235, 140);
                 }
                 if (cf.mode == gm::Mode::Vip && game_.phase() != gm::Phase::MatchEnd &&
                     game_.phase() != gm::Phase::RoundEnd && game_.vipId() >= 0) {
-                    if (game_.youAreVip())
+                    if (game_.youAreVip()) {
                         std::snprintf(b, sizeof b, "You are the VIP - stay alive!");
-                    else if (game_.isCT())
-                        std::snprintf(b, sizeof b, "Protect the VIP: %.15s",
-                                      game_.vipName().c_str());
-                    else
+                    } else if (game_.isCT()) {
+                        std::snprintf(
+                            b, sizeof b, "Protect the VIP: %.15s", game_.vipName().c_str());
+                    } else {
                         std::snprintf(b, sizeof b, "Kill the VIP: %.15s", game_.vipName().c_str());
-                    if (game_.youAreVip() || game_.isCT())
+                    }
+                    if (game_.youAreVip() || game_.isCT()) {
                         centered(b, 60.f, 120, 170, 255);
-                    else
+                    } else {
                         centered(b, 60.f, 255, 170, 60);
+                    }
                 }
             } else {
                 const std::vector<Game::Standing> st = game_.standings();
-                if (cf.mode == gm::Mode::LastManStanding)
+                if (cf.mode == gm::Mode::LastManStanding) {
                     std::snprintf(b, sizeof b, "Last Man Standing - %d alive", game_.lmsAlive());
-                else
+                } else {
                     std::snprintf(b, sizeof b, "Deathmatch - first to %d frags", cf.fragLimit);
+                }
                 centered(b, 50.f, 255, 235, 140);
                 float ly = 76.f;
                 size_t you = 0;
-                for (size_t i = 0; i < st.size(); ++i)
-                    if (st[i].you)
+                for (size_t i = 0; i < st.size(); ++i) {
+                    if (st[i].you) {
                         you = i;
+                    }
+                }
                 for (size_t i = 0; i < st.size() && i < 5; ++i, ly += 10.f) {
-                    std::snprintf(b, sizeof b, "%zu. %-15s %3d", i + 1, st[i].name.c_str(),
-                                  st[i].kills);
-                    if (st[i].you)
+                    std::snprintf(
+                        b, sizeof b, "%zu. %-15s %3d", i + 1, st[i].name.c_str(), st[i].kills);
+                    if (st[i].you) {
                         SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
-                    else
+                    } else {
                         SDL_SetRenderDrawColor(renderer_, 210, 214, 200, 255);
+                    }
                     SDL_RenderDebugText(renderer_, 56.f, ly, b);
                 }
                 if (you >= 5) {
@@ -1753,8 +1926,9 @@ void Engine::frame() {
                 }
             }
             const bool finalBoard = teamHud && game_.phase() == gm::Phase::MatchEnd;
-            if (!finalBoard && !game_.banner().empty())
+            if (!finalBoard && !game_.banner().empty()) {
                 centered(game_.banner(), H * 0.28f, 255, 235, 140);
+            }
             if (finalBoard) {
                 const Game::MatchSummary ms = game_.matchSummary();
                 const float y0 = 66.f, pw = 304.f, lh = 11.f;
@@ -1762,33 +1936,42 @@ void Engine::frame() {
                 const int rows = std::min<int>(maxRows, int(ms.table.size()));
                 SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
                 SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 205);
-                const SDL_FRect bg{std::floor(W * 0.5f - pw * 0.5f), y0 - 6.f, pw,
-                                   100.f + float(rows) * lh};
+                const SDL_FRect bg{
+                    std::floor(W * 0.5f - pw * 0.5f), y0 - 6.f, pw, 100.f + float(rows) * lh};
                 SDL_RenderFillRect(renderer_, &bg);
                 float y = y0;
                 centered("MATCH OVER", y, 255, 235, 140);
                 y += lh + 3.f;
-                if (ms.winner < 0)
+                if (ms.winner < 0) {
                     centered("DRAW", y, 220, 220, 220);
-                else if (ms.winner == 1)
+                } else if (ms.winner == 1) {
                     centered("COUNTER-TERRORISTS WIN", y, 120, 170, 255);
-                else
+                } else {
                     centered("TERRORISTS WIN", y, 255, 170, 60);
+                }
                 y += lh;
-                std::snprintf(b, sizeof b, "%s   T %d - %d CT",
-                              cf.mode == gm::Mode::TeamDeathmatch ? "Score " : "Rounds", ms.wins[0],
+                std::snprintf(b,
+                              sizeof b,
+                              "%s   T %d - %d CT",
+                              cf.mode == gm::Mode::TeamDeathmatch ? "Score " : "Rounds",
+                              ms.wins[0],
                               ms.wins[1]);
                 centered(b, y, 210, 214, 200);
                 y += lh + 3.f;
                 if (ms.mvp >= 0) {
-                    const auto& e = ms.table[size_t(ms.mvp)];
-                    std::snprintf(b, sizeof b, "MVP: %.15s (%s)  %dK %dD", e.name.c_str(),
-                                  e.ct ? "CT" : "T", e.kills, e.deaths);
+                    const auto &e = ms.table[size_t(ms.mvp)];
+                    std::snprintf(b,
+                                  sizeof b,
+                                  "MVP: %.15s (%s)  %dK %dD",
+                                  e.name.c_str(),
+                                  e.ct ? "CT" : "T",
+                                  e.kills,
+                                  e.deaths);
                     centered(b, y, 255, 235, 140);
                     y += lh;
                 }
                 if (ms.mostKills >= 0) {
-                    const auto& e = ms.table[size_t(ms.mostKills)];
+                    const auto &e = ms.table[size_t(ms.mostKills)];
                     std::snprintf(b, sizeof b, "Most kills: %.15s  %d", e.name.c_str(), e.kills);
                     centered(b, y, 255, 235, 140);
                     y += lh + 3.f;
@@ -1798,24 +1981,31 @@ void Engine::frame() {
                 SDL_RenderDebugText(renderer_, tx, y, "  Name            Team   K   D");
                 y += lh;
                 for (int i = 0; i < rows; ++i, y += lh) {
-                    const auto& e = ms.table[size_t(i)];
-                    std::snprintf(b, sizeof b, "%-2d%-16.15s %-3s %3d %3d", i + 1, e.name.c_str(),
-                                  e.ct ? "CT" : "T", e.kills, e.deaths);
-                    if (e.you)
+                    const auto &e = ms.table[size_t(i)];
+                    std::snprintf(b,
+                                  sizeof b,
+                                  "%-2d%-16.15s %-3s %3d %3d",
+                                  i + 1,
+                                  e.name.c_str(),
+                                  e.ct ? "CT" : "T",
+                                  e.kills,
+                                  e.deaths);
+                    if (e.you) {
                         SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
-                    else if (e.ct)
+                    } else if (e.ct) {
                         SDL_SetRenderDrawColor(renderer_, 150, 190, 255, 255);
-                    else
+                    } else {
                         SDL_SetRenderDrawColor(renderer_, 255, 190, 110, 255);
+                    }
                     SDL_RenderDebugText(renderer_, tx, y, b);
                 }
                 y += 3.f;
-                std::snprintf(b, sizeof b, "New match in %d",
-                              int(std::ceil(game_.phaseTimeLeft())));
+                std::snprintf(
+                    b, sizeof b, "New match in %d", int(std::ceil(game_.phaseTimeLeft())));
                 centered(b, y, 190, 196, 170);
             } else if (game_.phase() == gm::Phase::MatchEnd) {
-                std::snprintf(b, sizeof b, "New match in %d",
-                              int(std::ceil(game_.phaseTimeLeft())));
+                std::snprintf(
+                    b, sizeof b, "New match in %d", int(std::ceil(game_.phaseTimeLeft())));
                 centered(b, H * 0.28f + 12.f, 190, 196, 170);
             }
         }
@@ -1832,41 +2022,50 @@ void Engine::frame() {
             const float ny = settings_.showFps ? 16.f : 6.f;
             if (!who.empty()) {
                 SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-                SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 5.f, ny + 1.f,
-                                    who.c_str());
+                SDL_RenderDebugText(
+                    renderer_, W - 8.f * float(who.size()) - 5.f, ny + 1.f, who.c_str());
                 SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
                 SDL_RenderDebugText(renderer_, W - 8.f * float(who.size()) - 6.f, ny, who.c_str());
             }
         }
         if (game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
-            if (game_.roundBased())
+            if (game_.roundBased()) {
                 centered(game_.modeConfig().mode == gm::Mode::LastManStanding
                              ? "Out - waiting for the last one standing"
                              : "Waiting for the next round",
-                         H * 0.5f + 8.f, 190, 196, 170);
+                         H * 0.5f + 8.f,
+                         190,
+                         196,
+                         170);
+            }
         }
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     }
     {
         float tgt[3] = {1.f, 1.f, 1.f},
               eye[3] = {p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()};
-        if (game_.map() && wr::lightAtPoint(*game_.map(), eye, tgt))
-            for (float& c : tgt)
+        if (game_.map() && wr::lightAtPoint(*game_.map(), eye, tgt)) {
+            for (float &c : tgt) {
                 c = c < 0.15f ? 0.15f : (c > 1.f ? 1.f : c);
-        else
-            for (float& c : tgt)
+            }
+        } else {
+            for (float &c : tgt) {
                 c = 1.f;
+            }
+        }
         const float k = 1.f - std::exp(-10.f * float(dt > 0.25 ? 0.25 : dt));
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             vmLight_[i] += (tgt[i] - vmLight_[i]) * k;
+        }
     }
     if (worldCamOk_ && game_.map() && !gpu_.ready() && inGame_) {
         dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.drops(), &worldFb_);
         dropView_.draw(renderer_, w, h, game_.map(), worldCam_, game_.nadeBodies(), &worldFb_);
     }
-    if (worldCamOk_ && game_.map() && !gpu_.ready())
+    if (worldCamOk_ && game_.map() && !gpu_.ready()) {
         brassView_.draw(renderer_, w, h, worldCam_, game_.casings(), vmLight_, &worldFb_);
+    }
     const bool spectating = inGame_ && game_.dead();
 
     const float sx =
@@ -1874,15 +2073,16 @@ void Engine::frame() {
     const int vw = int(float(w) / sx + .5f);
     viewModel_.stretchX = sx;
     viewModel_.leftHand = settings_.leftHand;
-    const bot::Bot* fpb =
+    const bot::Bot *fpb =
         spectating && specFpId_ >= 0 ? game_.botManager().byId(specFpId_) : nullptr;
     const int fpFov = fpb && fpb->alive ? (fpb->remote ? fpb->net.fov : fpb->arsenal.fov()) : 90;
     if (fpb && fpb->alive) {
         const cs::Vec3 none{};
         viewModel_.draw(renderer_, w, h, fpb->pitch, fpb->yaw, none, fpFov, vmLight_);
-    } else if (!spectating)
-        viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(),
-                        vmLight_);
+    } else if (!spectating) {
+        viewModel_.draw(
+            renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(), vmLight_);
+    }
     if (inGame_ && !showMenu_ && game_.waterLevel() >= 3) {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 20, 60, 110, 110);
@@ -1904,10 +2104,11 @@ void Engine::frame() {
         SDL_RenderFillRect(renderer_, &left);
         SDL_RenderFillRect(renderer_, &right);
         for (int i = 0; i < 4; ++i) {
-            const SDL_FRect d{cx - (i % 2 ? 0.f : rad * sx), cy - (i / 2 ? 0.f : rad), rad * sx,
-                              rad};
-            if (scope_[i])
+            const SDL_FRect d{
+                cx - (i % 2 ? 0.f : rad * sx), cy - (i / 2 ? 0.f : rad), rad * sx, rad};
+            if (scope_[i]) {
                 SDL_RenderTexture(renderer_, scope_[i], nullptr, &d);
+            }
         }
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
         SDL_RenderLine(renderer_, 0.f, cy, float(w), cy);
@@ -1918,16 +2119,25 @@ void Engine::frame() {
         static ui::CrosshairDyn crossDyn;
         static Uint64 crossLast = 0;
         const Uint64 crossNow = SDL_GetPerformanceCounter();
-        const float crossDt = crossLast
-                                  ? std::min(.1f, float(double(crossNow - crossLast) /
-                                                        double(SDL_GetPerformanceFrequency())))
-                                  : 0.f;
+        const float crossDt = crossLast ? std::min(.1f,
+                                                   float(double(crossNow - crossLast) /
+                                                         double(SDL_GetPerformanceFrequency())))
+                                        : 0.f;
         crossLast = crossNow;
-        const PlayerState& cp = game_.player();
-        crossDyn.update(game_.arsenal().current(), game_.arsenal().shotsFired(), cp.onGround,
-                        cp.ducking, std::hypot(cp.velocity[0], cp.velocity[1]), crossDt);
-        ui::drawCrosshair(renderer_, w * .5f, h * .5f, std::max(1.f, float(h) / 480.f),
-                          settings_.crossColor, settings_.crossSize, crossDyn.cur,
+        const PlayerState &cp = game_.player();
+        crossDyn.update(game_.arsenal().current(),
+                        game_.arsenal().shotsFired(),
+                        cp.onGround,
+                        cp.ducking,
+                        std::hypot(cp.velocity[0], cp.velocity[1]),
+                        crossDt);
+        ui::drawCrosshair(renderer_,
+                          w * .5f,
+                          h * .5f,
+                          std::max(1.f, float(h) / 480.f),
+                          settings_.crossColor,
+                          settings_.crossSize,
+                          crossDyn.cur,
                           crossDyn.length());
     }
     if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && dmgT_ > 0.f &&
@@ -1960,12 +2170,13 @@ void Engine::frame() {
     }
     red_.track(game_.health());
     red_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
-    if (inGame_ && game_.dead() && !showMenu_)
+    if (inGame_ && game_.dead() && !showMenu_) {
         drawSpectatorUi(w, h);
+    }
     touch_.draw(renderer_);
     if (!buyMenu_.isOpen()) {
-        const auto& a = game_.arsenal();
-        const auto& eco = game_.economy();
+        const auto &a = game_.arsenal();
+        const auto &eco = game_.economy();
         const bool gun = a.clip() > 0 || a.reserve() > 0;
         const bool melee = a.current() == cs::Id::Knife || a.current() == cs::Id::HEGrenade ||
                            a.current() == cs::Id::Flashbang || a.current() == cs::Id::Smoke;
@@ -1978,11 +2189,12 @@ void Engine::frame() {
                                  : 0.f;
         }
         hud_.stretch = sx;
-        const bot::Bot* wb = fpb && fpb->alive ? fpb : nullptr;
+        const bot::Bot *wb = fpb && fpb->alive ? fpb : nullptr;
         if (hudWatch_ != (wb ? wb->id : -1)) {
             hudWatch_ = wb ? wb->id : -1;
-            for (int& l : hud_.last)
+            for (int &l : hud_.last) {
                 l = -1;
+            }
         }
         hud_.showMoney = !wb;
         if (wb) {
@@ -1992,29 +2204,51 @@ void Engine::frame() {
                               : (cu == cs::Id::Knife || cu == cs::Id::HEGrenade ||
                                  cu == cs::Id::Flashbang || cu == cs::Id::Smoke ||
                                  (wb->arsenal.clip() <= 0 && wb->arsenal.reserve() <= 0));
-            hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt),
-                      r ? wb->net.health : wb->health, r ? wb->net.armor : wb->eco.armor(),
-                      r ? wb->net.helmet : wb->eco.helmet(), 0,
+            hud_.draw(renderer_,
+                      w,
+                      h,
+                      float(dt > 0.25 ? 0.25 : dt),
+                      r ? wb->net.health : wb->health,
+                      r ? wb->net.armor : wb->eco.armor(),
+                      r ? wb->net.helmet : wb->eco.helmet(),
+                      0,
                       wm ? -1 : (r ? wb->net.clip : wb->arsenal.clip()),
                       r ? wb->net.reserve : wb->arsenal.reserve());
-        } else
-            hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(),
-                      eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
+        } else {
+            hud_.draw(renderer_,
+                      w,
+                      h,
+                      float(dt > 0.25 ? 0.25 : dt),
+                      game_.health(),
+                      eco.armor(),
+                      eco.helmet(),
+                      game_.money(),
+                      gun && !melee ? a.clip() : -1,
+                      a.reserve());
+        }
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
-    if (!showMenu_)
+    if (!showMenu_) {
         vgui::draw(w, h, game_);
+    }
     buyMenu_.draw(renderer_, w, h, game_, float(dt > 0.25 ? 0.25 : dt));
     if (inGame_ && !showMenu_ && !buyMenu_.isOpen() &&
         (touch_.scoresHeld() || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB])) {
         std::vector<ui::ScoreRow> rows;
         const bool online = net_.connected();
         const int ping = net_.pingMs();
-        for (const Game::Standing& e : game_.standings())
-            rows.push_back({e.name, e.kills, e.deaths, e.you, e.ct, e.alive, e.bot,
+        for (const Game::Standing &e : game_.standings()) {
+            rows.push_back({e.name,
+                            e.kills,
+                            e.deaths,
+                            e.you,
+                            e.ct,
+                            e.alive,
+                            e.bot,
                             e.bot   ? -1
                             : e.you ? (online && net_.mode() == Net::Mode::Client ? ping : 0)
                                     : (online ? ping : -1)});
+        }
         ui::ScoreInfo info;
         info.ffa = game_.freeForAll();
         info.classic = game_.modeActive() && !info.ffa;
@@ -2032,13 +2266,14 @@ void Engine::frame() {
     SDL_RenderPresent(renderer_);
 }
 
-static void loadMenuTheme(const std::string& assets) {
+static void loadMenuTheme(const std::string &assets) {
     retro::resetTheme();
     size_t n = 0;
-    void* d = gfs::load((assets + "menu.cfg").c_str(), &n);
-    if (!d)
+    void *d = gfs::load((assets + "menu.cfg").c_str(), &n);
+    if (!d) {
         return;
-    const int set = retro::loadTheme(std::string(static_cast<const char*>(d), n));
+    }
+    const int set = retro::loadTheme(std::string(static_cast<const char *>(d), n));
     SDL_free(d);
     retro::loadScheme(assets + "resource/TrackerScheme.res");
     static int last = -1;
@@ -2050,7 +2285,7 @@ static void loadMenuTheme(const std::string& assets) {
 
 void Engine::drawWorld(int w, int h) {
 
-    const ui::Res& rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
+    const ui::Res &rs = ui::kRes[std::clamp(settings_.res, 0, ui::kNumRes - 1)];
     int rw = rs.w > 0 ? rs.w : w, rh = rs.h > 0 ? rs.h : h;
     if (nativeW_ > 0) {
         rw = std::min(rw, std::max(nativeW_, w));
@@ -2075,7 +2310,7 @@ void Engine::drawWorld(int w, int h) {
         }
     }
     gpu_.setOutputOrigin(ox, oy);
-    const PlayerState& p = game_.player();
+    const PlayerState &p = game_.player();
     const cs::Vec3 punch = game_.viewPunch();
     wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()},
                    (showMenu_ && !inGame_) ? 0.f : p.pitch + punch.x,
@@ -2085,16 +2320,19 @@ void Engine::drawWorld(int w, int h) {
     if (inGame_ && !game_.dead()) {
         float so[3];
         game_.cameraShakeOffset(so);
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             cam.eye[i] += so[i];
+        }
     }
-    if (game_.dead() && inGame_)
+    if (game_.dead() && inGame_) {
         deathCam(cam);
+    }
 
     const float k = 0.01745329252f;
     cam.fov = 2.f * std::atan(std::tan(cam.fov * 0.5f * k) * (float(iw) / ih) / (4.f / 3.f)) / k;
-    if (!(showMenu_ && mainMenu_.previewModel() >= 0))
+    if (!(showMenu_ && mainMenu_.previewModel() >= 0)) {
         playerView_.setWeapon(cs::name(game_.arsenal().current()));
+    }
     collectActors();
     worldCam_ = cam;
     worldCamOk_ = true;
@@ -2102,8 +2340,9 @@ void Engine::drawWorld(int w, int h) {
 
         meshItems_.clear();
         playerView_.collect(game_.map(), actors_, cam, float(iw) / float(ih), meshItems_);
-        if (!showMenu_)
+        if (!showMenu_) {
             brassView_.collect(cam, game_.casings(), vmLight_, meshItems_);
+        }
         if (inGame_) {
             dropView_.collect(game_.map(), cam, game_.drops(), meshItems_);
             dropView_.collect(game_.map(), cam, game_.nadeBodies(), meshItems_);
@@ -2134,8 +2373,8 @@ void Engine::drawWorld(int w, int h) {
         return;
     }
     worldFb_.resize(iw, ih);
-    wr::render(*game_.map(), cam, worldFb_, &sky_, &game_.decals(), &decalTex_, &game_.puffs(),
-               &puffSpr_);
+    wr::render(
+        *game_.map(), cam, worldFb_, &sky_, &game_.decals(), &decalTex_, &game_.puffs(), &puffSpr_);
     playerView_.render(game_.map(), actors_, cam, worldFb_);
     {
         const float lvl = (inGame_ && !showMenu_ && !game_.dead()) ? viewModel_.flashLevel() : 0.f;
@@ -2154,26 +2393,30 @@ void Engine::drawWorld(int w, int h) {
         }
     }
     if (!worldTex_ || worldTexW_ != iw || worldTexH_ != ih) {
-        if (worldTex_)
+        if (worldTex_) {
             SDL_DestroyTexture(worldTex_);
-        worldTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                      SDL_TEXTUREACCESS_STREAMING, iw, ih);
-        if (worldTex_)
+        }
+        worldTex_ = SDL_CreateTexture(
+            renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, iw, ih);
+        if (worldTex_) {
             SDL_SetTextureScaleMode(worldTex_, SDL_SCALEMODE_NEAREST);
+        }
         worldTexW_ = iw;
         worldTexH_ = ih;
     }
-    if (!worldTex_)
+    if (!worldTex_) {
         return;
+    }
     SDL_UpdateTexture(worldTex_, nullptr, worldFb_.px.data(), iw * 4);
     const SDL_FRect dst{float(ox), float(oy), float(ow), float(oh)};
     SDL_RenderTexture(renderer_, worldTex_, nullptr, &dst);
 }
 
-static SDL_EnumerationResult collectMapFile(void* ud, const char*, const char* fname) {
+static SDL_EnumerationResult collectMapFile(void *ud, const char *, const char *fname) {
     const std::string f = fname ? fname : "";
-    if (f.size() > 4 && f.compare(f.size() - 4, 4, ".glb") == 0)
-        static_cast<std::vector<std::string>*>(ud)->push_back(f.substr(0, f.size() - 4));
+    if (f.size() > 4 && f.compare(f.size() - 4, 4, ".glb") == 0) {
+        static_cast<std::vector<std::string> *>(ud)->push_back(f.substr(0, f.size() - 4));
+    }
     return SDL_ENUM_CONTINUE;
 }
 
@@ -2181,26 +2424,30 @@ void Engine::scanMaps() {
     maps_.clear();
     SDL_EnumerateDirectory((assets_ + "maps/").c_str(), collectMapFile, &maps_);
     size_t n = 0;
-    void* d = SDL_LoadFile((assets_ + "maps/maps.txt").c_str(), &n);
+    void *d = SDL_LoadFile((assets_ + "maps/maps.txt").c_str(), &n);
     if (d) {
         std::string line;
-        const std::string all(static_cast<const char*>(d), n);
+        const std::string all(static_cast<const char *>(d), n);
         SDL_free(d);
         for (size_t i = 0; i <= all.size(); ++i) {
             if (i == all.size() || all[i] == '\n') {
                 while (!line.empty() &&
-                       (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+                       (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
                     line.pop_back();
+                }
                 size_t st = line.find_first_not_of(" \t");
-                if (st != std::string::npos && line[st] != '#')
+                if (st != std::string::npos && line[st] != '#') {
                     maps_.push_back(line.substr(st));
+                }
                 line.clear();
-            } else
+            } else {
                 line += all[i];
+            }
         }
     }
-    if (!curMap_.empty())
+    if (!curMap_.empty()) {
         maps_.push_back(curMap_);
+    }
     std::sort(maps_.begin(), maps_.end());
     maps_.erase(std::unique(maps_.begin(), maps_.end()), maps_.end());
     SDL_Log("maps: %zu available", maps_.size());
@@ -2211,15 +2458,16 @@ void Engine::buildStandIns() {
     standIns_.clear();
     if (game_.map()) {
         int count[2] = {0, 0};
-        for (const map::Spawn& sp : game_.map()->spawns()) {
+        for (const map::Spawn &sp : game_.map()->spawns()) {
             const float mn[3] = {-16, -16, -36}, mx[3] = {16, 16, 36};
             const float a[3] = {sp.origin[0], sp.origin[1], sp.origin[2] + 36},
                         b[3] = {a[0], a[1], a[2] - 4096};
             const SweepResult r = sweepWorld(game_.world(), a, b, mn, mx);
             const float dx = r.endpos[0] - game_.player().origin[0],
                         dy = r.endpos[1] - game_.player().origin[1];
-            if (dx * dx + dy * dy < 48.f * 48.f)
+            if (dx * dx + dy * dy < 48.f * 48.f) {
                 continue;
+            }
             standIns_.push_back({{r.endpos[0], r.endpos[1], r.endpos[2]},
                                  sp.yaw,
                                  (sp.ct ? 4 : 0) + count[sp.ct]++ % 4});
@@ -2231,16 +2479,17 @@ void Engine::buildStandIns() {
 void Engine::setStandIns(bool on) {
     standIns_ = on ? standInsMaster_ : std::vector<pv::Actor>{};
     std::vector<Target> t;
-    for (const pv::Actor& x : standIns_)
+    for (const pv::Actor &x : standIns_) {
         t.push_back({{x.pos[0], x.pos[1], x.pos[2]}, x.yaw, x.model >= 4});
+    }
     game_.setTargets(std::move(t));
     hp_.assign(standIns_.size(), 100);
 }
 
 void Engine::animateBots(float dt) {
     std::map<int, BotAnim> keep;
-    for (const auto& bp : game_.bots()) {
-        const bot::Bot& b = *bp;
+    for (const auto &bp : game_.bots()) {
+        const bot::Bot &b = *bp;
         auto it = botAnim_.find(b.id);
         BotAnim ba = it != botAnim_.end() ? it->second : BotAnim{};
         if (it == botAnim_.end()) {
@@ -2248,21 +2497,24 @@ void Engine::animateBots(float dt) {
             ba.shots = b.shotsFired;
             ba.alive = b.alive;
         }
-        pv::Actor& a = ba.a;
+        pv::Actor &a = ba.a;
         {
             const float al = float(std::min(1.0, std::max(0.0, accum_ / kTick)));
             const float jump =
                 std::hypot(b.origin[0] - b.prevOrigin[0], b.origin[1] - b.prevOrigin[1]) +
                 std::fabs(b.origin[2] - b.prevOrigin[2]);
             const bool blend = b.alive && !b.remote && jump < 48.f;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 3; ++i) {
                 a.pos[i] =
                     blend ? b.prevOrigin[i] + (b.origin[i] - b.prevOrigin[i]) * al : b.origin[i];
+            }
             float dy = b.yaw - b.prevYaw;
-            while (dy > 180.f)
+            while (dy > 180.f) {
                 dy -= 360.f;
-            while (dy < -180.f)
+            }
+            while (dy < -180.f) {
                 dy += 360.f;
+            }
             a.yaw = blend ? b.prevYaw + dy * al : b.yaw;
             a.pitch = blend ? b.prevPitch + (b.pitch - b.prevPitch) * al : b.pitch;
         }
@@ -2273,8 +2525,9 @@ void Engine::animateBots(float dt) {
                 ba.alive = false;
                 a.variant = (a.variant + 1) % 3;
                 playerView_.play(a, b.ducking ? pv::Action::CrouchDeath : pv::Action::Death);
-            } else
+            } else {
                 a.time += dt;
+            }
         } else {
             if (!ba.alive) {
                 ba.alive = true;
@@ -2293,59 +2546,67 @@ void Engine::animateBots(float dt) {
                 ba.shoot = 0.25f;
             }
             pv::Action want = pv::Action::Idle;
-            if (ba.flinch > 0.f)
+            if (ba.flinch > 0.f) {
                 want = pv::Action::Flinch;
-            else if (!b.onGround && b.velocity[2] > 120.f && !b.ducking)
+            } else if (!b.onGround && b.velocity[2] > 120.f && !b.ducking) {
                 want = pv::Action::Jump;
-            else if (b.ducking)
+            } else if (b.ducking) {
                 want = spd > 20.f ? pv::Action::CrouchRun : pv::Action::Crouch;
-            else if (spd > 150.f)
+            } else if (spd > 150.f) {
                 want = pv::Action::Run;
-            else if (spd > 20.f)
+            } else if (spd > 20.f) {
                 want = pv::Action::Walk;
-            else if (b.reloadingNow())
+            } else if (b.reloadingNow()) {
                 want = pv::Action::Reload;
-            else if (ba.shoot > 0.f)
+            } else if (ba.shoot > 0.f) {
                 want = pv::Action::Shoot;
+            }
             ba.flinch = std::max(0.f, ba.flinch - dt);
             ba.shoot = std::max(0.f, ba.shoot - dt);
-            if (want != a.action)
+            if (want != a.action) {
                 playerView_.play(a, want);
-            else
+            } else {
                 a.time += dt;
+            }
         }
         keep[b.id] = ba;
     }
     botAnim_.swap(keep);
 
     game_.clearActorPoses();
-    if (const mdl::Model* hm = game_.hitModel()) {
+    if (const mdl::Model *hm = game_.hitModel()) {
         std::vector<mdl::Mat34> bones;
-        for (const auto& kv : botAnim_)
-            if (kv.second.alive && playerView_.poseReference(*hm, kv.second.a, bones))
+        for (const auto &kv : botAnim_) {
+            if (kv.second.alive && playerView_.poseReference(*hm, kv.second.a, bones)) {
                 game_.setActorPose(kv.first, bones, kv.second.a.pos, kv.second.a.yaw);
+            }
+        }
     }
 }
 
-void Engine::deathCam(wr::Camera& cam) {
+void Engine::deathCam(wr::Camera &cam) {
     constexpr float kHold = 2.5f, kBack = 90.f, kUp = 28.f, kDeg = 57.2957795f,
                     kRad = 0.01745329252f;
-    if (!selfWasDead_)
+    if (!selfWasDead_) {
         collectActors();
+    }
     const float t = game_.deadFor();
-    const bot::Bot* kb = nullptr;
-    if (game_.joinWait() > 0.f && !specManual_)
+    const bot::Bot *kb = nullptr;
+    if (game_.joinWait() > 0.f && !specManual_) {
         specCycle(+1);
+    }
     if (specManual_) {
         kb = game_.botManager().byId(specId_);
         if (!kb || !kb->alive) {
             specCycle(+1);
             kb = specManual_ ? game_.botManager().byId(specId_) : nullptr;
         }
-    } else if (t >= kHold)
+    } else if (t >= kHold) {
         kb = game_.killerBot();
-    if (kb && !kb->alive)
+    }
+    if (kb && !kb->alive) {
         kb = nullptr;
+    }
     specName_ = kb ? kb->name : std::string();
     specFpId_ = kb ? kb->id : -1;
     if (kb) {
@@ -2360,13 +2621,15 @@ void Engine::deathCam(wr::Camera& cam) {
     }
     float focus[3], yaw;
     if (kb) {
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             focus[i] = kb->origin[i];
+        }
         focus[2] += 24.f;
         yaw = kb->yaw;
     } else {
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             focus[i] = selfBody_.pos[i];
+        }
         yaw = selfBody_.yaw;
     }
     const float ease = kb || specManual_ ? 1.f : 1.f - std::exp(-4.f * t);
@@ -2390,20 +2653,22 @@ void Engine::deathCam(wr::Camera& cam) {
 void Engine::collectActors() {
     actors_ = standIns_;
     if (game_.dead() && inGame_) {
-        const PlayerState& p = game_.player();
+        const PlayerState &p = game_.player();
         if (!selfWasDead_) {
             selfWasDead_ = true;
             selfBody_ = pv::Actor{};
             selfBody_.variant = int(game_.deaths()) % 3;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 3; ++i) {
                 selfBody_.pos[i] = p.origin[i];
+            }
             selfBody_.yaw = p.yaw;
             playerView_.play(selfBody_, p.ducking ? pv::Action::CrouchDeath : pv::Action::Death);
         }
         selfBody_.model = playerModel_;
         selfBody_.weapon = "knife";
-        if (game_.joinWait() <= 0.f)
+        if (game_.joinWait() <= 0.f) {
             actors_.push_back(selfBody_);
+        }
     } else {
         selfWasDead_ = false;
         specManual_ = false;
@@ -2411,32 +2676,30 @@ void Engine::collectActors() {
         specFpId_ = -1;
         specName_.clear();
     }
-    for (const auto& kv : botAnim_) {
-        if (game_.dead() && kv.first == specFpId_)
+    for (const auto &kv : botAnim_) {
+        if (game_.dead() && kv.first == specFpId_) {
             continue;
+        }
         actors_.push_back(kv.second.a);
     }
 }
 
 void Engine::drawTopDown(int w, int h) {
 
-    const PlayerState& p = game_.player();
+    const PlayerState &p = game_.player();
     const float sc = 0.5f;
-    auto sx = [&](float x) {
-        return w * 0.5f + (x - p.origin[0]) * sc;
-    };
-    auto sy = [&](float y) {
-        return h * 0.5f - (y - p.origin[1]) * sc;
-    };
-    for (const Box& b : game_.world().boxes) {
-        if (b.mn[2] < -1)
+    auto sx = [&](float x) { return w * 0.5f + (x - p.origin[0]) * sc; };
+    auto sy = [&](float y) { return h * 0.5f - (y - p.origin[1]) * sc; };
+    for (const Box &b : game_.world().boxes) {
+        if (b.mn[2] < -1) {
             continue;
+        }
         SDL_FRect r{sx(b.mn[0]), sy(b.mx[1]), (b.mx[0] - b.mn[0]) * sc, (b.mx[1] - b.mn[1]) * sc};
         int shade = 70 + int(b.mx[2]);
         SDL_SetRenderDrawColor(renderer_, shade > 255 ? 255 : shade, 90, 110, 255);
         SDL_RenderFillRect(renderer_, &r);
     }
-    for (const auto& b : game_.bots()) {
+    for (const auto &b : game_.bots()) {
         SDL_FRect r{sx(b->origin[0]) - 8, sy(b->origin[1]) - 8, 16, 16};
         SDL_SetRenderDrawColor(renderer_, b->ct ? 70 : 220, 70, b->ct ? 220 : 60, 255);
         SDL_RenderFillRect(renderer_, &r);
@@ -2445,11 +2708,14 @@ void Engine::drawTopDown(int w, int h) {
     SDL_SetRenderDrawColor(renderer_, 230, 180, 60, 255);
     SDL_RenderFillRect(renderer_, &me);
     float fx = std::cos(p.yaw * 0.0174533f), fy = std::sin(p.yaw * 0.0174533f);
-    SDL_RenderLine(renderer_, sx(p.origin[0]), sy(p.origin[1]), sx(p.origin[0]) + fx * 24,
+    SDL_RenderLine(renderer_,
+                   sx(p.origin[0]),
+                   sy(p.origin[1]),
+                   sx(p.origin[0]) + fx * 24,
                    sy(p.origin[1]) - fy * 24);
 }
 
-static gm::Config netCfgToConfig(const Net::CfgMsg& m) {
+static gm::Config netCfgToConfig(const Net::CfgMsg &m) {
     gm::Config c;
     c.mode = gm::modeFromIndex(m.mode);
     c.perTeam = m.perTeam;
@@ -2468,15 +2734,17 @@ static gm::Config netCfgToConfig(const Net::CfgMsg& m) {
     return c;
 }
 
-bool Engine::switchMap(const std::string& name) {
+bool Engine::switchMap(const std::string &name) {
     if (name.empty() || name == curMap_ ||
-        std::find(maps_.begin(), maps_.end(), name) == maps_.end())
+        std::find(maps_.begin(), maps_.end(), name) == maps_.end()) {
         return false;
+    }
     const std::string old = curMap_;
-    if (game_.changeMap(assets_, name))
+    if (game_.changeMap(assets_, name)) {
         curMap_ = name;
-    else
+    } else {
         game_.changeMap(assets_, old);
+    }
     gpu_.markMapDirty();
     buildStandIns();
     botAnim_.clear();
@@ -2484,11 +2752,12 @@ bool Engine::switchMap(const std::string& name) {
     return curMap_ == name;
 }
 
-void Engine::applyNetCfg(const Net::CfgMsg& m) {
+void Engine::applyNetCfg(const Net::CfgMsg &m) {
     netCfg_ = m;
     hasNetCfg_ = true;
-    if (!inGame_)
+    if (!inGame_) {
         return;
+    }
     switchMap(m.map);
     botAnim_.clear();
     game_.setNoBots(true);
@@ -2496,20 +2765,22 @@ void Engine::applyNetCfg(const Net::CfgMsg& m) {
     game_.startMatch(netCfgToConfig(m), settings_.ct, settings_.botSkill);
     {
         float y;
-        if (game_.takeSpawnYaw(y))
+        if (game_.takeSpawnYaw(y)) {
             input_.setAngles(y, 0);
+        }
     }
     buyMenu_.close();
 }
 
-void Engine::joinServer(const std::string& ip, int port) {
+void Engine::joinServer(const std::string &ip, int port) {
     net_.setLocal(settings_.ct, (settings_.ct ? 4 : 0) + settings_.model);
     std::string err;
     hasNetCfg_ = false;
-    if (net_.connect(ip, port, settings_.name, err))
+    if (net_.connect(ip, port, settings_.name, err)) {
         joinPending_ = true;
-    else
+    } else {
         mainMenu_.setStatus("Could not connect: " + err);
+    }
 }
 
 void Engine::joinUpdate() {
@@ -2520,18 +2791,21 @@ void Engine::joinUpdate() {
             joinServer(s.ip, s.port);
         } else if (!net_.scanning()) {
             findJoin_ = false;
-            if (!mainMenu_.lanRouter())
+            if (!mainMenu_.lanRouter()) {
                 joinServer("192.168.43.1", Net::kGamePort);
+            }
         }
     }
-    if (!joinPending_)
+    if (!joinPending_) {
         return;
+    }
     if (net_.mode() != Net::Mode::Client) {
         joinPending_ = false;
         return;
     }
-    if (!net_.connected())
+    if (!net_.connected()) {
         return;
+    }
     {
         Net::CfgMsg m;
         while (net_.popCfg(m)) {
@@ -2539,15 +2813,19 @@ void Engine::joinUpdate() {
             hasNetCfg_ = true;
         }
     }
-    if (!hasNetCfg_)
+    if (!hasNetCfg_) {
         return;
+    }
     joinPending_ = false;
     int ct = 0, t = 0;
-    for (const Net::Player& q : net_.players())
-        if (q.id != net_.selfId())
+    for (const Net::Player &q : net_.players()) {
+        if (q.id != net_.selfId()) {
             ++(q.ct ? ct : t);
-    if (ct != t)
+        }
+    }
+    if (ct != t) {
         settings_.ct = ct < t;
+    }
     mainMenu_.show(settings_.ct, settings_.model);
     forceRestart_ = true;
     runMenu(MainMenu::Action::NewGame);
@@ -2589,16 +2867,18 @@ void Engine::netSync(float dt) {
     game_.setNetId(net_.selfId());
     if (net_.connected() && net_.mode() == Net::Mode::Client) {
         Net::CfgMsg m;
-        while (net_.popCfg(m))
+        while (net_.popCfg(m)) {
             applyNetCfg(m);
+        }
     }
     if (!net_.connected() || !inGame_) {
         game_.setNetOut(false);
-        if (!net_.connected())
+        if (!net_.connected()) {
             netActor_.clear();
+        }
         return;
     }
-    const PlayerState& p = game_.player();
+    const PlayerState &p = game_.player();
     Net::State s;
     for (int i = 0; i < 3; ++i) {
         s.o[i] = p.origin[i];
@@ -2611,7 +2891,7 @@ void Engine::netSync(float dt) {
                               (game_.dead() ? 0 : Net::State::kAlive));
     std::snprintf(s.weapon, sizeof s.weapon, "%s", cs::name(game_.arsenal().current()));
     {
-        const cs::Arsenal& ar = game_.arsenal();
+        const cs::Arsenal &ar = game_.arsenal();
         const cs::Id cur = ar.current();
         const bool melee = cur == cs::Id::Knife || cur == cs::Id::HEGrenade ||
                            cur == cs::Id::Flashbang || cur == cs::Id::Smoke;
@@ -2633,11 +2913,13 @@ void Engine::netSync(float dt) {
     }
 
     std::map<int, bool> present;
-    for (const Net::Player& q : net_.players()) {
-        if (q.id == net_.selfId())
+    for (const Net::Player &q : net_.players()) {
+        if (q.id == net_.selfId()) {
             continue;
-        if (!q.ready)
+        }
+        if (!q.ready) {
             continue;
+        }
         present[q.id] = true;
         auto it = netActor_.find(q.id);
         if (it != netActor_.end() && (!game_.botManager().byId(it->second.actor) ||
@@ -2646,22 +2928,25 @@ void Engine::netSync(float dt) {
             netActor_.erase(it);
             it = netActor_.end();
         }
-        if (!q.hasState)
+        if (!q.hasState) {
             continue;
+        }
         if (it == netActor_.end()) {
-            bot::Bot* b = game_.addRemote(q.ct, q.name, q.model);
-            if (!b)
+            bot::Bot *b = game_.addRemote(q.ct, q.name, q.model);
+            if (!b) {
                 continue;
+            }
             NetActor na;
             na.actor = b->id;
             na.ct = q.ct;
             na.model = q.model;
             it = netActor_.emplace(q.id, na).first;
         }
-        NetActor& na = it->second;
-        const bot::Bot* b = game_.botManager().byId(na.actor);
-        if (!b)
+        NetActor &na = it->second;
+        const bot::Bot *b = game_.botManager().byId(na.actor);
+        if (!b) {
             continue;
+        }
 
         if (q.stSeq != na.lastSeq) {
             na.lastSeq = q.stSeq;
@@ -2681,47 +2966,64 @@ void Engine::netSync(float dt) {
             sm.clip = q.st.clip;
             sm.reserve = q.st.reserve;
             sm.fov = q.st.fov;
-            if (q.st.sendMs)
+            if (q.st.sendMs) {
                 na.buf.pushStamped(q.st.sendMs / 1000.0, q.stMs / 1000.0, sm);
-            else
+            } else {
                 na.buf.push(sm);
+            }
         }
         netinterp::Sample cur;
-        if (!na.buf.sample(double(SDL_GetTicks()) / 1000.0 - na.buf.delay(), cur))
+        if (!na.buf.sample(double(SDL_GetTicks()) / 1000.0 - na.buf.delay(), cur)) {
             continue;
-        game_.setRemoteState(na.actor, cur.o, cur.v, cur.yaw, cur.pitch,
+        }
+        game_.setRemoteState(na.actor,
+                             cur.o,
+                             cur.v,
+                             cur.yaw,
+                             cur.pitch,
                              (cur.flags & Net::State::kDuck) != 0,
-                             (cur.flags & Net::State::kGround) != 0, cur.weapon,
+                             (cur.flags & Net::State::kGround) != 0,
+                             cur.weapon,
                              (cur.flags & Net::State::kAlive) != 0);
-        game_.setRemoteVitals(na.actor, cur.health, cur.armor,
-                              (cur.flags & Net::State::kHelmet) != 0, cur.clip, cur.reserve,
-                              (cur.flags & Net::State::kNoAmmo) != 0, cur.fov,
+        game_.setRemoteVitals(na.actor,
+                              cur.health,
+                              cur.armor,
+                              (cur.flags & Net::State::kHelmet) != 0,
+                              cur.clip,
+                              cur.reserve,
+                              (cur.flags & Net::State::kNoAmmo) != 0,
+                              cur.fov,
                               (cur.flags & Net::State::kReloading) != 0);
     }
     for (auto it = netActor_.begin(); it != netActor_.end();) {
         if (!present.count(it->first)) {
             game_.removeRemote(it->second.actor);
             it = netActor_.erase(it);
-        } else
+        } else {
             ++it;
+        }
     }
 
     game_.setNetOut(true);
     auto actorOf = [&](int netId) {
-        if (netId == net_.selfId())
+        if (netId == net_.selfId()) {
             return kActorPlayer;
+        }
         auto f = netActor_.find(netId);
         return f == netActor_.end() ? -1 : f->second.actor;
     };
     auto netIdOf = [&](int actor) {
-        if (actor == kActorPlayer)
+        if (actor == kActorPlayer) {
             return net_.selfId();
-        for (const auto& kv : netActor_)
-            if (kv.second.actor == actor)
+        }
+        for (const auto &kv : netActor_) {
+            if (kv.second.actor == actor) {
                 return kv.first;
+            }
+        }
         return -1;
     };
-    for (const Game::NetShot& s : game_.takeNetShots()) {
+    for (const Game::NetShot &s : game_.takeNetShots()) {
         Net::Shot m;
         m.weapon = (unsigned char)s.weapon;
         for (int i = 0; i < 3; ++i) {
@@ -2730,10 +3032,11 @@ void Engine::netSync(float dt) {
         }
         net_.sendShot(m);
     }
-    for (const Game::NetHit& h : game_.takeNetHits()) {
+    for (const Game::NetHit &h : game_.takeNetHits()) {
         const int v = netIdOf(h.victim);
-        if (v < 0)
+        if (v < 0) {
             continue;
+        }
         Net::Hit m;
         m.other = v;
         m.dmg = h.dmg;
@@ -2746,19 +3049,21 @@ void Engine::netSync(float dt) {
         Net::Shot s;
         while (net_.popShot(from, s)) {
             const int a = actorOf(from);
-            if (a > 0)
+            if (a > 0) {
                 game_.remoteShot(a, cs::Id(s.weapon), s.o, s.f);
+            }
         }
     }
     {
         Net::Hit h;
         while (net_.popHit(h)) {
             const int a = actorOf(h.other);
-            if (a > 0)
+            if (a > 0) {
                 game_.netHitMe(a, h.dmg, h.hitgroup, cs::Id(h.weapon));
+            }
         }
     }
-    for (const Game::NetNade& n : game_.takeNetNades()) {
+    for (const Game::NetNade &n : game_.takeNetNades()) {
         Net::NadeMsg m;
         m.kind = n.boom ? 1 : 0;
         m.weapon = (unsigned char)n.id;
@@ -2777,10 +3082,12 @@ void Engine::netSync(float dt) {
         float delay;
         while (net_.popNade(from, m, delay)) {
             const int a = actorOf(from);
-            if (a <= 0)
+            if (a <= 0) {
                 continue;
-            if (m.weapon == 0 || m.weapon >= unsigned(cs::Id::Count))
+            }
+            if (m.weapon == 0 || m.weapon >= unsigned(cs::Id::Count)) {
                 continue;
+            }
             Game::NetNade n{};
             n.boom = m.kind == 1;
             n.id = cs::Id(m.weapon);
@@ -2798,16 +3105,17 @@ void Engine::netSync(float dt) {
         Net::Kill k;
         while (net_.popKill(k)) {
             const int v = actorOf(k.victim);
-            if (v > 0)
-                game_.netKill(k.killer < 0 ? -1 : actorOf(k.killer), v, cs::Id(k.weapon),
-                              k.headshot);
+            if (v > 0) {
+                game_.netKill(
+                    k.killer < 0 ? -1 : actorOf(k.killer), v, cs::Id(k.weapon), k.headshot);
+            }
         }
     }
 
     if (net_.mode() == Net::Mode::Host) {
         if (game_.matchSerial() != sentMatch_) {
             sentMatch_ = game_.matchSerial();
-            const gm::Config& c = game_.modeConfig();
+            const gm::Config &c = game_.modeConfig();
             Net::CfgMsg m;
             m.mode = (unsigned char)int(c.mode);
             m.perTeam = (unsigned char)c.perTeam;
@@ -2825,7 +3133,7 @@ void Engine::netSync(float dt) {
             std::snprintf(m.map, sizeof m.map, "%s", curMap_.c_str());
             net_.sendCfg(m);
         }
-        for (const Game::NetRound& r : game_.takeNetRound()) {
+        for (const Game::NetRound &r : game_.takeNetRound()) {
             Net::RoundMsg m;
             m.phase = (unsigned char)r.phase;
             m.clock = r.clock;
@@ -2852,7 +3160,7 @@ void Engine::netSync(float dt) {
             game_.netRoundIn(r);
         }
     }
-    for (const Game::NetDrop& d : game_.takeNetDrops()) {
+    for (const Game::NetDrop &d : game_.takeNetDrops()) {
         Net::DropMsg m;
         m.kind = d.taken ? 1 : 0;
         m.uid = d.uid;
@@ -2869,11 +3177,12 @@ void Engine::netSync(float dt) {
     {
         Net::DropMsg m;
         while (net_.popDrop(m)) {
-            if (m.kind == 1)
+            if (m.kind == 1) {
                 game_.netDropTaken(m.uid);
-            else if (m.weapon > 0 && m.weapon < unsigned(cs::Id::Count))
-                game_.netDropCreate(m.uid, cs::Id(m.weapon), m.clip, m.reserve, m.pos, m.vel,
-                                    m.yaw);
+            } else if (m.weapon > 0 && m.weapon < unsigned(cs::Id::Count)) {
+                game_.netDropCreate(
+                    m.uid, cs::Id(m.weapon), m.clip, m.reserve, m.pos, m.vel, m.yaw);
+            }
         }
     }
 }
@@ -2881,25 +3190,31 @@ void Engine::netSync(float dt) {
 void Engine::shutdown() {
     net_.stop();
     audio_.shutdown();
-    if (worldTex_)
+    if (worldTex_) {
         SDL_DestroyTexture(worldTex_);
+    }
     gpu_.shutdown();
     buyMenu_.shutdown();
     vgui::shutdown();
     pain_.shutdown();
     red_.shutdown();
-    if (previewTex_)
+    if (previewTex_) {
         SDL_DestroyTexture(previewTex_);
+    }
     hud_.shutdown();
-    for (auto* t : scope_)
-        if (t)
+    for (auto *t : scope_) {
+        if (t) {
             SDL_DestroyTexture(t);
+        }
+    }
     viewModel_.unload();
     brassView_.unload();
     dropView_.unload();
-    if (renderer_)
+    if (renderer_) {
         SDL_DestroyRenderer(renderer_);
-    if (window_)
+    }
+    if (window_) {
         SDL_DestroyWindow(window_);
+    }
     SDL_Quit();
 }

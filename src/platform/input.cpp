@@ -7,27 +7,31 @@ Input::~Input() {
 }
 
 void Input::openPad(SDL_JoystickID id) {
-    if (pad_)
+    if (pad_) {
         return;
+    }
     pad_ = SDL_OpenGamepad(id);
-    if (pad_)
+    if (pad_) {
         SDL_Log("gamepad: %s", SDL_GetGamepadName(pad_));
+    }
 }
 
 void Input::closePad() {
-    if (pad_)
+    if (pad_) {
         SDL_CloseGamepad(pad_);
+    }
     pad_ = nullptr;
     std::fill(std::begin(axis_), std::end(axis_), 0.f);
     std::fill(std::begin(pbtn_), std::end(pbtn_), false);
 }
 
-void Input::handleEvent(const SDL_Event& e) {
+void Input::handleEvent(const SDL_Event &e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        if (e.key.scancode < SDL_SCANCODE_COUNT)
+        if (e.key.scancode < SDL_SCANCODE_COUNT) {
             keys_[e.key.scancode] = e.key.down;
+        }
         break;
     case SDL_EVENT_MOUSE_MOTION:
         dyaw_ -= e.motion.xrel * 0.022f * 3.0f * mouseSens_;
@@ -35,17 +39,20 @@ void Input::handleEvent(const SDL_Event& e) {
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (e.button.button == SDL_BUTTON_LEFT)
+        if (e.button.button == SDL_BUTTON_LEFT) {
             fire_ = e.button.down;
-        if (e.button.button < 8)
+        }
+        if (e.button.button < 8) {
             mouse_[e.button.button] = e.button.down;
+        }
         break;
     case SDL_EVENT_MOUSE_WHEEL: {
         const int w = bind::fromWheel(e.wheel);
-        if (w == bind::kWheelUp)
+        if (w == bind::kWheelUp) {
             wheelUp_ = kWheelHold;
-        else if (w == bind::kWheelDown)
+        } else if (w == bind::kWheelDown) {
             wheelDn_ = kWheelHold;
+        }
         break;
     }
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -55,26 +62,29 @@ void Input::handleEvent(const SDL_Event& e) {
         if (pad_ && SDL_GetGamepadID(pad_) == e.gdevice.which) {
             closePad();
             int n = 0;
-            SDL_JoystickID* ids = SDL_GetGamepads(&n);
+            SDL_JoystickID *ids = SDL_GetGamepads(&n);
             if (ids) {
-                if (n > 0)
+                if (n > 0) {
                     openPad(ids[0]);
+                }
                 SDL_free(ids);
             }
         }
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if (pad_ && SDL_GetGamepadID(pad_) == e.gaxis.which &&
-            e.gaxis.axis < SDL_GAMEPAD_AXIS_COUNT)
+            e.gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) {
             axis_[e.gaxis.axis] = std::max(-1.f, std::min(1.f, float(e.gaxis.value) / 32767.f));
+        }
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         if (!pad_ || SDL_GetGamepadID(pad_) != e.gbutton.which ||
-            e.gbutton.button >= SDL_GAMEPAD_BUTTON_COUNT)
+            e.gbutton.button >= SDL_GAMEPAD_BUTTON_COUNT) {
             break;
+        }
         pbtn_[e.gbutton.button] = e.gbutton.down;
-        if (e.gbutton.down)
+        if (e.gbutton.down) {
             switch (e.gbutton.button) {
             case SDL_GAMEPAD_BUTTON_DPAD_UP:
                 cmds_.push_back("slot1");
@@ -97,6 +107,7 @@ void Input::handleEvent(const SDL_Event& e) {
             default:
                 break;
             }
+        }
         break;
 
     default:
@@ -106,7 +117,7 @@ void Input::handleEvent(const SDL_Event& e) {
 
 namespace {
 
-void stick(float x, float y, float dz, float& ox, float& oy) {
+void stick(float x, float y, float dz, float &ox, float &oy) {
     const float m = std::sqrt(x * x + y * y);
     if (m <= dz) {
         ox = oy = 0.f;
@@ -116,7 +127,7 @@ void stick(float x, float y, float dz, float& ox, float& oy) {
     ox = x / m * k;
     oy = y / m * k;
 }
-}
+} // namespace
 
 UserCmd Input::sample(float dt) {
     float lx = 0, ly = 0, rx = 0, ry = 0;

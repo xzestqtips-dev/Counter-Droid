@@ -30,11 +30,12 @@ int main() {
 
     PmWorld w;
     w.addBox(-2000, -2000, -20, 2000, 2000, 0);
-    brass::TraceFn trace = [&](const float a[3], const float b[3], brass::Hit& h) {
+    brass::TraceFn trace = [&](const float a[3], const float b[3], brass::Hit &h) {
         const float z[3] = {0, 0, 0};
         SweepResult r = sweepWorld(w, a, b, z, z);
-        if (!r.hit && !r.startsolid)
+        if (!r.hit && !r.startsolid) {
             return false;
+        }
         h.fraction = r.startsolid ? 0.f : r.fraction;
         for (int i = 0; i < 3; ++i) {
             h.endpos[i] = r.endpos[i];
@@ -58,32 +59,38 @@ int main() {
     float minz = 1e9f;
     for (int i = 0; i < 100; ++i) {
         sim.update(1.f / 60.f, trace);
-        for (const auto& c : sim.casings()) {
-            for (float x : c.pos)
+        for (const auto &c : sim.casings()) {
+            for (float x : c.pos) {
                 finite = finite && std::isfinite(x);
+            }
             minz = std::fmin(minz, c.pos[2]);
         }
-        if (i == 99)
+        if (i == 99) {
             break;
+        }
     }
     CHECK(finite, "positions stay finite");
     CHECK(minz > -0.5f, "never sinks through the floor (min z %.3f)", minz);
     CHECK(sim.casings().size() == 1 && sim.casings()[0].resting,
           "casing came to rest within ~1.7 s");
     if (!sim.casings().empty()) {
-        const brass::Casing& c = sim.casings()[0];
+        const brass::Casing &c = sim.casings()[0];
         CHECK(std::fabs(c.pos[2] - (brass::shellRadius(Shell::Rifle) + 0.05f)) < 0.4f,
-              "rests on the floor (z %.2f)", c.pos[2]);
+              "rests on the floor (z %.2f)",
+              c.pos[2]);
         CHECK(c.pos[0] > -200.f && std::fabs(c.pos[1]) > 5.f,
-              "landed ahead and to the right (%.1f, %.1f)", c.pos[0], c.pos[1]);
+              "landed ahead and to the right (%.1f, %.1f)",
+              c.pos[0],
+              c.pos[1]);
         CHECK(c.ang[0] == 0.f, "lies flat (pitch %.1f)", c.ang[0]);
     }
     auto bounces = sim.takeBounces();
     CHECK(!bounces.empty(), "bounce events emitted (%zu)", bounces.size());
     CHECK(sim.takeBounces().empty(), "takeBounces drains");
 
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 100; ++i) {
         sim.update(1.f / 60.f, trace);
+    }
     CHECK(sim.casings().empty(), "casing removed after its 2.5 s life");
 
     brass::Casing c;
@@ -95,11 +102,12 @@ int main() {
     PmWorld w2;
     w2.addBox(100, -500, -10, 120, 500, 200);
     w2.addBox(-1000, -1000, -20, 1000, 1000, 0);
-    brass::TraceFn t2 = [&](const float a[3], const float b[3], brass::Hit& h) {
+    brass::TraceFn t2 = [&](const float a[3], const float b[3], brass::Hit &h) {
         const float z[3] = {0, 0, 0};
         SweepResult rr = sweepWorld(w2, a, b, z, z);
-        if (!rr.hit && !rr.startsolid)
+        if (!rr.hit && !rr.startsolid) {
             return false;
+        }
         h.fraction = rr.startsolid ? 0.f : rr.fraction;
         for (int i = 0; i < 3; ++i) {
             h.endpos[i] = rr.endpos[i];
@@ -113,8 +121,9 @@ int main() {
     float maxx = -1e9f;
     for (int i = 0; i < 40; ++i) {
         s2.update(0.01f, t2);
-        for (auto& cc : s2.casings())
+        for (auto &cc : s2.casings()) {
             maxx = std::fmax(maxx, cc.pos[0]);
+        }
     }
     CHECK(maxx < 100.5f, "fast casing does not pass through a wall (max x %.2f)", maxx);
 

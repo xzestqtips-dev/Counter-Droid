@@ -8,7 +8,7 @@ namespace gl {
 GL_FUNCS(GL_DEF)
 #undef GL_DEF
 
-bool load(bool* isES, char* why, size_t whyLen) {
+bool load(bool *isES, char *why, size_t whyLen) {
     bool ok = true;
 #define GL_LOAD(ret, name, args)                                                                   \
     name = reinterpret_cast<ret(*) args>(SDL_GL_GetProcAddress("gl" #name));                       \
@@ -18,14 +18,15 @@ bool load(bool* isES, char* why, size_t whyLen) {
     }
     GL_FUNCS(GL_LOAD)
 #undef GL_LOAD
-    if (!ok)
+    if (!ok) {
         return false;
-    const char* v = reinterpret_cast<const char*>(GetString(VERSION));
+    }
+    const char *v = reinterpret_cast<const char *>(GetString(VERSION));
     if (!v) {
         std::snprintf(why, whyLen, "no GL_VERSION (no current context?)");
         return false;
     }
-    const char* es = std::strstr(v, "OpenGL ES ");
+    const char *es = std::strstr(v, "OpenGL ES ");
     *isES = es != nullptr;
     int major = 0, minor = 0;
     std::sscanf(es ? es + 10 : v, "%d.%d", &major, &minor);
@@ -73,10 +74,11 @@ void SavedState::save() {
 
 void SavedState::restore() const {
     auto en = [](GLenum c, GLboolean on) {
-        if (on)
+        if (on) {
             Enable(c);
-        else
+        } else {
             Disable(c);
+        }
     };
     UseProgram(GLuint(program));
     BindVertexArray(GLuint(vao));
@@ -94,8 +96,8 @@ void SavedState::restore() const {
     Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     Scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
     PixelStorei(UNPACK_ALIGNMENT, unpack);
-    BlendFuncSeparate(GLenum(blendSrcRgb), GLenum(blendDstRgb), GLenum(blendSrcA),
-                      GLenum(blendDstA));
+    BlendFuncSeparate(
+        GLenum(blendSrcRgb), GLenum(blendDstRgb), GLenum(blendSrcA), GLenum(blendDstA));
     BlendEquationSeparate(GLenum(blendEqRgb), GLenum(blendEqA));
     DepthFunc(GLenum(depthFunc));
     en(BLEND, blend);
@@ -108,4 +110,4 @@ void SavedState::restore() const {
     ColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
     ClearColor(clear[0], clear[1], clear[2], clear[3]);
 }
-}
+} // namespace gl

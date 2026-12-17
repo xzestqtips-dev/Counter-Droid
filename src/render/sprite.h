@@ -13,6 +13,7 @@ enum Type {
     ORIENTED = 3,
     VP_PARALLEL_ORIENTED = 4
 };
+
 enum TexFormat { NORMAL = 0, ADDITIVE = 1, INDEXALPHA = 2, ALPHATEST = 3 };
 
 struct Frame {
@@ -23,8 +24,8 @@ struct Frame {
 struct Sprite {
     int type = VP_PARALLEL, texFormat = ADDITIVE, w = 0, h = 0;
     std::vector<Frame> frames;
-    bool load(const std::string& path, std::string* err = nullptr);
-    bool parse(const uint8_t* d, size_t n, std::string* err = nullptr);
+    bool load(const std::string &path, std::string *err = nullptr);
+    bool parse(const uint8_t *d, size_t n, std::string *err = nullptr);
 };
 
-}
+} // namespace spr

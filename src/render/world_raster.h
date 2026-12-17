@@ -15,6 +15,7 @@ struct Framebuffer {
     int w = 0, h = 0;
     std::vector<uint32_t> px;
     std::vector<float> invz;
+
     void resize(int W, int H) {
         if (W != w || H != h) {
             w = W;
@@ -38,8 +39,9 @@ inline float goldsrcLight(int i, float lightGamma, float brightness) {
                      : brightness > 1.f ? 0.05f
                                         : 0.125f - brightness * brightness * 0.075f;
     float f = std::pow(float(i) / 255.f, 2.2f);
-    if (brightness > 1.f)
+    if (brightness > 1.f) {
         f *= brightness;
+    }
     f = f <= g3 ? (f / g3) * 0.125f : 0.125f + ((f - g3) / (1.f - g3)) * 0.875f;
     return std::min(1.f, std::pow(std::min(1.f, f), 1.f / lightGamma));
 }
@@ -48,21 +50,25 @@ struct Look {
     float lightGamma = 2.5f, lightBright = 1.f, gamma = 1.f, bright = 1.f, contrast = 1.f;
     bool lightmaps = true;
 };
-Look& look();
 
-bool lightAtPoint(const map::Map& m, const float p[3], float rgb[3]);
+Look &look();
+
+bool lightAtPoint(const map::Map &m, const float p[3], float rgb[3]);
 
 struct Stats {
     int trisIn = 0, trisDrawn = 0;
 };
 
-Stats render(const map::Map& m, const Camera& cam, Framebuffer& fb, const Skybox* sky = nullptr,
-             const std::vector<decal::Instance>* decals = nullptr,
-             const decal::Textures* decalTex = nullptr,
-             const std::vector<puff::Instance>* puffs = nullptr,
-             const puff::Sprites* puffSpr = nullptr);
+Stats render(const map::Map &m,
+             const Camera &cam,
+             Framebuffer &fb,
+             const Skybox *sky = nullptr,
+             const std::vector<decal::Instance> *decals = nullptr,
+             const decal::Textures *decalTex = nullptr,
+             const std::vector<puff::Instance> *puffs = nullptr,
+             const puff::Sprites *puffSpr = nullptr);
 
-void addDlight(Framebuffer& fb, const Camera& cam, const float pos[3], float radius,
-               const float col[3]);
+void addDlight(
+    Framebuffer &fb, const Camera &cam, const float pos[3], float radius, const float col[3]);
 
-}
+} // namespace wr

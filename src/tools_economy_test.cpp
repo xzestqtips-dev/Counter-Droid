@@ -26,12 +26,14 @@ int main() {
                   {Id::M4A1, 3100},     {Id::SG552, 3500},    {Id::AUG, 3500},   {Id::Scout, 2750},
                   {Id::AWP, 4750},      {Id::G3SG1, 5000},    {Id::SG550, 4200}, {Id::M249, 5750},
                   {Id::HEGrenade, 300}, {Id::Flashbang, 200}, {Id::Smoke, 300}};
+
     bool allPrices = true;
-    for (const P& p : prices)
+    for (const P &p : prices) {
         if (cs::def(p.id).price != p.price) {
             allPrices = false;
             printf("  price mismatch %s: %d != %d\n", cs::name(p.id), cs::def(p.id).price, p.price);
         }
+    }
     CHECK(allPrices, "weapon price table matches CS 1.6");
 
     Economy e;
@@ -138,14 +140,20 @@ int main() {
         int a = m.onRoundEnd(false), b = m.onRoundEnd(false), c = m.onRoundEnd(false),
             d = m.onRoundEnd(false), f = m.onRoundEnd(false), g = m.onRoundEnd(false);
         CHECK(a == 1400 && b == 1900 && c == 2400 && d == 2900 && f == 3400 && g == 3400,
-              "loss bonus 1400, 1900, 2400, 2900, 3400, then capped (%d %d %d %d %d %d)", a, b, c,
-              d, f, g);
+              "loss bonus 1400, 1900, 2400, 2900, 3400, then capped (%d %d %d %d %d %d)",
+              a,
+              b,
+              c,
+              d,
+              f,
+              g);
         m.setMoney(0);
         CHECK(m.onRoundEnd(true) == 3250 && m.lossStreak() == 0,
               "round win 3250 resets the loss streak");
         m.setMoney(15000);
         CHECK(m.onRoundEnd(true) == 1000 && m.money() == 16000,
-              "round reward is clamped at 16000 (granted only %d)", 1000);
+              "round reward is clamped at 16000 (granted only %d)",
+              1000);
     }
 
     {

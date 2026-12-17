@@ -10,8 +10,9 @@ void PmWorld::buildTestLevel() {
     boxes.clear();
     addBox(-4096, -4096, -64, 4096, 4096, 0);
     addBox(300, -200, 0, 316, 200, 128);
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6; ++i) {
         addBox(-200 - i * 24, -64, 0, -176 - i * 24, 64, 8.f * (i + 1));
+    }
     addBox(100, -300, 0, 180, -240, 16);
     addBox(100, 240, 0, 180, 300, 24);
     addBox(-60, 400, 50, 60, 600, 64);
@@ -25,8 +26,16 @@ static const float kEps = 0.03125f;
 
 namespace {
 
-bool sweepOneBox(const Box& b, const float* s, const float* e, const float* d, const float* hmin,
-                 const float* hmax, SweepResult& r, float& best, int& bestAxis, float& bestSign) {
+bool sweepOneBox(const Box &b,
+                 const float *s,
+                 const float *e,
+                 const float *d,
+                 const float *hmin,
+                 const float *hmax,
+                 SweepResult &r,
+                 float &best,
+                 int &bestAxis,
+                 float &bestSign) {
     float mn[3], mx[3];
     for (int i = 0; i < 3; ++i) {
         mn[i] = b.mn[i] - hmax[i];
@@ -34,25 +43,28 @@ bool sweepOneBox(const Box& b, const float* s, const float* e, const float* d, c
     }
 
     bool inside = true;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         if (!(s[i] > mn[i] + 0.001f && s[i] < mx[i] - 0.001f)) {
             inside = false;
             break;
         }
+    }
     if (inside) {
         r.startsolid = true;
         bool endInside = true;
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             if (!(e[i] > mn[i] + 0.001f && e[i] < mx[i] - 0.001f)) {
                 endInside = false;
                 break;
             }
+        }
         if (endInside) {
             r.allsolid = true;
             r.fraction = 0;
             r.hit = true;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 3; ++i) {
                 r.endpos[i] = s[i];
+            }
             return true;
         }
         return false;
@@ -63,8 +75,9 @@ bool sweepOneBox(const Box& b, const float* s, const float* e, const float* d, c
     float sg = 0;
     for (int i = 0; i < 3; ++i) {
         if (std::fabs(d[i]) < 1e-9f) {
-            if (s[i] <= mn[i] || s[i] >= mx[i])
+            if (s[i] <= mn[i] || s[i] >= mx[i]) {
                 return false;
+            }
             continue;
         }
         float t1 = (mn[i] - s[i]) / d[i], t2 = (mx[i] - s[i]) / d[i];
@@ -75,11 +88,13 @@ bool sweepOneBox(const Box& b, const float* s, const float* e, const float* d, c
             sg = d[i] > 0 ? -1.f : 1.f;
         }
         tout = std::min(tout, far_);
-        if (tin >= tout)
+        if (tin >= tout) {
             return false;
+        }
     }
-    if (ax < 0 || tin < 0 || tin >= 1.f)
+    if (ax < 0 || tin < 0 || tin >= 1.f) {
         return false;
+    }
     if (tin < best) {
         best = tin;
         bestAxis = ax;
@@ -87,10 +102,10 @@ bool sweepOneBox(const Box& b, const float* s, const float* e, const float* d, c
     }
     return false;
 }
-}
+} // namespace
 
-SweepResult sweepBox(const PmWorld& w, const float* s, const float* e, const float* hmin,
-                     const float* hmax) {
+SweepResult
+sweepBox(const PmWorld &w, const float *s, const float *e, const float *hmin, const float *hmax) {
     SweepResult r;
     float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
     float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -98,32 +113,38 @@ SweepResult sweepBox(const PmWorld& w, const float* s, const float* e, const flo
     int bestAxis = -1;
     float bestSign = 0;
 
-    for (const Box& b : w.boxes)
-        if (sweepOneBox(b, s, e, d, hmin, hmax, r, best, bestAxis, bestSign))
+    for (const Box &b : w.boxes) {
+        if (sweepOneBox(b, s, e, d, hmin, hmax, r, best, bestAxis, bestSign)) {
             return r;
+        }
+    }
 
     if (bestAxis >= 0) {
         float f = best;
-        if (len > 1e-6f)
+        if (len > 1e-6f) {
             f = std::max(0.f, f - kEps / len);
+        }
         r.fraction = f;
         r.hit = true;
         r.normal[bestAxis] = bestSign;
     }
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         r.endpos[i] = s[i] + d[i] * r.fraction;
+    }
     return r;
 }
 
-bool pointSolid(const PmWorld& w, const float* p) {
-    for (const Box& b : w.boxes)
+bool pointSolid(const PmWorld &w, const float *p) {
+    for (const Box &b : w.boxes) {
         if (p[0] > b.mn[0] && p[0] < b.mx[0] && p[1] > b.mn[1] && p[1] < b.mx[1] &&
-            p[2] > b.mn[2] && p[2] < b.mx[2])
+            p[2] > b.mn[2] && p[2] < b.mx[2]) {
             return true;
+        }
+    }
     return false;
 }
 
-void TriCollider::add(const float* a, const float* b, const float* c, char surf) {
+void TriCollider::add(const float *a, const float *b, const float *c, char surf) {
     CollTri t;
     t.surf = surf;
     for (int i = 0; i < 3; ++i) {
@@ -136,50 +157,59 @@ void TriCollider::add(const float* a, const float* b, const float* c, char surf)
         e1[i] = b[i] - a[i];
         e2[i] = c[i] - a[i];
     }
-    float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+    float n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
+                  e1[2] * e2[0] - e1[0] * e2[2],
                   e1[0] * e2[1] - e1[1] * e2[0]};
     float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (l < 1e-6f)
+    if (l < 1e-6f) {
         return;
-    for (int i = 0; i < 3; ++i)
+    }
+    for (int i = 0; i < 3; ++i) {
         t.n[i] = n[i] / l;
+    }
     tris.push_back(t);
 }
 
 void TriCollider::build() {
-    if (tris.empty())
+    if (tris.empty()) {
         return;
+    }
     float mn[2] = {1e30f, 1e30f}, mx[2] = {-1e30f, -1e30f};
-    for (const CollTri& t : tris)
-        for (int v = 0; v < 3; ++v)
+    for (const CollTri &t : tris) {
+        for (int v = 0; v < 3; ++v) {
             for (int a = 0; a < 2; ++a) {
                 mn[a] = std::min(mn[a], t.p[v][a]);
                 mx[a] = std::max(mx[a], t.p[v][a]);
             }
+        }
+    }
     org[0] = mn[0] - 1;
     org[1] = mn[1] - 1;
     gw = int((mx[0] - org[0]) / cell) + 1;
     gh = int((mx[1] - org[1]) / cell) + 1;
     grid.assign(size_t(gw) * gh, {});
     for (int i = 0; i < int(tris.size()); ++i) {
-        const CollTri& t = tris[size_t(i)];
+        const CollTri &t = tris[size_t(i)];
         float a0 = std::min({t.p[0][0], t.p[1][0], t.p[2][0]}),
               a1 = std::max({t.p[0][0], t.p[1][0], t.p[2][0]});
         float b0 = std::min({t.p[0][1], t.p[1][1], t.p[2][1]}),
               b1 = std::max({t.p[0][1], t.p[1][1], t.p[2][1]});
         int x0 = int((a0 - org[0]) / cell), x1 = int((a1 - org[0]) / cell);
         int y0 = int((b0 - org[1]) / cell), y1 = int((b1 - org[1]) / cell);
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1; ++x)
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
                 grid[size_t(y) * gw + x].push_back(i);
+            }
+        }
     }
     stamp.assign(tris.size(), 0);
     frame = 0;
 }
 
-template <class F> void TriCollider::query(float ax, float ay, float bx, float by, F&& fn) const {
-    if (grid.empty())
+template <class F> void TriCollider::query(float ax, float ay, float bx, float by, F &&fn) const {
+    if (grid.empty()) {
         return;
+    }
     if (++frame == 0) {
         std::fill(stamp.begin(), stamp.end(), 0u);
         frame = 1;
@@ -188,51 +218,58 @@ template <class F> void TriCollider::query(float ax, float ay, float bx, float b
         x1 = std::min(gw - 1, int((bx - org[0]) / cell));
     int y0 = std::max(0, int((ay - org[1]) / cell)),
         y1 = std::min(gh - 1, int((by - org[1]) / cell));
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
             for (int i : grid[size_t(y) * gw + x]) {
-                if (stamp[size_t(i)] == frame)
+                if (stamp[size_t(i)] == frame) {
                     continue;
+                }
                 stamp[size_t(i)] = frame;
                 fn(i);
             }
+        }
+    }
 }
 
 char TriCollider::surfaceBelow(float x, float y, float zTop, float zBottom) const {
     char best = 0;
     float bestZ = -1e30f;
     query(x - 1.f, y - 1.f, x + 1.f, y + 1.f, [&](int i) {
-        const CollTri& t = tris[size_t(i)];
-        if (std::fabs(t.n[2]) < 0.5f)
+        const CollTri &t = tris[size_t(i)];
+        if (std::fabs(t.n[2]) < 0.5f) {
             return;
+        }
         float s[3];
         for (int k = 0; k < 3; ++k) {
-            const float* a = t.p[k];
-            const float* b = t.p[(k + 1) % 3];
+            const float *a = t.p[k];
+            const float *b = t.p[(k + 1) % 3];
             s[k] = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
         }
         const bool inside = (s[0] >= -0.01f && s[1] >= -0.01f && s[2] >= -0.01f) ||
                             (s[0] <= 0.01f && s[1] <= 0.01f && s[2] <= 0.01f);
-        if (!inside)
+        if (!inside) {
             return;
+        }
         const float z = t.p[0][2] - (t.n[0] * (x - t.p[0][0]) + t.n[1] * (y - t.p[0][1])) / t.n[2];
-        if (z > zTop + 1.f || z < zBottom || z <= bestZ)
+        if (z > zTop + 1.f || z < zBottom || z <= bestZ) {
             return;
+        }
         bestZ = z;
         best = t.surf;
     });
     return best;
 }
 
-char TriCollider::surfaceNear(const float* p, float tol) const {
+char TriCollider::surfaceNear(const float *p, float tol) const {
     char best = 0;
     float bestD = tol;
     query(p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol, [&](int i) {
-        const CollTri& t = tris[size_t(i)];
+        const CollTri &t = tris[size_t(i)];
         const float d =
             t.n[0] * (p[0] - t.p[0][0]) + t.n[1] * (p[1] - t.p[0][1]) + t.n[2] * (p[2] - t.p[0][2]);
-        if (std::fabs(d) >= bestD)
+        if (std::fabs(d) >= bestD) {
             return;
+        }
         const float q[3] = {p[0] - t.n[0] * d, p[1] - t.n[1] * d, p[2] - t.n[2] * d};
         float e0[3], e1[3], e2[3];
         for (int k = 0; k < 3; ++k) {
@@ -246,11 +283,13 @@ char TriCollider::surfaceNear(const float* p, float tol) const {
         const float d20 = e2[0] * e0[0] + e2[1] * e0[1] + e2[2] * e0[2],
                     d21 = e2[0] * e1[0] + e2[1] * e1[1] + e2[2] * e1[2];
         const float den = d00 * d11 - d01 * d01;
-        if (std::fabs(den) < 1e-9f)
+        if (std::fabs(den) < 1e-9f) {
             return;
+        }
         const float v = (d11 * d20 - d01 * d21) / den, w = (d00 * d21 - d01 * d20) / den;
-        if (v < -0.02f || w < -0.02f || v + w > 1.02f)
+        if (v < -0.02f || w < -0.02f || v + w > 1.02f) {
             return;
+        }
         bestD = std::fabs(d);
         best = t.surf;
     });
@@ -259,28 +298,34 @@ char TriCollider::surfaceNear(const float* p, float tol) const {
 
 namespace {
 
-bool boxTri(const float* c, const float* h, const CollTri& t) {
+bool boxTri(const float *c, const float *h, const CollTri &t) {
     float v[3][3];
-    for (int k = 0; k < 3; ++k)
-        for (int i = 0; i < 3; ++i)
+    for (int k = 0; k < 3; ++k) {
+        for (int i = 0; i < 3; ++i) {
             v[k][i] = t.p[k][i] - c[i];
+        }
+    }
     for (int i = 0; i < 3; ++i) {
         float mn = std::min({v[0][i], v[1][i], v[2][i]}),
               mx = std::max({v[0][i], v[1][i], v[2][i]});
-        if (mn >= h[i] || mx <= -h[i])
+        if (mn >= h[i] || mx <= -h[i]) {
             return false;
+        }
     }
     {
         float d = t.n[0] * v[0][0] + t.n[1] * v[0][1] + t.n[2] * v[0][2];
         float r = h[0] * std::fabs(t.n[0]) + h[1] * std::fabs(t.n[1]) + h[2] * std::fabs(t.n[2]);
-        if (std::fabs(d) >= r)
+        if (std::fabs(d) >= r) {
             return false;
+        }
     }
     float e[3][3];
-    for (int k = 0; k < 3; ++k)
-        for (int i = 0; i < 3; ++i)
+    for (int k = 0; k < 3; ++k) {
+        for (int i = 0; i < 3; ++i) {
             e[k][i] = v[(k + 1) % 3][i] - v[k][i];
-    for (int k = 0; k < 3; ++k)
+        }
+    }
+    for (int k = 0; k < 3; ++k) {
         for (int a = 0; a < 3; ++a) {
             float ax[3] = {0, 0, 0};
             if (a == 0) {
@@ -297,15 +342,18 @@ bool boxTri(const float* c, const float* h, const CollTri& t) {
             float p1 = ax[0] * v[1][0] + ax[1] * v[1][1] + ax[2] * v[1][2];
             float p2 = ax[0] * v[2][0] + ax[1] * v[2][1] + ax[2] * v[2][2];
             float r = h[0] * std::fabs(ax[0]) + h[1] * std::fabs(ax[1]) + h[2] * std::fabs(ax[2]);
-            if (r < 1e-9f)
+            if (r < 1e-9f) {
                 continue;
-            if (std::min({p0, p1, p2}) >= r || std::max({p0, p1, p2}) <= -r)
+            }
+            if (std::min({p0, p1, p2}) >= r || std::max({p0, p1, p2}) <= -r) {
                 return false;
+            }
         }
+    }
     return true;
 }
 
-float rayTri(const float* s, const float* d, const CollTri& t) {
+float rayTri(const float *s, const float *d, const CollTri &t) {
     float e1[3], e2[3], pv[3], tv[3], qv[3];
     for (int i = 0; i < 3; ++i) {
         e1[i] = t.p[1][i] - t.p[0][i];
@@ -315,26 +363,30 @@ float rayTri(const float* s, const float* d, const CollTri& t) {
     pv[1] = d[2] * e2[0] - d[0] * e2[2];
     pv[2] = d[0] * e2[1] - d[1] * e2[0];
     float det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2];
-    if (std::fabs(det) < 1e-9f)
+    if (std::fabs(det) < 1e-9f) {
         return -1;
+    }
     float inv = 1.f / det;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         tv[i] = s[i] - t.p[0][i];
+    }
     float u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) * inv;
-    if (u < 0 || u > 1)
+    if (u < 0 || u > 1) {
         return -1;
+    }
     qv[0] = tv[1] * e1[2] - tv[2] * e1[1];
     qv[1] = tv[2] * e1[0] - tv[0] * e1[2];
     qv[2] = tv[0] * e1[1] - tv[1] * e1[0];
     float vv = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) * inv;
-    if (vv < 0 || u + vv > 1)
+    if (vv < 0 || u + vv > 1) {
         return -1;
+    }
     float tt = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * inv;
     return tt >= 0 && tt <= 1 ? tt : -1;
 }
 
-SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, const float* hmin,
-                      const float* hmax) {
+SweepResult sweepMesh(
+    const TriCollider &m, const float *s, const float *e, const float *hmin, const float *hmax) {
     SweepResult r;
     float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
     float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -347,10 +399,12 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
     float qy0 = std::min(s[1], e[1]) + hmin[1] - 1, qy1 = std::max(s[1], e[1]) + hmax[1] + 1;
     std::vector<int> cand;
     m.query(qx0, qy0, qx1, qy1, [&](int i) { cand.push_back(i); });
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         r.endpos[i] = e[i];
-    if (cand.empty())
+    }
+    if (cand.empty()) {
         return r;
+    }
 
     if (h[0] < 1e-4f && h[1] < 1e-4f && h[2] < 1e-4f) {
         float best = 2;
@@ -362,9 +416,10 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
                 bi = i;
             }
         }
-        if (bi < 0)
+        if (bi < 0) {
             return r;
-        const CollTri& t = m.tris[size_t(bi)];
+        }
+        const CollTri &t = m.tris[size_t(bi)];
         float sg = (t.n[0] * d[0] + t.n[1] * d[1] + t.n[2] * d[2]) > 0 ? -1.f : 1.f;
         r.hit = true;
         r.surf = t.surf;
@@ -376,14 +431,16 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
         return r;
     }
 
-    auto overlapAt = [&](float f, int* which) {
+    auto overlapAt = [&](float f, int *which) {
         float c[3] = {s[0] + d[0] * f + off[0], s[1] + d[1] * f + off[1], s[2] + d[2] * f + off[2]};
-        for (int i : cand)
+        for (int i : cand) {
             if (boxTri(c, h, m.tris[size_t(i)])) {
-                if (which)
+                if (which) {
                     *which = i;
+                }
                 return true;
             }
+        }
         return false;
     };
     if (overlapAt(0, nullptr)) {
@@ -392,13 +449,15 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
             r.allsolid = true;
             r.hit = true;
             r.fraction = 0;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 3; ++i) {
                 r.endpos[i] = s[i];
+            }
         }
         return r;
     }
-    if (len < 1e-6f)
+    if (len < 1e-6f) {
         return r;
+    }
     const int steps = std::max(1, int(std::ceil(len / 4.f)));
     float lo = 0, hi = -1;
     for (int k = 1; k <= steps; ++k) {
@@ -409,14 +468,16 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
         }
         lo = f;
     }
-    if (hi < 0)
+    if (hi < 0) {
         return r;
+    }
     for (int it = 0; it < 14; ++it) {
         float mid = (lo + hi) * 0.5f;
-        if (overlapAt(mid, nullptr))
+        if (overlapAt(mid, nullptr)) {
             hi = mid;
-        else
+        } else {
             lo = mid;
+        }
     }
 
     float c[3] = {s[0] + d[0] * hi + off[0], s[1] + d[1] * hi + off[1], s[2] + d[2] * hi + off[2]};
@@ -424,17 +485,19 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
     float bestDot = 2;
     float nrm[3] = {0, 0, 1};
     for (int i : cand) {
-        const CollTri& t = m.tris[size_t(i)];
-        if (!boxTri(c, h, t))
+        const CollTri &t = m.tris[size_t(i)];
+        if (!boxTri(c, h, t)) {
             continue;
+        }
         float side = t.n[0] * (cs[0] - t.p[0][0]) + t.n[1] * (cs[1] - t.p[0][1]) +
                      t.n[2] * (cs[2] - t.p[0][2]);
         float sg = side >= 0 ? 1.f : -1.f;
         float dn = (t.n[0] * d[0] + t.n[1] * d[1] + t.n[2] * d[2]) * sg / len;
         if (dn < bestDot) {
             bestDot = dn;
-            for (int a = 0; a < 3; ++a)
+            for (int a = 0; a < 3; ++a) {
                 nrm[a] = t.n[a] * sg;
+            }
         }
     }
     r.hit = true;
@@ -445,51 +508,63 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
     }
     return r;
 }
-}
+} // namespace
 
-SweepResult sweepWorld(const PmWorld& w, const float* s, const float* e, const float* hmin,
-                       const float* hmax) {
+SweepResult
+sweepWorld(const PmWorld &w, const float *s, const float *e, const float *hmin, const float *hmax) {
     SweepResult a = sweepBox(w, s, e, hmin, hmax);
-    if (w.mesh.empty() || a.allsolid)
+    if (w.mesh.empty() || a.allsolid) {
         return a;
+    }
     SweepResult b = sweepMesh(w.mesh, s, e, hmin, hmax);
-    if (b.allsolid)
+    if (b.allsolid) {
         return b;
-    SweepResult& best = (b.hit && (!a.hit || b.fraction < a.fraction)) ? b : a;
+    }
+    SweepResult &best = (b.hit && (!a.hit || b.fraction < a.fraction)) ? b : a;
     best.startsolid = a.startsolid || b.startsolid;
     return best;
 }
 
-SweepResult sweepMove(const PmWorld& w, const float* s, const float* e, const float* hmin,
-                      const float* hmax, int selfId) {
+SweepResult sweepMove(const PmWorld &w,
+                      const float *s,
+                      const float *e,
+                      const float *hmin,
+                      const float *hmax,
+                      int selfId) {
     SweepResult a = sweepWorld(w, s, e, hmin, hmax);
-    if (!w.actorsSolid || w.actors.empty() || a.allsolid)
+    if (!w.actorsSolid || w.actors.empty() || a.allsolid) {
         return a;
+    }
     SweepResult r;
     float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
     const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     float best = 1.f;
     int bestAxis = -1;
     float bestSign = 0;
-    for (const ActorBox& ab : w.actors) {
-        if (ab.id == selfId)
+    for (const ActorBox &ab : w.actors) {
+        if (ab.id == selfId) {
             continue;
-        if (sweepOneBox(ab.box, s, e, d, hmin, hmax, r, best, bestAxis, bestSign))
+        }
+        if (sweepOneBox(ab.box, s, e, d, hmin, hmax, r, best, bestAxis, bestSign)) {
             return r;
+        }
     }
     if (bestAxis >= 0) {
         float f = best;
-        if (len > 1e-6f)
+        if (len > 1e-6f) {
             f = std::max(0.f, f - kEps / len);
+        }
         r.fraction = f;
         r.hit = true;
         r.normal[bestAxis] = bestSign;
     }
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         r.endpos[i] = s[i] + d[i] * r.fraction;
-    if (!r.hit && !r.startsolid)
+    }
+    if (!r.hit && !r.startsolid) {
         return a;
-    SweepResult& pick = (r.hit && (!a.hit || r.fraction < a.fraction)) ? r : a;
+    }
+    SweepResult &pick = (r.hit && (!a.hit || r.fraction < a.fraction)) ? r : a;
     pick.startsolid = a.startsolid || r.startsolid;
     return pick;
 }

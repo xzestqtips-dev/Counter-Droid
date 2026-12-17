@@ -10,7 +10,7 @@
 using cs::Id;
 
 namespace {
-const char* niceName(Id id) {
+const char *niceName(Id id) {
     switch (id) {
     case Id::Glock18:
         return "Glock 18";
@@ -70,7 +70,8 @@ const char* niceName(Id id) {
         return cs::name(id);
     }
 }
-const char* ammoName(cs::Bullet b) {
+
+const char *ammoName(cs::Bullet b) {
     switch (b) {
     case cs::Bullet::B9mm:
         return "9mm";
@@ -94,35 +95,42 @@ const char* ammoName(cs::Bullet b) {
         return "";
     }
 }
-const char* kTabs[] = {"Handguns",      "Sub-Machine Guns", "Rifles", "Sniper Rifles",
-                       "Heavy Weapons", "Equipment",        "Ammo",   "Quick Buy"};
+
+const char *kTabs[] = {"Handguns",
+                       "Sub-Machine Guns",
+                       "Rifles",
+                       "Sniper Rifles",
+                       "Heavy Weapons",
+                       "Equipment",
+                       "Ammo",
+                       "Quick Buy"};
 constexpr int kNumTabs = 8;
 constexpr int kSlots = 8;
 
-using retro::kWin;
-using retro::kWinLite;
-using retro::kWinDark;
-using retro::kWell;
 using retro::kBar;
-using retro::kSel;
-using retro::kOrange;
-using retro::kBright;
-using retro::kDim;
-using retro::kRed;
-using retro::kGreen;
 using retro::kBlue;
-using retro::kRule;
-using retro::kWellDark;
+using retro::kBright;
 using retro::kCell;
+using retro::kDim;
+using retro::kGreen;
+using retro::kOrange;
+using retro::kRed;
+using retro::kRule;
+using retro::kSel;
 using retro::kTip;
+using retro::kWell;
+using retro::kWellDark;
+using retro::kWin;
+using retro::kWinDark;
+using retro::kWinLite;
 
-void fill(SDL_Renderer* r, float x, float y, float w, float h, SDL_Color c) {
+void fill(SDL_Renderer *r, float x, float y, float w, float h, SDL_Color c) {
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
     SDL_FRect f{x, y, w, h};
     SDL_RenderFillRect(r, &f);
 }
 
-void box(SDL_Renderer* r, float x, float y, float w, float h, float t, SDL_Color bg, bool raised) {
+void box(SDL_Renderer *r, float x, float y, float w, float h, float t, SDL_Color bg, bool raised) {
     fill(r, x, y, w, h, bg);
     const SDL_Color tl = raised ? kWinLite : kWinDark, br = raised ? kWinDark : kWinLite;
     fill(r, x, y, w, t, tl);
@@ -130,7 +138,8 @@ void box(SDL_Renderer* r, float x, float y, float w, float h, float t, SDL_Color
     fill(r, x, y + h - t, w, t, br);
     fill(r, x + w - t, y, t, h, br);
 }
-const char* blurb(Id id) {
+
+const char *blurb(Id id) {
     switch (id) {
     case Id::Glock18:
         return "Light 9mm sidearm with a burst-fire mode.";
@@ -184,7 +193,8 @@ const char* blurb(Id id) {
         return "";
     }
 }
-std::vector<std::string> wrap(const std::string& s, size_t maxChars) {
+
+std::vector<std::string> wrap(const std::string &s, size_t maxChars) {
     std::vector<std::string> out;
     std::string cur, word;
     for (size_t i = 0; i <= s.size(); ++i) {
@@ -197,35 +207,40 @@ std::vector<std::string> wrap(const std::string& s, size_t maxChars) {
                 cur += (cur.empty() ? "" : " ") + word;
                 word.clear();
             }
-        } else
+        } else {
             word += s[i];
+        }
     }
-    if (!cur.empty())
+    if (!cur.empty()) {
         out.push_back(cur);
+    }
     return out;
 }
-std::string fit(const std::string& s, size_t maxChars) {
+
+std::string fit(const std::string &s, size_t maxChars) {
     return s.size() <= maxChars ? s : s.substr(0, maxChars);
 }
-}
+} // namespace
 
-void BuyMenu::init(SDL_Renderer* r, const std::string& assets) {
+void BuyMenu::init(SDL_Renderer *r, const std::string &assets) {
 
     for (int i = 1; i < int(Id::Count); ++i) {
-        const char* nm = cs::name(Id(i));
+        const char *nm = cs::name(Id(i));
         size_t n = 0;
-        void* d = gfs::load((assets + "touch/weapon_icons/" + nm + ".png").c_str(), &n);
-        if (!d)
+        void *d = gfs::load((assets + "touch/weapon_icons/" + nm + ".png").c_str(), &n);
+        if (!d) {
             continue;
+        }
         int w, h, ch;
-        unsigned char* px = stbi_load_from_memory((const unsigned char*)d, int(n), &w, &h, &ch, 4);
+        unsigned char *px = stbi_load_from_memory((const unsigned char *)d, int(n), &w, &h, &ch, 4);
         SDL_free(d);
-        if (!px)
+        if (!px) {
             continue;
+        }
         int x0 = w, y0 = h, x1 = -1, y1 = -1;
-        for (int y = 0; y < h; ++y)
+        for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
-                unsigned char* p = px + 4 * (y * w + x);
+                unsigned char *p = px + 4 * (y * w + x);
                 const int lum = (p[0] + p[1] + p[2]) / 3;
                 int a = p[3] == 0 ? 0 : std::clamp((192 - lum) * 255 / 40, 0, 255);
                 p[0] = p[1] = p[2] = 255;
@@ -237,11 +252,13 @@ void BuyMenu::init(SDL_Renderer* r, const std::string& assets) {
                     y1 = std::max(y1, y);
                 }
             }
+        }
         if (x1 > x0 && y1 > y0) {
-            SDL_Surface* sf = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4);
-            SDL_Texture* t = sf ? SDL_CreateTextureFromSurface(r, sf) : nullptr;
-            if (sf)
+            SDL_Surface *sf = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4);
+            SDL_Texture *t = sf ? SDL_CreateTextureFromSurface(r, sf) : nullptr;
+            if (sf) {
                 SDL_DestroySurface(sf);
+            }
             if (t) {
                 SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
                 icons_[nm] = Icon{
@@ -253,19 +270,28 @@ void BuyMenu::init(SDL_Renderer* r, const std::string& assets) {
 }
 
 void BuyMenu::shutdown() {
-    for (auto& kv : icons_)
-        if (kv.second.tex)
+    for (auto &kv : icons_) {
+        if (kv.second.tex) {
             SDL_DestroyTexture(kv.second.tex);
+        }
+    }
     icons_.clear();
 }
 
-void BuyMenu::text(SDL_Renderer* r, const std::string& s, float x, float y, int sc, SDL_Color c,
-                   int align, bool shadow) {
+void BuyMenu::text(SDL_Renderer *r,
+                   const std::string &s,
+                   float x,
+                   float y,
+                   int sc,
+                   SDL_Color c,
+                   int align,
+                   bool shadow) {
     const float w = 8.f * float(sc) * float(s.size());
-    if (align == 1)
+    if (align == 1) {
         x -= w * .5f;
-    else if (align == 2)
+    } else if (align == 2) {
         x -= w;
+    }
     x = std::floor(x);
     y = std::floor(y);
     const float k = float(sc);
@@ -279,12 +305,12 @@ void BuyMenu::text(SDL_Renderer* r, const std::string& s, float x, float y, int 
     SDL_SetRenderScale(r, 1, 1);
 }
 
-std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
+std::vector<BuyMenu::Item> BuyMenu::items(const Game &g) const {
     std::vector<Item> out;
-    const eco::Economy& e = g.economy();
-    const cs::Arsenal& a = g.arsenal();
-    auto weapon = [&](Id id, const char* cls) {
-        const cs::WeaponDef& d = cs::def(id);
+    const eco::Economy &e = g.economy();
+    const cs::Arsenal &a = g.arsenal();
+    auto weapon = [&](Id id, const char *cls) {
+        const cs::WeaponDef &d = cs::def(id);
         Item it;
         it.name = niceName(id);
         it.cls = cls;
@@ -296,8 +322,8 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
         it.afford = e.money() >= it.price;
         char b[64];
         if (gren) {
-            std::snprintf(b, sizeof b, "Carrying %d / %d", a.owns(id) ? a.count(id) : 0,
-                          d.reserveMax);
+            std::snprintf(
+                b, sizeof b, "Carrying %d / %d", a.owns(id) ? a.count(id) : 0, d.reserveMax);
             it.sub = b;
         } else {
             std::snprintf(b, sizeof b, "%d rnd  %s", d.clip, ammoName(d.bullet));
@@ -307,8 +333,9 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
             it.st[0] = std::min(1.f, dmg / (d.pellets > 1 ? 130.f : 70.f));
             std::snprintf(b, sizeof b, "%.0f", d.damage);
             it.sv[0] = b;
-            if (d.pellets > 1)
+            if (d.pellets > 1) {
                 it.sv[0] += "x" + std::to_string(d.pellets);
+            }
             const float rps = d.cycle > 0 ? 1.f / d.cycle : 0;
             it.st[1] = std::min(1.f, std::sqrt(rps / 11.f));
             std::snprintf(b, sizeof b, "%.1f/s", rps);
@@ -330,19 +357,20 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
             it.line[2] = b;
             it.desc = blurb(id);
         }
-        if (id == Id::Flashbang)
+        if (id == Id::Flashbang) {
             it.desc = "Blinds nearby enemies.";
-        else if (id == Id::HEGrenade)
+        } else if (id == Id::HEGrenade) {
             it.desc = "Explosive area damage.";
-        else if (id == Id::Smoke)
+        } else if (id == Id::Smoke) {
             it.desc = "Blocks line of sight.";
+        }
         if (gren) {
             std::snprintf(b, sizeof b, "Max carry %d", d.reserveMax);
             it.line[0] = b;
         }
         out.push_back(it);
     };
-    auto gear = [&](eco::Item k, const char* desc, bool owned) {
+    auto gear = [&](eco::Item k, const char *desc, bool owned) {
         Item it;
         it.name = eco::itemName(k);
         it.cls = "Equipment";
@@ -357,7 +385,7 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
         it.sub = k == eco::Item::Vest || k == eco::Item::VestHelm ? "Armor" : "Equipment";
         out.push_back(it);
     };
-    auto ammo = [&](cs::Slot s, const char* cmd, const char* label) {
+    auto ammo = [&](cs::Slot s, const char *cmd, const char *label) {
         const Id w = a.inSlot(s);
         Item it;
         it.cls = "Ammo";
@@ -369,7 +397,7 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
             it.owned = false;
             it.desc = "Nothing to reload.";
         } else {
-            const cs::WeaponDef& d = cs::def(w);
+            const cs::WeaponDef &d = cs::def(w);
             char b[64];
             it.icon = cs::name(w);
             it.price = eco::clipPrice(w);
@@ -386,20 +414,24 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
 
     switch (tab_) {
     case 0:
-        for (Id i : {Id::Glock18, Id::USP, Id::P228, Id::Deagle, Id::Elite, Id::FiveSeven})
+        for (Id i : {Id::Glock18, Id::USP, Id::P228, Id::Deagle, Id::Elite, Id::FiveSeven}) {
             weapon(i, "Handgun");
+        }
         break;
     case 1:
-        for (Id i : {Id::MAC10, Id::TMP, Id::MP5N, Id::UMP45, Id::P90})
+        for (Id i : {Id::MAC10, Id::TMP, Id::MP5N, Id::UMP45, Id::P90}) {
             weapon(i, "Sub-machine gun");
+        }
         break;
     case 2:
-        for (Id i : {Id::Galil, Id::Famas, Id::AK47, Id::M4A1, Id::SG552, Id::AUG})
+        for (Id i : {Id::Galil, Id::Famas, Id::AK47, Id::M4A1, Id::SG552, Id::AUG}) {
             weapon(i, "Rifle");
+        }
         break;
     case 3:
-        for (Id i : {Id::Scout, Id::AWP, Id::G3SG1, Id::SG550})
+        for (Id i : {Id::Scout, Id::AWP, Id::G3SG1, Id::SG550}) {
             weapon(i, "Sniper rifle");
+        }
         break;
     case 4:
         weapon(Id::M3, "Shotgun");
@@ -412,8 +444,9 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
         weapon(Id::Flashbang, "Grenade");
         weapon(Id::HEGrenade, "Grenade");
         weapon(Id::Smoke, "Grenade");
-        if (g.team() == eco::Team::CT)
+        if (g.team() == eco::Team::CT) {
             gear(eco::Item::Defuser, "Defuses bombs faster.", e.defuser());
+        }
         gear(eco::Item::NVGs, "See in the dark.", e.nvgs());
         break;
     case 6:
@@ -421,8 +454,11 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
         ammo(cs::Slot::Pistol, "buyammo2", "Secondary Ammo");
         break;
     default: {
-        auto quick = [&](const char* name, const char* cmd, const std::string& sub,
-                         const char* desc, bool usable) {
+        auto quick = [&](const char *name,
+                         const char *cmd,
+                         const std::string &sub,
+                         const char *desc,
+                         bool usable) {
             Item it;
             it.name = name;
             it.cmd = cmd;
@@ -433,34 +469,45 @@ std::vector<BuyMenu::Item> BuyMenu::items(const Game& g) const {
             it.afford = usable;
             out.push_back(it);
         };
-        quick("Rebuy", "rebuy", Game::describeLoadout(g.lastLoadout()),
+        quick("Rebuy",
+              "rebuy",
+              Game::describeLoadout(g.lastLoadout()),
               "Buys what you carried when you last died or when the last round ended.",
               g.lastLoadout().valid);
-        quick("Autobuy", "autobuy", Game::describeLoadout(g.favoriteLoadout()),
-              "Buys your saved favorite loadout.", g.favoriteLoadout().valid);
-        quick("Save Favorite", "savebuy", Game::describeLoadout(g.favoriteLoadout()),
-              "Saves what you carry now as the favorite (kept between games).", true);
-        quick(g.autoBuyEnabled() ? "Auto: ON" : "Auto: OFF", "autobuy_toggle",
+        quick("Autobuy",
+              "autobuy",
+              Game::describeLoadout(g.favoriteLoadout()),
+              "Buys your saved favorite loadout.",
+              g.favoriteLoadout().valid);
+        quick("Save Favorite",
+              "savebuy",
+              Game::describeLoadout(g.favoriteLoadout()),
+              "Saves what you carry now as the favorite (kept between games).",
+              true);
+        quick(g.autoBuyEnabled() ? "Auto: ON" : "Auto: OFF",
+              "autobuy_toggle",
               g.autoBuyEnabled() ? "Autobuy runs every round" : "Autobuy is off",
-              "Buys the favorite loadout at the start of every Classic round.", true);
+              "Buys the favorite loadout at the start of every Classic round.",
+              true);
         break;
     }
     }
     return out;
 }
 
-int BuyMenu::rowCount(const Game& g) const {
+int BuyMenu::rowCount(const Game &g) const {
     return level_ == 0 ? kNumTabs : int(items(g).size());
 }
 
-std::string BuyMenu::activate(int row, const Game& g) {
+std::string BuyMenu::activate(int row, const Game &g) {
     const int n = rowCount(g);
     if (row >= n) {
         if (level_ == 1) {
             level_ = 0;
             sel_ = tab_;
-        } else
+        } else {
             close();
+        }
         return "";
     }
     if (level_ == 0) {
@@ -473,16 +520,18 @@ std::string BuyMenu::activate(int row, const Game& g) {
     return items(g)[size_t(row)].cmd;
 }
 
-std::string BuyMenu::onKey(SDL_Scancode sc, const Game& g) {
-    if (!open_)
+std::string BuyMenu::onKey(SDL_Scancode sc, const Game &g) {
+    if (!open_) {
         return "";
+    }
     if (sc == SDL_SCANCODE_ESCAPE) {
         close();
         return "";
     }
     const int n = rowCount(g);
-    if (sc == SDL_SCANCODE_0 || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_KP_0)
+    if (sc == SDL_SCANCODE_0 || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_KP_0) {
         return activate(n, g);
+    }
     if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
         sel_ = (sel_ + n) % (n + 1);
         return "";
@@ -491,21 +540,24 @@ std::string BuyMenu::onKey(SDL_Scancode sc, const Game& g) {
         sel_ = (sel_ + 1) % (n + 1);
         return "";
     }
-    if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
+    if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
         return activate(std::min(sel_, n), g);
+    }
     if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) {
         const int i = int(sc - SDL_SCANCODE_1);
-        if (i < n)
+        if (i < n) {
             return activate(i, g);
+        }
     }
     return "";
 }
 
-void BuyMenu::onMove(float px, float py, int, int, const Game&) {
-    if (!open_)
+void BuyMenu::onMove(float px, float py, int, int, const Game &) {
+    if (!open_) {
         return;
+    }
     for (size_t i = 0; i < rows_.size(); ++i) {
-        const SDL_FRect& c = rows_[i];
+        const SDL_FRect &c = rows_[i];
         if (px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) {
             sel_ = int(i);
             return;
@@ -513,14 +565,16 @@ void BuyMenu::onMove(float px, float py, int, int, const Game&) {
     }
 }
 
-std::string BuyMenu::onTap(float px, float py, int, int, const Game& g) {
-    if (!open_)
+std::string BuyMenu::onTap(float px, float py, int, int, const Game &g) {
+    if (!open_) {
         return "";
-    if (px >= btn_.x && px <= btn_.x + btn_.w && py >= btn_.y && py <= btn_.y + btn_.h)
+    }
+    if (px >= btn_.x && px <= btn_.x + btn_.w && py >= btn_.y && py <= btn_.y + btn_.h) {
         return activate(sel_, g);
+    }
     const int n = rowCount(g);
     for (size_t i = 0; i < rows_.size(); ++i) {
-        const SDL_FRect& c = rows_[i];
+        const SDL_FRect &c = rows_[i];
         if (px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) {
             if (level_ == 1 && int(i) < n && sel_ != int(i)) {
                 sel_ = int(i);
@@ -530,12 +584,13 @@ std::string BuyMenu::onTap(float px, float py, int, int, const Game& g) {
             return activate(int(i), g);
         }
     }
-    if (px < panel_.x || px > panel_.x + panel_.w || py < panel_.y || py > panel_.y + panel_.h)
+    if (px < panel_.x || px > panel_.x + panel_.w || py < panel_.y || py > panel_.y + panel_.h) {
         close();
+    }
     return "";
 }
 
-void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
+void BuyMenu::draw(SDL_Renderer *r, int w, int h, const Game &g, float dt) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const int money = g.money();
     if (lastMoney_ >= 0 && money != lastMoney_) {
@@ -543,10 +598,12 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
         deltaT_ = 2.f;
     }
     lastMoney_ = money;
-    if (deltaT_ > 0)
+    if (deltaT_ > 0) {
         deltaT_ -= dt;
-    if (toastT_ > 0)
+    }
+    if (toastT_ > 0) {
         toastT_ -= dt;
+    }
     char buf[96];
 
     if (!open_) {
@@ -566,30 +623,47 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
 
         const float tbH = 12 * U;
         box(r, px + pad / 2, py + pad / 2, pw - pad, tbH, 1, kBar, true);
-        for (int i = 0; i < 6; ++i)
-            fill(r, px + pad / 2 + 1, py + pad / 2 + 1 + float(i) * (tbH - 2) / 12.f, pw - pad - 2,
-                 (tbH - 2) / 12.f, SDL_Color{255, 255, 255, (unsigned char)(26 - i * 4)});
-        for (float sx : {px + 1.5f * U, px + pw - 2.5f * U})
+        for (int i = 0; i < 6; ++i) {
+            fill(r,
+                 px + pad / 2 + 1,
+                 py + pad / 2 + 1 + float(i) * (tbH - 2) / 12.f,
+                 pw - pad - 2,
+                 (tbH - 2) / 12.f,
+                 SDL_Color{255, 255, 255, (unsigned char)(26 - i * 4)});
+        }
+        for (float sx : {px + 1.5f * U, px + pw - 2.5f * U}) {
             for (float sy : {py + 1.5f * U, py + ph - 2.5f * U}) {
                 fill(r, sx, sy, U, U, kWinLite);
                 fill(r, sx + U, sy + U, U, U, kWinDark);
             }
-        text(r, level_ == 0 ? "Buy Menu" : kTabs[tab_], px + pad + U * 2,
-             py + pad / 2 + (tbH - 8 * U) / 2, u, kBright);
-        text(r, g.isCT() ? "Counter-Terrorist" : "Terrorist", px + pw - pad - U * 2,
-             py + pad / 2 + (tbH - 8 * U) / 2, u, g.isCT() ? kBlue : kOrange, 2);
+        }
+        text(r,
+             level_ == 0 ? "Buy Menu" : kTabs[tab_],
+             px + pad + U * 2,
+             py + pad / 2 + (tbH - 8 * U) / 2,
+             u,
+             kBright);
+        text(r,
+             g.isCT() ? "Counter-Terrorist" : "Terrorist",
+             px + pw - pad - U * 2,
+             py + pad / 2 + (tbH - 8 * U) / 2,
+             u,
+             g.isCT() ? kBlue : kOrange,
+             2);
 
         const float ly = py + pad / 2 + tbH + pad, lx = px + pad, lh = 172 * U;
         box(r, lx, ly, listW, lh, std::max(1.f, U / 2), kWell, false);
-        for (float sy = ly + 2; sy < ly + lh - 2; sy += 2 * U)
+        for (float sy = ly + 2; sy < ly + lh - 2; sy += 2 * U) {
             fill(r, lx + 1, sy, listW - 2, std::max(1.f, U / 2), SDL_Color{0, 0, 0, 38});
+        }
         rows_.clear();
         for (int i = 0; i < n; ++i) {
             const SDL_FRect rc{lx + pad / 2, ly + pad + float(i) * rowH, listW - pad, rowH - U};
             rows_.push_back(rc);
             const bool on = i == sel_;
-            if (on)
+            if (on) {
                 box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, U / 2), kSel, true);
+            }
             const float ty = rc.y + (rc.h - 8 * U) / 2;
             std::snprintf(buf, sizeof buf, "%d", i + 1);
             if (level_ == 0) {
@@ -597,14 +671,14 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
                 text(r, kTabs[i], rc.x + 3 * U + 16 * U, ty, u, on ? kBright : kOrange);
                 text(r, ">", rc.x + rc.w - 3 * U, ty, u, on ? kBright : kDim, 2);
             } else {
-                const Item& it = its[size_t(i)];
+                const Item &it = its[size_t(i)];
                 const bool dead = !it.afford && !it.owned;
                 const SDL_Color nc = dead ? kDim : (on ? kBright : kOrange);
                 text(r, buf, rc.x + 3 * U, ty, u, nc);
                 text(r, fit(it.name, 14), rc.x + 3 * U + 16 * U, ty, u, nc);
-                if (it.owned)
+                if (it.owned) {
                     text(r, "owned", rc.x + rc.w - 3 * U, ty, u, kDim, 2);
-                else if (!it.quick) {
+                } else if (!it.quick) {
                     std::snprintf(buf, sizeof buf, "$%d", it.price);
                     text(r, buf, rc.x + rc.w - 3 * U, ty, u, dead ? kRed : nc, 2);
                 }
@@ -614,25 +688,29 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             const SDL_FRect rc{lx + pad / 2, ly + lh - pad - rowH, listW - pad, rowH - U};
             rows_.push_back(rc);
             const bool on = sel_ == n;
-            if (on)
+            if (on) {
                 box(r, rc.x, rc.y, rc.w, rc.h, std::max(1.f, U / 2), kSel, true);
+            }
             const float ty = rc.y + (rc.h - 8 * U) / 2;
             text(r, "0", rc.x + 3 * U, ty, u, on ? kBright : kOrange);
-            text(r, level_ == 0 ? "Exit" : "Back", rc.x + 3 * U + 16 * U, ty, u,
+            text(r,
+                 level_ == 0 ? "Exit" : "Back",
+                 rc.x + 3 * U + 16 * U,
+                 ty,
+                 u,
                  on ? kBright : kOrange);
         }
 
         const float rx = lx + listW + pad, rw = prevW;
         box(r, rx, ly, rw, lh, std::max(1.f, U / 2), kWell, false);
         const float ix = rx + pad, iw = rw - 2 * pad, cw = 8 * U;
-        for (float sy = ly + 2; sy < ly + lh - 2; sy += 2 * U)
+        for (float sy = ly + 2; sy < ly + lh - 2; sy += 2 * U) {
             fill(r, rx + 1, sy, rw - 2, std::max(1.f, U / 2), SDL_Color{0, 0, 0, 38});
+        }
         float yy = ly + pad;
         const bool showItem = level_ == 1 && sel_ < n;
         const size_t mc = size_t(iw / cw);
-        auto rule = [&](float y) {
-            fill(r, ix, y, iw, std::max(1.f, U / 2), kRule);
-        };
+        auto rule = [&](float y) { fill(r, ix, y, iw, std::max(1.f, U / 2), kRule); };
         if (!showItem) {
             text(r, "MONEY", ix, yy, u, kDim);
             std::snprintf(buf, sizeof buf, "$%d", money);
@@ -644,30 +722,37 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             text(r, buf, ix + iw, yy, u, bt > 15 ? kOrange : kRed, 2);
             yy += 10 * U;
             fill(r, ix, yy, iw, 4 * U, kWellDark);
-            fill(r, ix + U / 2, yy + U / 2, (iw - U) * std::clamp(bt / eco::kBuyTime, 0.f, 1.f),
-                 3 * U, bt > 15 ? kOrange : kRed);
+            fill(r,
+                 ix + U / 2,
+                 yy + U / 2,
+                 (iw - U) * std::clamp(bt / eco::kBuyTime, 0.f, 1.f),
+                 3 * U,
+                 bt > 15 ? kOrange : kRed);
             yy += 8 * U;
             rule(yy);
             yy += 4 * U;
             text(r, "YOUR LOADOUT", ix, yy, u, kBright);
             yy += 11 * U;
-            const cs::Arsenal& ar = g.arsenal();
-            const eco::Economy& ec = g.economy();
-            auto row = [&](const char* k, const std::string& v, SDL_Color vc) {
+            const cs::Arsenal &ar = g.arsenal();
+            const eco::Economy &ec = g.economy();
+            auto row = [&](const char *k, const std::string &v, SDL_Color vc) {
                 text(r, k, ix, yy, u, kDim);
                 text(r, fit(v, mc - 9), ix + iw, yy, u, vc, 2);
                 yy += 10 * U;
             };
             const Id pw1 = ar.inSlot(cs::Slot::Primary), pw2 = ar.inSlot(cs::Slot::Pistol);
-            row("PRIMARY", pw1 == Id::None ? "none" : niceName(pw1),
+            row("PRIMARY",
+                pw1 == Id::None ? "none" : niceName(pw1),
                 pw1 == Id::None ? kDim : kOrange);
-            row("SIDEARM", pw2 == Id::None ? "none" : niceName(pw2),
+            row("SIDEARM",
+                pw2 == Id::None ? "none" : niceName(pw2),
                 pw2 == Id::None ? kDim : kOrange);
             std::snprintf(buf, sizeof buf, "%d", ec.armor());
             row("ARMOR",
                 ec.armor() > 0 ? std::string(buf) + (ec.helmet() ? " + helm" : "") : "none",
                 ec.armor() > 0 ? kOrange : kDim);
-            row("DEFUSER", g.isCT() ? (ec.defuser() ? "yes" : "no") : "T side",
+            row("DEFUSER",
+                g.isCT() ? (ec.defuser() ? "yes" : "no") : "T side",
                 ec.defuser() ? kOrange : kDim);
             row("NVGS", ec.nvgs() ? "yes" : "no", ec.nvgs() ? kOrange : kDim);
             yy += 2 * U;
@@ -678,25 +763,29 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             yy += 10 * U;
             text(r, level_ == 0 ? "Pick a category" : "", ix, yy, u, kDim);
         } else {
-            const Item& it = its[size_t(sel_)];
+            const Item &it = its[size_t(sel_)];
             const bool dead = !it.afford && !it.owned;
 
             const float bh = 30 * U;
             box(r, ix, yy, iw, bh, std::max(1.f, U / 2), kWellDark, false);
             auto ic = icons_.find(it.icon);
             if (ic != icons_.end() && ic->second.tex) {
-                const SDL_FRect& sr = ic->second.src;
+                const SDL_FRect &sr = ic->second.src;
                 const float k = std::min((iw - 6 * U) / sr.w, (bh - 6 * U) / sr.h);
                 SDL_FRect d{std::floor(ix + (iw - sr.w * k) * .5f),
-                            std::floor(yy + (bh - sr.h * k) * .5f), sr.w * k, sr.h * k};
+                            std::floor(yy + (bh - sr.h * k) * .5f),
+                            sr.w * k,
+                            sr.h * k};
                 const SDL_Color tc = dead ? kDim : kOrange;
                 SDL_SetTextureColorMod(ic->second.tex, tc.r, tc.g, tc.b);
                 SDL_SetTextureAlphaMod(ic->second.tex, 255);
                 SDL_RenderTexture(r, ic->second.tex, &sr, &d);
-            } else
+            } else {
                 text(r, fit(it.cls, mc), ix + iw * .5f, yy + (bh - 8 * U) * .5f, u, kDim, 1);
-            if (it.owned)
+            }
+            if (it.owned) {
                 text(r, "OWNED", ix + iw - 2 * U, yy + 2 * U, u, kGreen, 2);
+            }
             yy += bh + 3 * U;
             text(r, fit(it.name, mc), ix, yy, u, kBright);
             if (!it.owned && !it.quick) {
@@ -706,7 +795,7 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             yy += 10 * U;
             text(r, fit(it.cls, mc), ix, yy, u, kDim);
             yy += 10 * U;
-            for (const std::string& ln : wrap(it.desc, mc)) {
+            for (const std::string &ln : wrap(it.desc, mc)) {
                 text(r, ln, ix, yy, u, kOrange);
                 yy += 9 * U;
             }
@@ -714,13 +803,17 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
             rule(yy);
             yy += 3 * U;
             if (it.hasStats) {
-                static const char* lab[5] = {"DAMAGE", "RATE", "RANGE", "PENET", "SPEED"};
+                static const char *lab[5] = {"DAMAGE", "RATE", "RANGE", "PENET", "SPEED"};
                 for (int k = 0; k < 5; ++k) {
                     text(r, lab[k], ix, yy, u, kOrange);
                     const float bx = ix + 7 * cw, cellW = 7 * U, bhh = 5 * U;
                     for (int c = 0; c < 8; ++c) {
                         const bool lit = float(c) < std::round(it.st[k] * 8.f);
-                        fill(r, bx + float(c) * (cellW + U), yy + 1.5f * U, cellW, bhh,
+                        fill(r,
+                             bx + float(c) * (cellW + U),
+                             yy + 1.5f * U,
+                             cellW,
+                             bhh,
                              lit ? kOrange : kCell);
                     }
                     text(r, fit(it.sv[k], 6), ix + iw, yy, u, kBright, 2);
@@ -744,7 +837,11 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
 
             if (!it.owned && !it.quick) {
                 std::snprintf(buf, sizeof buf, "After buying: $%d", money - it.price);
-                text(r, fit(buf, mc), ix, ly + lh - pad - 8 * U, u,
+                text(r,
+                     fit(buf, mc),
+                     ix,
+                     ly + lh - pad - 8 * U,
+                     u,
                      money - it.price >= 0 ? kBright : kRed);
             }
         }
@@ -753,13 +850,18 @@ void BuyMenu::draw(SDL_Renderer* r, int w, int h, const Game& g, float dt) {
         btn_ = {px + pw - pad - bw, py + ph - pad - bh, bw, bh};
         {
             const bool onItem = level_ == 1 && sel_ < n;
-            const Item* si = onItem ? &its[size_t(sel_)] : nullptr;
+            const Item *si = onItem ? &its[size_t(sel_)] : nullptr;
             const bool ok = !onItem || (si->afford && !si->owned);
-            const char* lab =
+            const char *lab =
                 level_ == 0 ? (sel_ < n ? "OPEN" : "EXIT") : (onItem ? "BUY" : "BACK");
             box(r, btn_.x, btn_.y, btn_.w, btn_.h, std::max(1.f, U / 2), ok ? kSel : kBar, true);
-            text(r, lab, btn_.x + btn_.w * .5f, btn_.y + (btn_.h - 8 * U) / 2, u,
-                 ok ? kBright : kDim, 1);
+            text(r,
+                 lab,
+                 btn_.x + btn_.w * .5f,
+                 btn_.y + (btn_.h - 8 * U) / 2,
+                 u,
+                 ok ? kBright : kDim,
+                 1);
         }
     }
 
