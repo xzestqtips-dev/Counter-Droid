@@ -23,6 +23,7 @@
 #include "render/game_hud.h"
 #include "render/chat.h"
 #include "render/crosshair.h"
+#include "render/radar.h"
 #include "net/net.h"
 #include "audio/audio.h"
 #include "audio/voice.h"
@@ -118,6 +119,7 @@ private:
     bool couldShop_ = false;
     SDL_Texture* scope_[4] = {};
     ui::CrosshairSprite crossSpr_;
+    ui::Radar radar_;
     BuyMenu buyMenu_;
     void runBuy(const std::string& cmd);
     void toggleBuy();

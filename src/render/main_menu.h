@@ -21,6 +21,7 @@ struct MenuSettings {
     // cl_dynamiccrosshair / cl_crosshair_translucent / cl_crosshair_size auto (saved in config.cfg)
     bool crossDynamic = false, crossTranslucent = false, crossAuto = false,
         crossObserver = true; // cl_observercrosshair
+    bool radar = true;        // CS 1.6 radar (top-left), teammates only
     int fov = 0; // index into ui::kFovs
     int volMaster = 8, volFx = 10, volMusic = 6;
     int touchSens = ui::kDefaultSens, mouseSens = ui::kDefaultSens;

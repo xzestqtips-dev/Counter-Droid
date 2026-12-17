@@ -103,6 +103,7 @@ bool Engine::init(int w, int h, const char* title) {
     if (!crossSpr_.load(renderer_, assets)) {
         SDL_Log("crosshair: sprites/crosshairs.spr not found, using the drawn crosshair");
     }
+    radar_.init(renderer_, assets);
     buyMenu_.init(renderer_, assets);
     vgui::init(renderer_, assets);
     pain_.init(renderer_, assets);
@@ -432,6 +433,7 @@ void Engine::runMenu(MainMenu::Action a) {
         settings_.crossTranslucent = before.crossTranslucent;
         settings_.crossAuto = before.crossAuto;
         settings_.crossObserver = before.crossObserver;
+        settings_.radar = before.radar;
         settings_.fov = before.fov;
         settings_.name = before.name;
         game_.setPlayerName(settings_.name);
@@ -795,6 +797,8 @@ void Engine::loadSettings() {
             settings_.crossDynamic = iv != 0;
         } else if (k == "crossTranslucent") {
             settings_.crossTranslucent = iv != 0;
+        } else if (k == "radar") {
+            settings_.radar = iv != 0;
         } else if (k == "crossObserver") {
             settings_.crossObserver = iv != 0;
         } else if (k == "crossAuto") {
@@ -881,7 +885,8 @@ void Engine::saveSettings() const {
         "\ncrossDynamic=" + std::to_string(s.crossDynamic ? 1 : 0) +
         "\ncrossTranslucent=" + std::to_string(s.crossTranslucent ? 1 : 0) +
         "\ncrossAuto=" + std::to_string(s.crossAuto ? 1 : 0) +
-        "\ncrossObserver=" + std::to_string(s.crossObserver ? 1 : 0) + "\nfov=" + std::to_string(s.fov) +
+        "\ncrossObserver=" + std::to_string(s.crossObserver ? 1 : 0) +
+        "\nradar=" + std::to_string(s.radar ? 1 : 0) + "\nfov=" + std::to_string(s.fov) +
         "\nvolMaster=" + std::to_string(s.volMaster) + "\nvolFx=" + std::to_string(s.volFx) +
         "\nvolMusic=" + std::to_string(s.volMusic) +
         "\nvoiceEnable=" + std::to_string(s.voiceEnable ? 1 : 0) +
@@ -2168,6 +2173,16 @@ void Engine::frame() {
             hud_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt), game_.health(), eco.armor(),
                       eco.helmet(), game_.money(), gun && !melee ? a.clip() : -1, a.reserve());
         }
+    }
+    if (inGame_ && !showMenu_ && settings_.radar && !game_.dead() && !game_.freeForAll()) {
+        // CS 1.6 radar: living teammates only (no teammates in free-for-all, so it is hidden there)
+        std::vector<ui::RadarDot> mates;
+        for (const auto& b : game_.bots()) {
+            if (b->alive && b->ct == game_.isCT()) {
+                mates.push_back({b->origin[0], b->origin[1]});
+            }
+        }
+        radar_.draw(renderer_, w, h, curMap_, p.origin[0], p.origin[1], p.yaw, game_.isCT(), mates);
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
     if (inGame_ && !showMenu_) {
