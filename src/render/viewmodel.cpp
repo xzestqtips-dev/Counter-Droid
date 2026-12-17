@@ -546,6 +546,50 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
             }
         }
     }
+    // Weapon lag, same algorithm as cs16-client V_CalcViewModelLag (Source CalcViewmodelLag):
+    // a smoothed facing vector chases the real one at flSpeed = 5, faster once the gap exceeds
+    // the cl_weaponlag threshold, and the gun is pushed opposite to the gap.
+    {
+        const uint64_t now = SDL_GetTicks();
+        const float dt = lagInit_ ? std::clamp(float(now - lagTick_) * 0.001f, 0.f, 0.2f) : 0.f;
+        lagTick_ = now;
+        float f[3], rr[3], uu[3];
+        vm::angleVectors(pitch, yaw, 0.f, f, rr, uu);
+        if (!lagInit_ || !weaponLag) {
+            for (int i = 0; i < 3; ++i) {
+                lagFacing_[i] = f[i];
+            }
+            lagInit_ = true;
+        } else if (dt > 0.f) {
+            float d[3] = {f[0] - lagFacing_[0], f[1] - lagFacing_[1], f[2] - lagFacing_[2]};
+            const float diff = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            float speed = kWeaponLagSpeed;
+            if (kWeaponLagMax > 0.f && diff > kWeaponLagMax) {
+                speed *= diff / kWeaponLagMax;
+            }
+            float len = 0.f;
+            for (int i = 0; i < 3; ++i) {
+                lagFacing_[i] += d[i] * (speed * dt);
+                len += lagFacing_[i] * lagFacing_[i];
+            }
+            len = std::sqrt(len);
+            if (len > 1e-6f) {
+                for (int i = 0; i < 3; ++i) {
+                    lagFacing_[i] /= len;
+                }
+            }
+            // origin += -(diff) * speed, taken into view space (x fwd, y = -right, z up).
+            const float o[3] = {-d[0] * speed, -d[1] * speed, -d[2] * speed};
+            lagOff_[0] = o[0] * f[0] + o[1] * f[1] + o[2] * f[2];
+            lagOff_[1] = -(o[0] * rr[0] + o[1] * rr[1] + o[2] * rr[2]);
+            lagOff_[2] = o[0] * uu[0] + o[1] * uu[1] + o[2] * uu[2];
+        }
+        if (weaponLag) {
+            pl.t[0] += lagOff_[0];
+            pl.t[1] += lagOff_[1];
+            pl.t[2] += lagOff_[2];
+        }
+    }
     vm::project(mesh_, pl, v, 0, tris_);
     for (vm::STri& t : tris_) {
         for (int k = 0; k < 3; ++k) {
