@@ -135,6 +135,9 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
     if (!ents.empty() && rd) {
         std::string list = val(ents[0], "wad") + ";";
         std::string cur;
+        // the folder above maps/, spelled without "..": Android APK assets cannot resolve it
+        std::string up = dir.substr(0, dir.empty() ? 0 : dir.size() - 1);
+        up.erase(up.find_last_of('/') + 1);
         for (char c : list) {
             if (c != ';') {
                 cur += c == '\\' ? '/' : c;
@@ -143,8 +146,8 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
             const std::string base = cur.substr(cur.find_last_of('/') + 1);
             cur.clear();
             Bytes w;
-            if (!base.empty() && (rd(dir + base, w) || rd(dir + "../" + base, w) || rd(dir + lower(base), w) ||
-                                  rd(dir + "../" + lower(base), w))) {
+            if (!base.empty() && (rd(dir + base, w) || rd(up + base, w) || rd(dir + lower(base), w) ||
+                                  rd(up + lower(base), w))) {
                 wads.push_back(std::move(w));
             }
         }
@@ -295,7 +298,7 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
             if (std::sscanf(val(e, "angles").c_str(), "%f %f", &pitch, &yaw) < 2) {
                 std::sscanf(val(e, "angle").c_str(), "%f", &yaw);
             }
-            out.spawns.push_back(Spawn{{o[0], o[1], o[2] + 1.f}, yaw, cls == "info_player_start"});
+            out.spawns.push_back(Spawn{{o[0], o[1], o[2] - 34.f}, yaw, cls == "info_player_start"});
         }
         if (mdl.size() < 2 || mdl[0] != '*') {
             continue;

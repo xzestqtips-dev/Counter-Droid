@@ -1540,6 +1540,10 @@ bool Game::findSpawn(bool ct, float o[3], float& yaw, int skipActor) {
         const float* off = ring[k / int(list.size())];
         const float a[3] = {b.p[0] + off[0], b.p[1] + off[1], b.p[2] + 36},
                     z[3] = {a[0], a[1], a[2] - 4096};
+        const float home[3] = {b.p[0], b.p[1], b.p[2] + 36};
+        if ((off[0] != 0 || off[1] != 0) && sweepWorld(world_, home, a, mn, mx).hit) {
+            continue; // never step through a wall to find a free spot
+        }
         SweepResult dn = sweepWorld(world_, a, z, mn, mx);
         if (dn.startsolid || !dn.hit) {
             continue;
