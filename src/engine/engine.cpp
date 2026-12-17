@@ -2017,21 +2017,6 @@ void Engine::frame() {
                           settings_.crossColor, settings_.crossSize, crossDyn.cur,
                           crossDyn.length());
     }
-    if (inGame_ && !showMenu_ && !game_.dead() && !buyMenu_.isOpen() && dmgT_ > 0.f &&
-        dmgSum_ > 0) {
-        const float sc = std::max(1.f, std::floor(float(h) / 360.f));
-        SDL_SetRenderScale(renderer_, sc * sx, sc);
-        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-        char b[16];
-        std::snprintf(b, sizeof b, "%d", dmgSum_);
-        const float tx = (vw * .5f) / sc - float(std::strlen(b)) * 4.f,
-                    ty = (h * .5f + h * 0.06f) / sc - 4.f;
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-        SDL_RenderDebugText(renderer_, tx + 1.f, ty + 1.f, b);
-        SDL_SetRenderDrawColor(renderer_, 140, 255, 225, 255);
-        SDL_RenderDebugText(renderer_, tx, ty, b);
-        SDL_SetRenderScale(renderer_, 1.f, 1.f);
-    }
     if (inGame_ && !showMenu_) {
         const float fl = game_.flashAmount(), sm = game_.smokeAmount();
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
