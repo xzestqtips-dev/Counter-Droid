@@ -40,15 +40,15 @@ void order(float& a, float& b) {
 }
 
 namespace nerf {
-constexpr float kReaction = 2.5f;
-constexpr float kSearch = 1.5f;
-constexpr float kDetect = 0.6f;
-constexpr float kFov = 0.85f;
-constexpr float kHear = 0.7f;
-constexpr float kAimSpeed = 0.7f;
-constexpr float kAimError = 1.6f;
-constexpr float kHeadshot = 0.2f;
-constexpr float kRecoil = 0.9f;
+constexpr float kReaction = 3.0f;
+constexpr float kSearch = 1.8f;
+constexpr float kDetect = 0.5f;
+constexpr float kFov = 0.75f;
+constexpr float kHear = 0.6f;
+constexpr float kAimSpeed = 0.55f;
+constexpr float kAimError = 2.0f;
+constexpr float kHeadshot = 0.1f;
+constexpr float kRecoil = 0.6f;
 }
 
 void initSkills() {
@@ -831,6 +831,27 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
                          smoothDamp(aimOff_[k] - aimOffGoal_[k], aimOffVel_[k], drift, dt);
             tgt[k] += aimOff_[k];
         }
+        // Never aim into geometry. The lagged / predicted / offset point (or the chest, behind
+        // low cover) can sit behind a wall even though the enemy is visible: fall back step by
+        // step to the plain point, the real chest, then the eye line findEnemy() verified.
+        {
+            const float z0[3] = {0, 0, 0};
+            auto clear = [&](const float* p) {
+                const SweepResult r = sweepWorld(*world_, eye, p, z0, z0);
+                return !(r.startsolid || r.hit);
+            };
+            if (!clear(tgt)) {
+                for (int k = 0; k < 3; ++k)
+                    tgt[k] -= aimOff_[k];
+                if (!clear(tgt)) {
+                    const float chest[3] = {en->pos[0], en->pos[1], bodyZ},
+                                head[3] = {en->pos[0], en->pos[1], contactEyeZ(*en)};
+                    const float* pick = clear(chest) ? chest : head;
+                    for (int k = 0; k < 3; ++k)
+                        tgt[k] = pick[k];
+                }
+            }
+        }
         const float hd = std::hypot(tgt[0] - eye[0], tgt[1] - eye[1]);
         const float wantYaw = std::atan2(tgt[1] - eye[1], tgt[0] - eye[0]) * 57.29578f,
                     wantPitch = -std::atan2(tgt[2] - eye[2], std::max(hd, 1.f)) * 57.29578f;
@@ -862,7 +883,17 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         const cs::Id cur = arsenal.current();
         const bool gun = cur != cs::Id::Knife && cur != cs::Id::None && arsenal.clip() > 0;
         const float tol = std::max(1.5f, std::atan2(14.f, dist) * 57.29578f);
-        const bool aimed = std::fabs(dyaw) < tol && std::fabs(dpitch) < tol * 1.5f;
+        bool crossClear = true;
+        {
+            const float yr = yaw * 0.01745329f, pr = pitch * 0.01745329f, cp = std::cos(pr);
+            const float len = std::max(dist, 1.f) * 0.95f, z0[3] = {0, 0, 0};
+            const float to[3] = {eye[0] + std::cos(yr) * cp * len, eye[1] + std::sin(yr) * cp * len,
+                                 eye[2] - std::sin(pr) * len};
+            const SweepResult cr = sweepWorld(*world_, eye, to, z0, z0);
+            crossClear = !(cr.startsolid || cr.hit);
+        }
+        const bool aimed =
+            crossClear && std::fabs(dyaw) < tol && std::fabs(dpitch) < tol * 1.5f;
         if (gun && aimed && now >= shootAt_ && !arsenal.reloading()) {
             const bool automatic = cs::def(cur).automatic;
             const bool sniper = cur == cs::Id::AWP || cur == cs::Id::Scout ||
