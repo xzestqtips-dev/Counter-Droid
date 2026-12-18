@@ -304,6 +304,7 @@ void drawDecals(const Camera& cam, Framebuffer& fb, const float f[3], const floa
 void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float r[3],
                const float u[3], float F, const std::vector<puff::Instance>& list,
                const puff::Sprites& sp) {
+    std::vector<int> tuTab;
     for (const puff::Instance& p : list) {
         const spr::Sprite& s = sp.s[unsigned(p.variant) % puff::kVariants];
         const int n = puff::frameOf(p, int(s.frames.size()));
@@ -328,42 +329,59 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                   x1 = std::min(fb.w, int(std::ceil(left + fr.w * k - 0.5f)));
         const int y0 = std::max(0, int(std::ceil(top - 0.5f))),
                   y1 = std::min(fb.h, int(std::ceil(top + fr.h * k - 0.5f)));
+        if (x1 <= x0 || y1 <= y0) {
+            continue;
+        }
+        // Texel column per screen column: computed once per puff, not once per pixel.
+        tuTab.resize(size_t(x1 - x0));
+        for (int x = x0; x < x1; ++x) {
+            tuTab[size_t(x - x0)] = std::min(fr.w - 1, std::max(0, int((x + 0.5f - left) / k)));
+        }
+        // Mode is constant for a puff, so it is resolved here and not in the pixel loop.
+        const int mode = (p.dark && s.texFormat == spr::INDEXALPHA) ? 1 : p.dark ? 2 : 0;
+        const int fk = int(unsigned(p.fire) % unsigned(puff::kFireKinds));
+        const float gn = puff::kFireGain[fk] * 256.f;
+        const float gr = gn * puff::kFireTint[fk][0], gg = gn * puff::kFireTint[fk][1],
+                    gb = gn * puff::kFireTint[fk][2];
+        const int tr = int(puff::kDarkTint[0] * 255), tg = int(puff::kDarkTint[1] * 255),
+                  tb = int(puff::kDarkTint[2] * 255);
         for (int y = y0; y < y1; ++y) {
             const int tv = std::min(fr.h - 1, std::max(0, int((y + 0.5f - top) / k)));
+            const uint8_t* trow = &fr.rgba[size_t(tv) * fr.w * 4];
+            uint32_t* prow = &fb.px[size_t(y) * fb.w];
+            const float* zrow = &fb.invz[size_t(y) * fb.w];
             for (int x = x0; x < x1; ++x) {
-                const size_t i = size_t(y) * fb.w + x;
-                if (fb.invz[i] > iz) {
+                if (zrow[x] > iz) {
                     continue;
                 }
-                const int tu = std::min(fr.w - 1, std::max(0, int((x + 0.5f - left) / k)));
-                const uint8_t* t = &fr.rgba[(size_t(tv) * fr.w + tu) * 4];
-                const uint32_t c = fb.px[i];
-                if (p.dark && s.texFormat == spr::INDEXALPHA) {
+                const uint8_t* t = trow + size_t(tuTab[size_t(x - x0)]) * 4;
+                const uint32_t c = prow[x];
+                if (mode == 1) {
                     const int a = std::min(255, int(t[3] * puff::kSmokeAlpha));
-                    fb.px[i] = pack(
+                    if (!a) {
+                        continue;
+                    }
+                    prow[x] = pack(
                         (int(c & 255) * (255 - a) + int(t[0] * puff::kSmokeShade[0]) * a) / 255,
                         (int((c >> 8) & 255) * (255 - a) + int(t[1] * puff::kSmokeShade[1]) * a) / 255,
                         (int((c >> 16) & 255) * (255 - a) + int(t[2] * puff::kSmokeShade[2]) * a) / 255);
-                    continue;
-                }
-                if (p.dark) {
+                } else if (mode == 2) {
                     const int a =
                         std::min(255, int(std::max({t[0], t[1], t[2]}) * puff::kDarkGain));
-                    const int tr = int(puff::kDarkTint[0] * 255),
-                              tg = int(puff::kDarkTint[1] * 255),
-                              tb = int(puff::kDarkTint[2] * 255);
-                    fb.px[i] = pack((int(c & 255) * (255 - a) + tr * a) / 255,
-                                    (int((c >> 8) & 255) * (255 - a) + tg * a) / 255,
-                                    (int((c >> 16) & 255) * (255 - a) + tb * a) / 255);
-                    continue;
+                    if (!a) {
+                        continue;
+                    }
+                    prow[x] = pack((int(c & 255) * (255 - a) + tr * a) / 255,
+                                   (int((c >> 8) & 255) * (255 - a) + tg * a) / 255,
+                                   (int((c >> 16) & 255) * (255 - a) + tb * a) / 255);
+                } else {
+                    if (!(t[0] | t[1] | t[2])) {
+                        continue;
+                    }
+                    prow[x] = pack(std::min(255, int(c & 255) + int(t[0] * gr) / 256),
+                                   std::min(255, int((c >> 8) & 255) + int(t[1] * gg) / 256),
+                                   std::min(255, int((c >> 16) & 255) + int(t[2] * gb) / 256));
                 }
-                const int fk = int(unsigned(p.fire) % unsigned(puff::kFireKinds));
-                const float gn = puff::kFireGain[fk] * 256.f;
-                const float gr = gn * puff::kFireTint[fk][0], gg = gn * puff::kFireTint[fk][1],
-                            gb = gn * puff::kFireTint[fk][2];
-                fb.px[i] = pack(std::min(255, int(c & 255) + int(t[0] * gr) / 256),
-                                std::min(255, int((c >> 8) & 255) + int(t[1] * gg) / 256),
-                                std::min(255, int((c >> 16) & 255) + int(t[2] * gb) / 256));
             }
         }
     }

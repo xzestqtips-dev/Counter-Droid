@@ -1358,7 +1358,12 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             bool alpha = false;
         };
 
-        std::vector<Q> qs[puff::kFireKinds], dk;
+        // Kept between frames so the buffers stop reallocating every frame.
+        static std::vector<Q> qs[puff::kFireKinds], dk;
+        for (std::vector<Q>& q : qs) {
+            q.clear();
+        }
+        dk.clear();
         qs[0].reserve(puffs->size());
         for (const puff::Instance& p : *puffs) {
             const int var = int(unsigned(p.variant) % puff::kVariants);
