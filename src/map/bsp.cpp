@@ -1,4 +1,5 @@
 // GoldSrc BSP v30 loader: geometry, textures (embedded or WAD3), spawns, ladders, water and the compiled lightmaps.
+#include <cstdlib>
 #include "map/bsp.h"
 #include <algorithm>
 #include <cctype>
@@ -339,6 +340,8 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
         return true;
     }
     out.light.assign(size_t(luxels) * 3, 128);
+    const char* lmEnv = std::getenv("CS16_BSPLM");
+    const float bspLmExp = lmEnv && *lmEnv ? std::max(0.3f, std::min(2.f, float(std::atof(lmEnv)))) : 1.0f;
     for (size_t i = 0; i < out.tris.size(); ++i) {
         const TriLM& fr = out.frames[i];
         const Src& s = src[i];
@@ -365,7 +368,7 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
                 for (int side = 0; side < 2; ++side) {
                     const size_t at = (size_t(fr.off) + size_t(side * fr.w * fr.h + j * fr.w + x)) * 3;
                     for (int c = 0; c < 3; ++c) { // gentle brightening, close to GoldSrc's gamma
-                        out.light[at + size_t(c)] = uint8_t(255.f * std::pow(rgb[c] / 255.f, 0.8f) + 0.5f);
+                        out.light[at + size_t(c)] = uint8_t(255.f * std::pow(rgb[c] / 255.f, bspLmExp) + 0.5f);
                     }
                 }
             }

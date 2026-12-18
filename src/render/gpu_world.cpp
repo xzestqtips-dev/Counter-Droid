@@ -126,7 +126,12 @@ void main() {
     vUv = aUv; vWp = wp; vNw = n;
     if ((uFlags & 2) != 0) vUv = vec2(dot(n, uCamR) + 1.0, dot(n, uCamU) + 1.0) * 0.5;   // NF_CHROME
     vec3 k = uLight;
-    if (uLambert != 0) k = min(vec3(1.0), uLight * (0.55 + 0.45 * max(0.0, dot(n, uL))));
+    if (uLambert != 0) {
+        float b = max(uLight.r, max(uLight.g, uLight.b));
+        float a = min(b, 0.5), sh = min(b, 0.75 - a);
+        float lc = max(0.0, (min(-n.z, 1.0) + 0.5) / 1.5);
+        k = min(vec3(1.0), uLight * ((a + sh * (1.0 - lc)) / max(a + sh, 0.01)));
+    }
     if (uDl.w > 0.0) {                                   // muzzle-flash dlight
         vec3 dv = uDl.xyz - wp; float dd = length(dv);
         k += uDlCol * (max(0.0, 1.0 - dd / uDl.w) * (0.35 + 0.65 * max(0.0, dot(n, dv / max(dd, 0.001)))));
