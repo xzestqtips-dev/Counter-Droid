@@ -52,7 +52,12 @@ android {
         into stagedAssets
     }
     sourceSets.main {
-        assets.srcDir(stageAssets)
+        assets.srcDir(stagedAssets)
+    }
+    tasks.configureEach { t ->
+        if (t.name.startsWith('merge') && t.name.endsWith('Assets')) {
+            t.dependsOn(stageAssets)
+        }
     }
     androidResources {
         noCompress += ['pak']   // already zstd-compressed: store as is, so the game can read it straight from the APK
