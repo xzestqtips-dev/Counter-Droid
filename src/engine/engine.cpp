@@ -2446,7 +2446,7 @@ void Engine::frame() {
                 mates.push_back({b->origin[0], b->origin[1]});
             }
         }
-        radar_.draw(renderer_, w, h, curMap_, p.origin[0], p.origin[1], p.yaw, game_.isCT(), mates);
+        radar_.draw(renderer_, w, h, curMap_, p.origin[0], p.origin[1], p.yaw, game_.isCT(), mates, sx);
     }
     pain_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
     if (inGame_ && !showMenu_) {
