@@ -2080,7 +2080,12 @@ void Engine::frame() {
         w = outW_;
         h = outH_;
     }
-    if (inGame_ && !showMenu_) {
+    // The text labels are drawn after the viewmodel (below) so the weapon never covers them.
+    auto drawLabels = [&]() {
+    if (!(inGame_ && !showMenu_)) {
+        return;
+    }
+    {
         const float hx =
             settings_.aspect == 0 && settings_.stretch ? float(w) / (float(h) * 4.f / 3.f) : 1.f;
         SDL_SetRenderScale(renderer_, 2.f * hx, 2.f);
@@ -2266,6 +2271,7 @@ void Engine::frame() {
         }
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     }
+    };
     {
         float tgt[3] = {1.f, 1.f, 1.f},
               eye[3] = {p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()};
@@ -2308,6 +2314,7 @@ void Engine::frame() {
         viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(),
                         vmLight_);
     }
+    drawLabels();
     if (inGame_ && !showMenu_ && game_.waterLevel() >= 3) {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 20, 60, 110, 110);
