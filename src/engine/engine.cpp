@@ -2414,8 +2414,6 @@ void Engine::frame() {
             SDL_RenderFillRect(renderer_, &full);
         }
     }
-    red_.track(game_.health());
-    red_.draw(renderer_, w, h, float(dt > 0.25 ? 0.25 : dt));
     if (inGame_ && game_.dead() && !showMenu_) {
         drawSpectatorUi(w, h);
     }
