@@ -1564,6 +1564,8 @@ void Engine::frame() {
         touch_.setScreen(sw, sh);
     }
     while (accum_ >= kTick) {
+        prevP_ = game_.player();
+        prevPValid_ = true;
         float dyaw, dpitch;
         touch_.takeLook(dyaw, dpitch, float(kTick));
         input_.addLook(dyaw, dpitch);
@@ -1572,6 +1574,22 @@ void Engine::frame() {
         touch_.merge(cmd);
         game_.tick(cmd, float(kTick));
         accum_ -= kTick;
+    }
+    {
+        viewP_ = game_.player();
+        const float a = float(std::clamp(accum_ / kTick, 0.0, 1.0));
+        const float dx = viewP_.origin[0] - prevP_.origin[0], dy = viewP_.origin[1] - prevP_.origin[1],
+                    dz = viewP_.origin[2] - prevP_.origin[2];
+        // Teleports (spawn, round restart) and death are not blended.
+        if (prevPValid_ && inGame_ && !game_.dead() && dx * dx + dy * dy + dz * dz < 64.f * 64.f) {
+            viewP_.origin[0] = prevP_.origin[0] + dx * a;
+            viewP_.origin[1] = prevP_.origin[1] + dy * a;
+            viewP_.origin[2] = prevP_.origin[2] + dz * a;
+            float dyaw = std::fmod(viewP_.yaw - prevP_.yaw, 360.f);
+            dyaw = dyaw > 180.f ? dyaw - 360.f : dyaw < -180.f ? dyaw + 360.f : dyaw;
+            viewP_.yaw = prevP_.yaw + dyaw * a;
+            viewP_.pitch = prevP_.pitch + (viewP_.pitch - prevP_.pitch) * a;
+        }
     }
     chat_.update(float(dt > 0.25 ? 0.25 : dt));
     netSync(float(dt > 0.25 ? 0.25 : dt));
@@ -1797,7 +1815,7 @@ void Engine::frame() {
     SDL_RenderClear(renderer_);
     int w, h;
     SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
-    const PlayerState& p = game_.player();
+    const PlayerState& p = inGame_ ? viewP_ : game_.player();
     outW_ = 0;
     if (game_.map()) {
         drawWorld(w, h);
@@ -2233,7 +2251,7 @@ void Engine::drawWorld(int w, int h) {
     }
     gpu_.setOutputOrigin(ox, oy);
     outX_ = ox, outY_ = oy, outW_ = ow, outH_ = oh;
-    const PlayerState& p = game_.player();
+    const PlayerState& p = inGame_ ? viewP_ : game_.player();
     const cs::Vec3 punch = game_.viewPunch();
     wr::Camera cam{{p.origin[0], p.origin[1], p.origin[2] + game_.viewHeight()},
                    (showMenu_ && !inGame_) ? 0.f : p.pitch + punch.x,

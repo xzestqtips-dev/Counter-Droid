@@ -197,6 +197,10 @@ private:
     double viewClock_ = 0.0;
     float frameDt_ = 0.f;
     double accum_ = 0;
+    // The game ticks at a fixed 100 Hz but frames do not line up with it (60 Hz: 1, 2, 1, 2 ticks per frame), so drawing
+    // the newest tick state judders. The camera / gun use this copy, blended between the last two ticks by accum_ / kTick.
+    PlayerState prevP_, viewP_;
+    bool prevPValid_ = false;
     int dmgSum_ = 0;
     float dmgT_ = 0.f;
 
