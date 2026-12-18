@@ -2776,6 +2776,30 @@ void Game::beginRound() {
     if (cfg_.mode == gm::Mode::LastManStanding) {
         lmsAlivePrev_ = lmsAlive();
     }
+    // A rich teammate bot buys a rifle for you when you are broke and have no primary weapon.
+    if (classic() && round_ >= 2 && netRole_ == 0 && !dead_ && joinWait_ <= 0.f &&
+        arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None) {
+        const cs::Id gift = ct_ ? cs::Id::M4A1 : cs::Id::AK47;
+        const int price = cs::def(gift).price;
+        bot::Bot* donor = nullptr;
+        for (const auto& bp : bots_.bots()) {
+            bot::Bot& b = *bp;
+            if (b.alive && !b.remote && b.ct == ct_ && b.eco.money() >= price + 1000 &&
+                (!donor || b.eco.money() > donor->eco.money())) {
+                donor = &b;
+            }
+        }
+        if (donor && eco_.money() < price) {
+            donor->eco.add(-price);
+            const float yr = player_.yaw * 0.0174533f;
+            float pos[3] = {player_.origin[0] + std::cos(yr) * 40.f,
+                            player_.origin[1] + std::sin(yr) * 40.f, player_.origin[2] + 20.f};
+            const float vel[3] = {0.f, 0.f, 0.f};
+            spawnDrop(gift, cs::def(gift).clip, cs::def(gift).reserveMax, pos, vel, player_.yaw,
+                      0.5f);
+            notices_.push_back(donor->name + " bought you a rifle.");
+        }
+    }
     resetBomb();
 }
 

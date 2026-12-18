@@ -2,9 +2,11 @@
 #include <enet/enet.h>
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -210,6 +212,11 @@ struct Net::Impl {
     SOCKET ssock = kBadSock;
     bool enetUp = false;
     std::map<int, Dedup> dedup;
+    struct Vote {
+        int target = -1;
+        unsigned end = 0;
+        std::set<int> yes, no;
+    } vote;
 };
 
 Net::Net() : p_(new Impl) {
@@ -642,6 +649,9 @@ void Net::update() {
     if (!p_->host) {
         return;
     }
+    if (mode_ == Mode::Host) {
+        voteTick();
+    }
     ENetEvent ev;
     while (enet_host_service(p_->host, &ev, 0) > 0) {
         switch (ev.type) {
@@ -713,11 +723,7 @@ void Net::update() {
                         }
                     } else if (pl) {
                         if (d[0] == kChatUp && !body.empty() && body.size() <= 100) {
-                            const bool dead = pl->hasState && !(pl->st.flags & State::kAlive);
-                            const std::string line =
-                                std::string(dead ? "*DEAD* " : "") + pl->name + " : " + body;
-                            chat_.push_back(line);
-                            toClients(p_->host, players_, kChatDown, line, true);
+                            hostChat(pl->id, body);
                         } else if (d[0] == kInfo) {
                             const std::vector<std::string> f = split(body, '|');
                             if (f.size() == 3) {
@@ -1016,16 +1022,143 @@ void Net::update() {
     enet_host_flush(p_->host);
 }
 
+static void toTeam(ENetHost* host, const std::vector<Net::Player>& players, bool ct,
+                   const std::string& body) {
+    for (const auto& p : players) {
+        if (p.id == 0 || p.ct != ct) {
+            continue;
+        }
+        if (ENetPeer* pr = peerOf(host, players, p.id)) {
+            sendTo(pr, kChatDown, body, true);
+        }
+    }
+}
+
+void Net::sysLine(const std::string& text) {
+    chat_.push_back(text);
+    toClients(p_->host, players_, kChatDown, text, true);
+}
+
+// Host only: routes one chat line. "/t text" is team chat, "/votekick name", "/yes" and "/no" are votes.
+void Net::hostChat(int fromId, const std::string& body) {
+    Player* pl = findPlayer(players_, fromId);
+    if (!pl || body.empty()) {
+        return;
+    }
+    const bool dead = fromId == 0 ? (hasLocal_ && !(local_.flags & State::kAlive))
+                                  : (pl->hasState && !(pl->st.flags & State::kAlive));
+    const std::string tag = dead ? "*DEAD* " : "";
+    auto reply = [&](const std::string& msg) { // private note to whoever typed the command
+        if (fromId == 0) {
+            chat_.push_back(msg);
+        } else if (ENetPeer* pr = peerOf(p_->host, players_, fromId)) {
+            sendTo(pr, kChatDown, msg, true);
+        }
+    };
+    auto lower = [](std::string x) {
+        for (char& c : x) {
+            c = char(std::tolower((unsigned char)c));
+        }
+        return x;
+    };
+    if (body.rfind("/t ", 0) == 0 && body.size() > 3) {
+        const std::string line = tag + "(" + (pl->ct ? "Counter-Terrorist" : "Terrorist") + ") " +
+                                 pl->name + " : " + body.substr(3);
+        if (findPlayer(players_, 0) && findPlayer(players_, 0)->ct == pl->ct) {
+            chat_.push_back(line);
+        }
+        toTeam(p_->host, players_, pl->ct, line);
+        return;
+    }
+    if (body.rfind("/votekick ", 0) == 0) {
+        auto& v = p_->vote;
+        if (v.target >= 0) {
+            reply("A vote is already running.");
+            return;
+        }
+        const std::string want = lower(body.substr(10));
+        int target = -1;
+        for (const auto& q : players_) {
+            if (lower(q.name) == want) {
+                target = q.id;
+            }
+        }
+        if (target < 0 || target == 0 || target == fromId) {
+            const std::string msg = target == 0 ? "You cannot vote to kick the host."
+                                                : "No such player (or that is you).";
+            reply(msg);
+            return;
+        }
+        v.target = target;
+        v.end = (unsigned)SDL_GetTicks() + 30000u;
+        v.yes = {fromId};
+        v.no.clear();
+        sysLine(pl->name + " called a vote to kick " + findPlayer(players_, target)->name +
+                ". Type /yes or /no (30 seconds).");
+        voteCheck();
+        return;
+    }
+    if (body == "/yes" || body == "/no") {
+        auto& v = p_->vote;
+        if (v.target < 0 || fromId == v.target) {
+            return;
+        }
+        (body == "/yes" ? v.yes : v.no).insert(fromId);
+        (body == "/yes" ? v.no : v.yes).erase(fromId);
+        voteCheck();
+        return;
+    }
+    const std::string line = tag + pl->name + " : " + body;
+    chat_.push_back(line);
+    toClients(p_->host, players_, kChatDown, line, true);
+}
+
+// Strict majority of everyone except the target passes; half or more voting no fails.
+void Net::voteCheck() {
+    auto& v = p_->vote;
+    if (v.target < 0) {
+        return;
+    }
+    Player* t = findPlayer(players_, v.target);
+    if (!t) {
+        v = Impl::Vote();
+        return;
+    }
+    const int eligible = int(players_.size()) - 1;
+    if (int(v.yes.size()) * 2 > eligible) {
+        const std::string nm = t->name;
+        const int id = t->id;
+        v = Impl::Vote();
+        sysLine("Vote passed: " + nm + " was kicked.");
+        if (ENetPeer* pr = peerOf(p_->host, players_, id)) {
+            enet_peer_disconnect(pr, 1);
+        }
+    } else if (int(v.no.size()) * 2 >= eligible) {
+        v = Impl::Vote();
+        sysLine("Vote failed.");
+    }
+}
+
+void Net::voteTick() {
+    auto& v = p_->vote;
+    if (v.target < 0) {
+        return;
+    }
+    if (!findPlayer(players_, v.target)) {
+        v = Impl::Vote();
+    } else if ((int)((unsigned)SDL_GetTicks() - v.end) >= 0) {
+        v = Impl::Vote();
+        sysLine("Vote failed (time ran out).");
+    }
+}
+
 void Net::sendChat(const std::string& text) {
     if (text.empty() || !p_->host) {
         return;
     }
     const std::string t = clean(text).substr(0, 100);
     if (mode_ == Mode::Host) {
-        const bool dead = hasLocal_ && !(local_.flags & State::kAlive);
-        const std::string line = std::string(dead ? "*DEAD* " : "") + name_ + " : " + t;
-        chat_.push_back(line);
-        toClients(p_->host, players_, kChatDown, line, true);
+        hostChat(0, t);
     } else if (mode_ == Mode::Client && connected_) {
         sendTo(p_->server, kChatUp, t);
     }

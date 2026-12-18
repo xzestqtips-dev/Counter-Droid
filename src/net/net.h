@@ -195,5 +195,9 @@ private:
     bool hasLocal_ = false;
     unsigned lastSend_ = 0;
     void sendRoster();
+    void hostChat(int fromId, const std::string& body);
+    void sysLine(const std::string& text);
+    void voteCheck();
+    void voteTick();
     void discoveryPoll();
 };

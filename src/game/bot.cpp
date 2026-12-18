@@ -287,6 +287,9 @@ void Bot::buyGear() {
     const eco::Team team = ct ? eco::Team::CT : eco::Team::T;
     const int money = eco.money();
     const bool pro = skill <= 1 || skill == 5;
+    // Eco round: with not quite enough for a rifle, half of the bots save and play the pistol so the
+    // next round's loss bonus can buy a full set.
+    const bool save = money >= 1500 && money < 2700 && rnd() % 100u < 45u;
     std::vector<cs::Id> prefs;
     if (money >= 5400 && pro && rnd() % 4u == 0) {
         prefs.push_back(cs::Id::AWP);
@@ -294,7 +297,9 @@ void Bot::buyGear() {
     if (money >= 3500 && rnd() % 3u == 0) {
         prefs.push_back(ct ? cs::Id::AUG : cs::Id::SG552);
     }
-    if (money >= 2000) {
+    if (save) {
+        // nothing: keep the money
+    } else if (money >= 2000) {
         if (ct) {
             prefs.push_back(cs::Id::M4A1);
             prefs.push_back(cs::Id::Famas);
@@ -315,15 +320,20 @@ void Bot::buyGear() {
             break;
         }
     }
-    if (arsenal.inSlot(cs::Slot::Primary) == cs::Id::None && money >= 1300 && money < 2000) {
+    if (!save && arsenal.inSlot(cs::Slot::Primary) == cs::Id::None && money >= 1300 && money < 2000) {
         eco.buyWeapon(arsenal, team,
                       (pro || rnd() % 2u) ? cs::Id::Deagle
                                           : (ct ? cs::Id::FiveSeven : cs::Id::P228));
     }
-    if (eco.money() >= eco::itemPrice(eco::Item::VestHelm, false)) {
+    if (save) {
+        // saving: no armor either
+    } else if (eco.money() >= eco::itemPrice(eco::Item::VestHelm, false)) {
         eco.buyItem(eco::Item::VestHelm, team);
     } else if (eco.money() >= eco::itemPrice(eco::Item::Vest, false)) {
         eco.buyItem(eco::Item::Vest, team);
+    }
+    if (ct && !save && eco.money() >= eco::itemPrice(eco::Item::Defuser, false)) {
+        eco.buyItem(eco::Item::Defuser, team); // CT bots defuse in half the time with a kit
     }
     const cs::Id prim = arsenal.inSlot(cs::Slot::Primary), pist = arsenal.inSlot(cs::Slot::Pistol);
     arsenal.select(prim != cs::Id::None
