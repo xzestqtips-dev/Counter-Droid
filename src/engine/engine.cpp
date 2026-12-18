@@ -1565,6 +1565,7 @@ void Engine::frame() {
         float dyaw, dpitch;
         touch_.takeLook(dyaw, dpitch, float(kTick));
         input_.addLook(dyaw, dpitch);
+        input_.setZoomFov(game_.arsenal().fov());
         UserCmd cmd = input_.sample(float(kTick));
         touch_.merge(cmd);
         game_.tick(cmd, float(kTick));

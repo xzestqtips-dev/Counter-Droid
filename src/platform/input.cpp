@@ -122,8 +122,8 @@ UserCmd Input::sample(float dt) {
         dyaw_ -= rx * mag * 220.f * dt;
         dpitch_ += ry * mag * 140.f * dt;
     }
-    yaw_ += dyaw_;
-    pitch_ = std::clamp(pitch_ + dpitch_, -89.f, 89.f);
+    yaw_ += dyaw_ * lookScale_;
+    pitch_ = std::clamp(pitch_ + dpitch_ * lookScale_, -89.f, 89.f);
     dyaw_ = dpitch_ = 0;
     UserCmd c;
     c.forwardmove = (held(0) ? 1.f : 0.f) - (held(1) ? 1.f : 0.f);

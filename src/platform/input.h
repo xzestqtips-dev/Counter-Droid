@@ -27,6 +27,12 @@ public:
         dpitch_ += dpitch * touchSens_ * (invertY_ ? -1.f : 1.f);
     }
 
+    // CS 1.6: look speed scales with the zoom, sens * (fov / 90) * zoom_sensitivity_ratio (1.2).
+    void setZoomFov(int fov) {
+        constexpr float kZoomSensitivityRatio = 1.2f;
+        lookScale_ = (fov > 0 && fov < 90) ? float(fov) / 90.f * kZoomSensitivityRatio : 1.f;
+    }
+
     void setLookOptions(float mouseSens, float touchSens, bool invertY) {
         mouseSens_ = mouseSens;
         touchSens_ = touchSens;
@@ -89,7 +95,7 @@ private:
         return false;
     }
 
-    float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0;
+    float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0, lookScale_ = 1.f;
     bool fire_ = false;
     float mouseSens_ = 1.f, touchSens_ = 1.f;
     bool invertY_ = false;
