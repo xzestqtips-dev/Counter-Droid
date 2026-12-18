@@ -6,7 +6,7 @@
 namespace gm {
 
 enum class Mode { Classic = 0, Deathmatch = 1, TeamDeathmatch = 2, LastManStanding = 3, Vip = 4 };
-constexpr int kNumModes = 2;
+constexpr int kNumModes = 1;
 
 inline Mode modeFromIndex(int i) {
     return i >= 0 && i < kNumModes ? Mode(i) : Mode::Classic;
