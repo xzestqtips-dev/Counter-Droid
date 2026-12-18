@@ -48,8 +48,6 @@ android {
         assets.srcDirs = ['../../assets']
     }
     androidResources {
-        // with maps.pak present, leave the loose maps folder out of the APK
-        if (havePak) ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!maps'
         noCompress += ['pak']   // already zstd-compressed: store as is, so the game can read it straight from the APK
     }
     lint { abortOnError = false }
