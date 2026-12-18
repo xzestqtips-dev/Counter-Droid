@@ -131,7 +131,7 @@ constexpr double kNadePinTime = 0.8;
 constexpr double kNadeThrowWait = 0.6;
 
 inline double nadeFuse(Id id) {
-    return id == Id::HEGrenade ? 2.0 : 1.5;
+    return 1.5;
 }
 
 struct ThrowEvent {

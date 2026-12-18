@@ -17,8 +17,8 @@ constexpr float kRestSpeed = 10.f;
 constexpr float kStepMs = 5.f;
 constexpr int kMaxNades = 16;
 
-constexpr float kBlastDamage = 150.f;
-constexpr float kBlastRadius = 500.f;
+constexpr float kBlastDamage = 100.f;
+constexpr float kBlastRadius = 350.f;
 constexpr float kKnockScale = 1.0f;
 constexpr float kKnockMax = 1500.f;
 constexpr double kMirrorGrace = 2.0;
