@@ -36,6 +36,7 @@ public:
     void unload();
     bool leftHand = false;
     float stretchX = 1.f;
+    float bob = 0.f; // CS 1.6 view bob (viewcalc), set every frame by the engine
 
     void setGpu(gw::GpuWorld* g) { gpu_ = g; }
 

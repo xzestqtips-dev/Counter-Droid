@@ -288,18 +288,13 @@ int main() {
         s.cmd.duck = true;
         s.run(1.0f);
         s.cmd.duck = false;
-        float real = 53.f, cam[3];
+        // Game::viewHeight() is the real eye (shots / traces use it); the smooth rise on screen is the client view's
+        // stair smoothing (viewcalc, see view_test), not a game-side offset.
+        float real = 53.f, eye;
         s.g.tick(s.cmd, DT);
-        cam[0] = s.p().origin[2] + s.g.viewHeight();
-        s.run(0.04f);
-        cam[1] = s.p().origin[2] + s.g.viewHeight();
-        s.run(0.07f);
-        cam[2] = s.p().origin[2] + s.g.viewHeight();
-        CHECK(cam[0] < 35.f && cam[1] > cam[0] && cam[1] < real - 1.f &&
-                  std::fabs(cam[2] - real) < 0.1f && std::fabs(s.p().origin[2] - 36.f) < 0.5f,
-              "stand-up camera eases over 0.1 s: eye %.1f -> %.1f -> %.1f (real 53), hull snaps "
-              "immediately",
-              cam[0], cam[1], cam[2]);
+        eye = s.p().origin[2] + s.g.viewHeight();
+        CHECK(std::fabs(eye - real) < 0.1f && std::fabs(s.p().origin[2] - 36.f) < 0.5f,
+              "stand-up: real eye %.1f (expect 53), hull snaps immediately", eye);
     }
     {
         Sim s(0, 0, 36.1f);

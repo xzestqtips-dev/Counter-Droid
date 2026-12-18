@@ -48,11 +48,10 @@ public:
 
     const map::Map* map() const { return hasMap_ ? &map_ : nullptr; }
 
-    float viewHeight() const { return pm_.viewHeight() + eyeOffset_; }
+    float viewHeight() const { return pm_.viewHeight(); }
 
     int waterLevel() const { return pm_.waterLevel(); }
 
-    static constexpr float kStandEase = 0.1f;
     void respawn(bool ct);
 
     bool takeSpawnYaw(float& yaw) {
@@ -781,6 +780,4 @@ private:
     void giveDefaultPistol();
     double time_ = 0, playerShotAt_ = -100;
     double radioAt_[2] = {-100, -100};
-    float eyeOffset_ = 0, eyeStart_ = 0, eyeT_ = 0, lastEyeZ_ = 0;
-    bool wasDucking_ = false;
 };
