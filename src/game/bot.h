@@ -291,7 +291,8 @@ private:
 
     std::vector<std::string> radio_;
     double radioAt_ = -100, zoomAt_ = 0, duckRollAt_ = 0, retreatUntil_ = 0;
-    bool camper_ = false, duckShoot_ = false;
+    bool camper_ = false, duckShoot_ = false, strafeOn_ = false, hideTried_ = false;
+    bool hideSpot();
     float hurtFrom_[3] = {0, 0, 0};
     double hurtAt_ = -100;
 

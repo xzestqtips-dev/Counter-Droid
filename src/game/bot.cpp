@@ -638,6 +638,42 @@ bool Bot::newGoalTo(int node) {
     return true;
 }
 
+bool Bot::hideSpot() {
+    if (!nav_ || !nav_->ready()) {
+        return false;
+    }
+    const std::vector<int>& sp = nav_->spots();
+    const std::vector<uint8_t>& sf = nav_->spotFlags();
+    if (sp.empty() || sf.size() != sp.size()) {
+        return false;
+    }
+    const float myD = std::hypot(lastSeen_[0] - origin[0], lastSeen_[1] - origin[1]);
+    int best = -1;
+    float bestD = 1e9f;
+    for (size_t i = 0; i < sp.size(); ++i) {
+        if (!(sf[i] & nav::kSpotCover)) {
+            continue;
+        }
+        const float* a = nav_->node(sp[i]).p;
+        const float d = std::hypot(a[0] - origin[0], a[1] - origin[1]);
+        if (d < 120.f || d > 700.f || d >= bestD) {
+            continue;
+        }
+        // Only hide somewhere further from the enemy than we are now.
+        if (std::hypot(lastSeen_[0] - a[0], lastSeen_[1] - a[1]) <= myD) {
+            continue;
+        }
+        best = sp[int(i)];
+        bestD = d;
+    }
+    if (best < 0 || !newGoalTo(best)) {
+        return false;
+    }
+    spotGoal_ = true;
+    chasing_ = true;
+    return true;
+}
+
 bool Bot::newGoal() {
     spotGoal_ = false;
     ambush_ = false;
@@ -1073,12 +1109,16 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         if (health < 35 && dist < 800.f) {
             c.forwardmove = -1.f;
             retreatUntil_ = now + 3.0;
+            hideTried_ = false;
         } else if (duckShoot_ && !sniperGun) {
             c.duck = true;
         }
         if (now >= strafeUntil_) {
             strafeUntil_ = now + 0.5 + 1.0 * double(rnd() & 0xFF) / 255.0;
             strafeDir_ = (rnd() & 1u) ? 1.f : -1.f;
+            static const unsigned kStrafeChance[kNumSkills] = {100, 100, 60, 45, 30, 100};
+            strafeOn_ = sk.canCircleStrafe ||
+                        rnd() % 100u < kStrafeChance[std::clamp(skill, 0, kNumSkills - 1)];
             const float hmn[3] = {-16, -16, -36}, hmx[3] = {16, 16, 36},
                         rx = std::sin(yaw * 0.01745329f), ry = -std::cos(yaw * 0.01745329f);
             for (int tries = 0; tries < 2; ++tries) {
@@ -1093,7 +1133,7 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
                 }
             }
         }
-        const float side = sk.canCircleStrafe && now > shootAt_ + 0.3 && !still ? strafeDir_ : 0.f;
+        const float side = strafeOn_ && now > shootAt_ + 0.3 && !still ? strafeDir_ : 0.f;
         strafe_ += std::clamp(side - strafe_, -kStrafeRate * dt, kStrafeRate * dt);
         c.sidemove = strafe_;
         return c;
@@ -1144,6 +1184,13 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
     }
     if (combat_ && wander_ && now - lastSeenT_ > 2.0) {
         listen(now, others);
+    }
+    if (health < 50 && now < retreatUntil_ && !hideTried_) {
+        hideTried_ = true;
+        if (hideSpot()) {
+            retreatUntil_ = 0;
+            holdUntil_ = 0;
+        }
     }
     if (health < 50 && now < retreatUntil_) {
         c.duck = true;
@@ -1223,9 +1270,17 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
 
     if (!ordered && combat_ && !chasing_ && now - lastSeenT_ < 6.0 && lastSeenT_ > 0) {
         chasing_ = true;
-        const int n = nav_->nearest(lastSeen_, 200.f);
-        if (n >= 0 && crowd(lastSeen_, 250.f) < 2) {
-            newGoalTo(n);
+        if (camper_ || health < 60 || rnd() % 3u == 0) {
+            // Hold the angle and wait for the enemy to come out instead of walking into them.
+            holdYaw_ = std::atan2(lastSeen_[1] - origin[1], lastSeen_[0] - origin[0]) * 57.29578f;
+            ambush_ = true;
+            path_.clear();
+            holdUntil_ = now + 3.0 + double(rnd() % 400u) / 100.0;
+        } else {
+            const int n = nav_->nearest(lastSeen_, 200.f);
+            if (n >= 0 && crowd(lastSeen_, 250.f) < 2) {
+                newGoalTo(n);
+            }
         }
     }
 
