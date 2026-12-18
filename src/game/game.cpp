@@ -2220,6 +2220,16 @@ void Game::netNadeIn(int actor, const NetNade& n, float delaySec) {
     }
 }
 
+void Game::emitNoise(const float pos[3], float radius, int actor) {
+    int srcCt = -1;
+    if (actor == kActorPlayer) {
+        srcCt = ct_ ? 1 : 0;
+    } else if (const bot::Bot* sb = bots_.byId(actor)) {
+        srcCt = sb->ct ? 1 : 0;
+    }
+    bots_.broadcastNoise(pos, radius, srcCt, actor, time_);
+}
+
 void Game::explodeNade(const nade::Blast& b) {
     auto unit = [this]() {
         nadeRng_ ^= nadeRng_ << 13;
@@ -2234,6 +2244,8 @@ void Game::explodeNade(const nade::Blast& b) {
                 ? (sndNext() & 1u ? "weapons/flashbang-1.wav" : "weapons/flashbang-2.wav")
                 : (sndNext() & 1u ? "weapons/hegrenade-1.wav" : "weapons/hegrenade-2.wav");
         queueWorldSound(n, b.pos, 1.f, 0.4f, 1.f, false);
+        emitNoise(b.pos, b.id == cs::Id::Smoke ? 600.f : b.id == cs::Id::Flashbang ? 900.f : 1600.f,
+                  b.owner);
     }
     if (b.id == cs::Id::Smoke) {
         smoke_.add(b.pos, time_, b.owner);

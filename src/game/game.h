@@ -667,6 +667,7 @@ private:
     void respawnPlayer(bool bonus = true);
     float joinWait_ = 0.f;
     void bots_afterTick(float dt);
+    void emitNoise(const float pos[3], float radius, int actor);
     static int hitgroupAt(float zFrac);
     void addImpactDecal(const cs::Vec3& from, const cs::Vec3& to, const cs::TraceHit& hit);
 

@@ -301,6 +301,12 @@ private:
     double hearAt_ = 0;
     bool sniperRifle() const;
     bool listen(double now, const std::vector<Contact>& others);
+
+public:
+    // A world sound (explosion, bomb) reached this bot. srcCt: 1 = CT, 0 = T, -1 = everyone.
+    void hearNoise(const float pos[3], float radius, int srcCt, int srcId, double now);
+
+private:
     void say(double now, const char* text, double cooldown = 5.0);
     const Contact* findEnemy(double now, const std::vector<Contact>& others);
     bool inFov(const float p[3]) const;
@@ -376,6 +382,7 @@ public:
     Bot* byId(int id);
     const Bot* byId(int id) const;
     Bot* byName(const std::string& name);
+    void broadcastNoise(const float pos[3], float radius, int srcCt, int srcId, double now);
 
     void tick(PmWorld& world, float dt, double now, const std::vector<Contact>& extra);
 

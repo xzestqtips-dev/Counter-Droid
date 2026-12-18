@@ -119,11 +119,13 @@ void Game::plantBomb(int actor, const float origin[3]) {
     }
     notices_.push_back("The bomb has been planted.");
     queueWorldSound("weapons/c4_plant.wav", bomb_.pos, 1.f, 0.3f, 1.f, false);
+    emitNoise(bomb_.pos, 900.f, actor);
 }
 
 void Game::explodeBomb() {
     bomb_.state = BombState::Exploded;
     queueWorldSound("weapons/c4_explode1.wav", bomb_.pos, 1.f, 0.f, 1.f, true);
+    emitNoise(bomb_.pos, 4000.f, -1);
     auto falloff = [&](const float p[3]) {
         const float d = std::hypot(dist2d(p, bomb_.pos), p[2] - bomb_.pos[2]);
         return kBlastDamage * (1.f - d / kBlastRadius);

@@ -518,6 +518,24 @@ bool Bot::listen(double now, const std::vector<Contact>& others) {
     hearAt_ = now + 0.4;
     const Skill& sk = bot::skill(skill);
     const float stepRange = 300.f + 8.f * float(sk.maxHearVolume);
+    if (now < noiseUntil_) {
+        // Something loud went off (grenade, bomb): go and look, or hold the angle if camping.
+        noiseUntil_ = 0;
+        if (rnd() % 100u < 55u + unsigned(sk.maxHearVolume) / 2u) {
+            const float nd = std::hypot(noise_[0] - origin[0], noise_[1] - origin[1]);
+            if (now < holdUntil_ && (camper_ || ambush_) && nd > 300.f) {
+                holdYaw_ = std::atan2(noise_[1] - origin[1], noise_[0] - origin[0]) * 57.29578f;
+                return false;
+            }
+            const int nn = nav_->nearest(noise_, 250.f);
+            if (nn >= 0 && crowd(nav_->node(nn).p, 350.f) < 2 && newGoalTo(nn)) {
+                holdUntil_ = 0;
+                ambush_ = false;
+                hearAt_ = now + 4.0;
+                return true;
+            }
+        }
+    }
     const Contact* best = nullptr;
     float bd = 1e30f;
     bool gun = false;
@@ -535,7 +553,10 @@ bool Bot::listen(double now, const std::vector<Contact>& others) {
         }
         const bool step = foe && std::hypot(o.vel[0], o.vel[1]) > 140.f && !o.ducking &&
                           std::fabs(o.vel[2]) < 60.f;
-        const float range = mate ? 1000.f : (o.fired ? 1400.f : (step ? stepRange : 0.f));
+        const bool jump = foe && !o.ducking && std::fabs(o.vel[2]) > 200.f;
+        const float range = mate ? 1000.f
+                            : (o.fired ? 1400.f
+                                       : (step ? stepRange : (jump ? stepRange * 0.7f : 0.f)));
         if (d > range || d >= bd) {
             continue;
         }
@@ -566,6 +587,33 @@ bool Bot::listen(double now, const std::vector<Contact>& others) {
     ambush_ = false;
     hearAt_ = now + 4.0;
     return true;
+}
+
+void Bot::hearNoise(const float pos[3], float radius, int srcCt, int srcId, double now) {
+    if (!alive || !combat_ || srcId == id || (!ffa && srcCt == (ct ? 1 : 0))) {
+        return;
+    }
+    const Skill& sk = bot::skill(skill);
+    const float reach = radius * (0.6f + 0.4f * std::min(1.f, float(sk.maxHearVolume) / 45.f));
+    const float d = std::hypot(pos[0] - origin[0], pos[1] - origin[1]);
+    if (d > reach || std::fabs(pos[2] - origin[2]) > 600.f) {
+        return;
+    }
+    if (now < noiseUntil_ &&
+        std::hypot(noise_[0] - origin[0], noise_[1] - origin[1]) <= d) {
+        return;
+    }
+    for (int k = 0; k < 3; ++k) {
+        noise_[k] = pos[k];
+    }
+    noiseUntil_ = now + 5.0;
+    hearAt_ = std::min(hearAt_, now + 0.3);
+}
+
+void Manager::broadcastNoise(const float pos[3], float radius, int srcCt, int srcId, double now) {
+    for (auto& b : bots_) {
+        b->hearNoise(pos, radius, srcCt, srcId, now);
+    }
 }
 
 int Bot::crowd(const float p[3], float radius) const {
