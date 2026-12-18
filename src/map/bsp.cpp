@@ -325,8 +325,53 @@ bool loadBsp(const Bytes& f, const std::string& dir, const FileReader& rd, BspMa
             model(m, o, false);
         } else if (cls == "func_illusionary") {
             model(m, o, false);
-        } else if (cls == "func_wall" || cls == "func_breakable" || cls.compare(0, 9, "func_door") == 0) {
+        } else if (cls == "func_breakable" || cls == "func_button" || cls == "func_buyzone" ||
+                   cls == "trigger_multiple" || cls == "trigger_once") {
+            Map::BrushEnt be;
+            be.box = box;
+            be.name = val(e, "targetname");
+            be.target = val(e, "target");
+            be.flags = std::atoi(val(e, "spawnflags").c_str());
+            be.team = std::atoi(val(e, "team").c_str());
+            if (cls == "func_breakable") {
+                be.kind = Map::BrushEnt::Breakable;
+                be.health = val(e, "health").empty() ? 1 : std::atoi(val(e, "health").c_str());
+            } else if (cls == "func_button") {
+                be.kind = Map::BrushEnt::Button;
+            } else {
+                be.kind = cls == "func_buyzone" ? Map::BrushEnt::BuyZone : Map::BrushEnt::Trigger;
+            }
+            if (be.kind == Map::BrushEnt::Breakable || be.kind == Map::BrushEnt::Button) {
+                be.triFirst = int(out.tris.size());
+                model(m, o, true);
+                be.triCount = int(out.tris.size()) - be.triFirst;
+            }
+            out.brush.push_back(be);
+        } else if (cls == "func_wall" || cls.compare(0, 9, "func_door") == 0) {
             model(m, o, true);
+        }
+    }
+    // clipnode tree of the world model, for exact player-hull collision (includes clip brushes)
+    if (nmodels && len[1] >= 20 && len[9] >= 8) {
+        const size_t np = len[1] / 20, nn = len[9] / 8;
+        out.clip.planes.resize(np * 4);
+        for (size_t i = 0; i < np; ++i) {
+            for (int a = 0; a < 4; ++a) {
+                out.clip.planes[i * 4 + size_t(a)] = get<float>(f, ofs[1] + i * 20 + size_t(a) * 4);
+            }
+        }
+        out.clip.nodes.resize(nn * 3);
+        for (size_t i = 0; i < nn; ++i) {
+            out.clip.nodes[i * 3] = get<int32_t>(f, ofs[9] + i * 8);
+            out.clip.nodes[i * 3 + 1] = get<int16_t>(f, ofs[9] + i * 8 + 4);
+            out.clip.nodes[i * 3 + 2] = get<int16_t>(f, ofs[9] + i * 8 + 6);
+        }
+        const int h1 = get<int32_t>(f, ofs[14] + 36 + 4), h3 = get<int32_t>(f, ofs[14] + 36 + 12);
+        if (h1 >= 0 && h3 >= 0 && size_t(h1) < nn && size_t(h3) < nn) {
+            out.clip.head[0] = h1;
+            out.clip.head[1] = h3;
+        } else {
+            out.clip = ClipHulls();
         }
     }
     if (out.tris.empty()) {

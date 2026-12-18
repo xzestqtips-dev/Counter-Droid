@@ -520,6 +520,8 @@ Vec3 fireBullets3(const ShotEvent& s, const TraceFn& trace, const DamageFn& dmg)
             end = madd(src, dir, dist);
             if (tr.entity >= 0) {
                 dmg(tr.entity, float(curDmg), tr.hitgroup, penCur != s.penetration);
+            } else if (tr.brush >= 0) {
+                dmg(kBrushEntity - tr.brush, float(curDmg), 0, penCur != s.penetration);
             }
             curDmg = int(curDmg * dmgMod);
         } else {
@@ -536,9 +538,12 @@ void fireBuckshots(const ShotEvent& s, const TraceFn& trace, const DamageFn& dmg
               y = (shared01(r) - .5f) + (shared01(r) - .5f);
         Vec3 dir = madd(madd(s.forward, s.right, x * s.spread), s.up, y * s.spread);
         TraceHit tr;
-        if (trace(s.origin, madd(s.origin, dir, s.distance), tr) && tr.fraction != 1.f &&
-            tr.entity >= 0) {
-            dmg(tr.entity, std::floor((1.f - tr.fraction) * s.damage), tr.hitgroup, false);
+        if (trace(s.origin, madd(s.origin, dir, s.distance), tr) && tr.fraction != 1.f) {
+            if (tr.entity >= 0) {
+                dmg(tr.entity, std::floor((1.f - tr.fraction) * s.damage), tr.hitgroup, false);
+            } else if (tr.brush >= 0) {
+                dmg(kBrushEntity - tr.brush, std::floor((1.f - tr.fraction) * s.damage), 0, false);
+            }
         }
     }
 }

@@ -47,6 +47,9 @@ public:
               bool debugLoadout = true);
 
     const map::Map* map() const { return hasMap_ ? &map_ : nullptr; }
+    // Bumps whenever a breakable breaks or is restored, so the renderer knows to re-upload the map.
+    uint32_t brushVersion() const { return brushVersion_; }
+    bool brushAlive(int i) const { return i >= 0 && size_t(i) < brush_.size() && brush_[size_t(i)].alive; }
 
     float viewHeight() const { return pm_.viewHeight() + eyeOffset_; }
 
@@ -720,6 +723,21 @@ private:
     PmWorld world_;
     map::Map map_;
     bool hasMap_ = false;
+    struct BrushState {
+        bool alive = true;
+        int health = 1;
+        double pressedAt = -10.0;
+    };
+    std::vector<BrushState> brush_;
+    uint32_t brushVersion_ = 0;
+    bool buttonUseWas_ = false;
+    void buildWorldMesh();
+    void initBrushes();
+    void restoreBrushes();
+    void damageBrush(int i, float dmg);
+    void breakBrush(int i, int depth = 0);
+    void fireBrushTarget(const std::string& target, int depth);
+    void buttonTick(bool use);
     int spawnIdx_[2] = {0, 0};
     float spawnYaw_ = 0;
     bool spawnYawPending_ = false;

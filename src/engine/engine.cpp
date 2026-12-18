@@ -2311,6 +2311,10 @@ void Engine::drawWorld(int w, int h) {
             dropView_.collect(game_.map(), cam, game_.nadeBodies(), meshItems_);
             dropView_.collect(game_.map(), cam, game_.bombBody(), meshItems_);
         }
+        if (inGame_ && game_.brushVersion() != gpuBrushVer_) {
+            gpuBrushVer_ = game_.brushVersion();
+            gpu_.markMapDirty(); // a breakable broke or came back: rebuild the GPU copy of the map
+        }
         gpu_.setMap(game_.map());
         {
             const float lvl =

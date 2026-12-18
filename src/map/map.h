@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "map/clip_hull.h"
 
 namespace map {
 
@@ -56,6 +57,8 @@ public:
 
     const std::vector<Tri>& tris() const { return tris_; }
 
+    const ClipHulls& clipHulls() const { return clip_; }
+
     const std::vector<Texture>& textures() const { return textures_; }
 
     char surfaceOf(int tex) const {
@@ -67,6 +70,22 @@ public:
     struct Volume {
         float mn[3], mx[3];
     };
+
+    // Brush entities that change at runtime. Breakables and buttons are drawn, solid brushes whose
+    // triangles are tris()[triFirst, triFirst + triCount); zones are invisible volumes.
+    struct BrushEnt {
+        enum Kind { Breakable, Button, BuyZone, Trigger } kind = Breakable;
+        std::string name, target;
+        int health = 1, flags = 0, team = 0;
+        Volume box{};
+        int triFirst = 0, triCount = 0;
+    };
+    const std::vector<BrushEnt>& brushEnts() const { return brush_; }
+    // Which breakable/button owns triangle `tri`, or -1.
+    int brushOfTri(int tri) const;
+    // Make a breakable vanish (no drawing, no collision) or bring it back.
+    void hideBrush(int i);
+    void restoreBrush(int i);
 
     const std::vector<Volume>& bombSites() const { return bombSites_; }
 
@@ -105,6 +124,9 @@ private:
     std::vector<uint8_t> navData_;
     float navScale_ = 1.f, navOff_[3] = {};
     std::vector<Tri> tris_;
+    ClipHulls clip_;
+    std::vector<BrushEnt> brush_;
+    std::vector<std::vector<Tri>> brushSaved_; // original triangles of hidden brushes
     std::vector<Texture> textures_;
     std::vector<Spawn> spawns_;
     std::vector<Volume> bombSites_;

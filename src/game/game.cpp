@@ -39,12 +39,8 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
     world_.boxes.clear();
     world_.mesh.clear();
     if (hasMap_) {
-        for (const map::Tri& t : map_.tris()) {
-            if (t.solid) {
-                world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
-            }
-        }
-        world_.mesh.build();
+        buildWorldMesh();
+        initBrushes();
         world_.waterVols.clear();
         world_.ladderVols.clear();
         for (const map::Map::Volume& v : map_.waterVolumes()) {
@@ -85,12 +81,126 @@ void Game::init(const std::string& assets, const std::string& mapName, bool debu
     tick(UserCmd{}, 0.01f);
 }
 
+void Game::buildWorldMesh() {
+    world_.mesh.clear();
+    const auto& tris = map_.tris();
+    for (size_t i = 0; i < tris.size(); ++i) {
+        const map::Tri& t = tris[i];
+        if (t.solid) {
+            world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex), int(i));
+        }
+    }
+    world_.mesh.build();
+    world_.clip = map_.clipHulls();
+}
+
+void Game::initBrushes() {
+    brush_.assign(map_.brushEnts().size(), BrushState{});
+    for (size_t i = 0; i < brush_.size(); ++i) {
+        brush_[i].health = map_.brushEnts()[i].health;
+    }
+    brushVersion_ = 0;
+}
+
+void Game::restoreBrushes() {
+    bool changed = false;
+    for (size_t i = 0; i < brush_.size(); ++i) {
+        const map::Map::BrushEnt& b = map_.brushEnts()[i];
+        if (!brush_[i].alive) {
+            map_.restoreBrush(int(i));
+            changed = true;
+        }
+        brush_[i].alive = true;
+        brush_[i].health = b.health;
+        brush_[i].pressedAt = -10.0;
+    }
+    if (changed) {
+        buildWorldMesh();
+        ++brushVersion_;
+    }
+}
+
+void Game::breakBrush(int i, int depth) {
+    using K = map::Map::BrushEnt;
+    if (i < 0 || size_t(i) >= brush_.size() || !brush_[size_t(i)].alive ||
+        map_.brushEnts()[size_t(i)].kind != K::Breakable) {
+        return;
+    }
+    brush_[size_t(i)].alive = false;
+    map_.hideBrush(i);
+    buildWorldMesh();
+    ++brushVersion_;
+    const K& b = map_.brushEnts()[size_t(i)];
+    SDL_Log("breakable %d (%s) broke", i, b.name.empty() ? "unnamed" : b.name.c_str());
+    fireBrushTarget(b.target, depth + 1);
+}
+
+void Game::fireBrushTarget(const std::string& target, int depth) {
+    if (target.empty() || depth > 8) {
+        return;
+    }
+    for (size_t j = 0; j < brush_.size(); ++j) {
+        const map::Map::BrushEnt& t = map_.brushEnts()[j];
+        if (t.name == target && t.kind == map::Map::BrushEnt::Breakable) {
+            breakBrush(int(j), depth);
+        }
+    }
+}
+
+void Game::damageBrush(int i, float dmg) {
+    using K = map::Map::BrushEnt;
+    if (i < 0 || size_t(i) >= brush_.size() || !brush_[size_t(i)].alive) {
+        return;
+    }
+    const K& b = map_.brushEnts()[size_t(i)];
+    if (b.kind != K::Breakable || (b.flags & 1) /* only breaks when triggered */) {
+        return;
+    }
+    brush_[size_t(i)].health -= int(dmg);
+    if (brush_[size_t(i)].health <= 0) {
+        breakBrush(i);
+    }
+}
+
+void Game::buttonTick(bool use) {
+    const bool edge = use && !buttonUseWas_;
+    buttonUseWas_ = use;
+    if (!edge || dead_ || !hasMap_) {
+        return;
+    }
+    using K = map::Map::BrushEnt;
+    const float eye[3] = {player_.origin[0], player_.origin[1], player_.origin[2] + pm_.viewHeight()};
+    int best = -1;
+    float bestD = 64.f * 64.f; // HL's use reach
+    for (size_t i = 0; i < brush_.size(); ++i) {
+        const K& b = map_.brushEnts()[i];
+        if (b.kind != K::Button || time_ - brush_[i].pressedAt < 1.0) {
+            continue;
+        }
+        float d2 = 0;
+        for (int a = 0; a < 3; ++a) {
+            const float d = std::max({b.box.mn[a] - eye[a], 0.f, eye[a] - b.box.mx[a]});
+            d2 += d * d;
+        }
+        if (d2 < bestD) {
+            bestD = d2;
+            best = int(i);
+        }
+    }
+    if (best >= 0) {
+        brush_[size_t(best)].pressedAt = time_;
+        SDL_Log("button %d pressed -> %s", best, map_.brushEnts()[size_t(best)].target.c_str());
+        fireBrushTarget(map_.brushEnts()[size_t(best)].target, 0);
+    }
+}
+
 bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) const {
     const float s[3] = {a.x, a.y, a.z}, e[3] = {b.x, b.y, b.z}, z[3] = {0, 0, 0};
     SweepResult r = sweepWorld(world_, s, e, z, z);
     const bool worldHit = r.hit || r.startsolid;
     float worldT = !worldHit ? 2.f : (r.startsolid ? 0.f : r.fraction);
 
+    const int worldBrush = (worldHit && r.tri >= 0) ? map_.brushOfTri(r.tri) : -1;
     const float d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
     float bestT = worldT;
     int bestId = -1;
@@ -197,6 +307,7 @@ bool Game::traceRay(const cs::Vec3& a, const cs::Vec3& b, cs::TraceHit& out) con
     out.endPos = {r.endpos[0], r.endpos[1], r.endpos[2]};
     out.normal = {r.normal[0], r.normal[1], r.normal[2]};
     out.entity = -1;
+    out.brush = worldBrush;
     out.solidBsp = true;
     out.texture = r.surf ? r.surf : 'C';
     return true;
@@ -628,6 +739,11 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
     shooter_ = shooter;
 
     auto hit = [this, shooter, &s](int ent, float d, int hg) {
+        if (ent <= cs::kBrushEntity) {
+            damageBrush(cs::kBrushEntity - ent, d);
+            bleed_.valid = false;
+            return;
+        }
         if (ent >= kTargetBase) {
             if (bleed_.valid) {
                 bleedOntoWorld(bleed_.pos, bleed_.dir, d * cs::hitgroupMultiplier(hg));
@@ -1052,6 +1168,7 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     cs::Events ev;
     arsenal_.update(time_, in, ev);
     pickupTick(cmd.use);
+    buttonTick(cmd.use);
     pm_.setMaxSpeed(arsenal_.maxSpeed());
 
     if (!ev.shots.empty()) {
@@ -1251,6 +1368,19 @@ bool Game::inBuyZone() const {
             return true;
         }
     }
+    // the map's own func_buyzone volumes (team 1 = T, 2 = CT, 0 = both)
+    for (const map::Map::BrushEnt& z : map_.brushEnts()) {
+        if (z.kind != map::Map::BrushEnt::BuyZone || (z.team != 0 && (z.team == 2) != side)) {
+            continue;
+        }
+        bool in = true;
+        for (int a = 0; a < 3 && in; ++a) {
+            in = player_.origin[a] >= z.box.mn[a] - 16.f && player_.origin[a] <= z.box.mx[a] + 16.f;
+        }
+        if (in) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -1280,12 +1410,8 @@ bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     world_.boxes.clear();
     world_.mesh.clear();
     if (hasMap_) {
-        for (const map::Tri& t : map_.tris()) {
-            if (t.solid) {
-                world_.mesh.add(t.p[0], t.p[1], t.p[2], map_.surfaceOf(t.tex));
-            }
-        }
-        world_.mesh.build();
+        buildWorldMesh();
+        initBrushes();
         SDL_Log("map %s: %zu triangles, %zu spawns", mapName.c_str(), map_.tris().size(),
                 map_.spawns().size());
     } else {
@@ -1362,6 +1488,9 @@ void Game::damageTarget(int i, int dmg, bool reward) {
 }
 
 void Game::newRound() {
+    if (hasMap_) {
+        restoreBrushes(); // glass and crates come back every round, as in CS
+    }
     buyTimeLeft_ = eco::kBuyTime;
 }
 

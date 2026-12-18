@@ -156,11 +156,15 @@ struct Events {
     }
 };
 
+// DamageFn entity id for a breakable brush: kBrushEntity - brushIndex (always <= -1000).
+constexpr int kBrushEntity = -1000;
+
 struct TraceHit {
     float fraction = 1;
     Vec3 endPos;
     Vec3 normal;
     int entity = -1;
+    int brush = -1; // breakable brush hit (index into the map's brush list), when entity < 0
     int hitgroup = 0;
     bool solidBsp = true;
     char texture = 'C';

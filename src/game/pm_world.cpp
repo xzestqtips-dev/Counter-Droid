@@ -136,9 +136,10 @@ bool pointSolid(const PmWorld& w, const float* p) {
     return false;
 }
 
-void TriCollider::add(const float* a, const float* b, const float* c, char surf) {
+void TriCollider::add(const float* a, const float* b, const float* c, char surf, int src) {
     CollTri t;
     t.surf = surf;
+    t.src = src;
     for (int i = 0; i < 3; ++i) {
         t.p[0][i] = a[i];
         t.p[1][i] = b[i];
@@ -414,6 +415,7 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
         float sg = (t.n[0] * d[0] + t.n[1] * d[1] + t.n[2] * d[2]) > 0 ? -1.f : 1.f;
         r.hit = true;
         r.surf = t.surf;
+        r.tri = t.src;
         r.fraction = len > 1e-6f ? std::max(0.f, best - kEps / len) : 0.f;
         for (int i = 0; i < 3; ++i) {
             r.normal[i] = t.n[i] * sg;
@@ -499,6 +501,97 @@ SweepResult sweepMesh(const TriCollider& m, const float* s, const float* e, cons
     }
     return r;
 }
+
+// Quake's SV_RecursiveHullCheck on a clipnode hull: a point trace through the box-grown hull.
+struct HullTrace {
+    const map::ClipHulls& h;
+    int head;
+    bool allsolid = true, startsolid = false;
+    float fraction = 1.f, endpos[3] = {}, normal[3] = {};
+
+    int contents(int node, const float* p) const {
+        while (node >= 0) {
+            const int32_t* n = &h.nodes[size_t(node) * 3];
+            const float* pl = &h.planes[size_t(n[0]) * 4];
+            node = pl[0] * p[0] + pl[1] * p[1] + pl[2] * p[2] - pl[3] >= 0.f ? n[1] : n[2];
+        }
+        return node;
+    }
+
+    bool check(int node, float p1f, float p2f, const float* p1, const float* p2) {
+        if (node < 0) {
+            if (node != -2) {
+                allsolid = false;
+            } else {
+                startsolid = true;
+            }
+            return true;
+        }
+        const int32_t* n = &h.nodes[size_t(node) * 3];
+        const float* pl = &h.planes[size_t(n[0]) * 4];
+        const float t1 = pl[0] * p1[0] + pl[1] * p1[1] + pl[2] * p1[2] - pl[3],
+                    t2 = pl[0] * p2[0] + pl[1] * p2[1] + pl[2] * p2[2] - pl[3];
+        if (t1 >= 0.f && t2 >= 0.f) {
+            return check(n[1], p1f, p2f, p1, p2);
+        }
+        if (t1 < 0.f && t2 < 0.f) {
+            return check(n[2], p1f, p2f, p1, p2);
+        }
+        const int side = t1 < 0.f ? 1 : 0;
+        float frac = side ? (t1 + kEps) / (t1 - t2) : (t1 - kEps) / (t1 - t2);
+        frac = std::min(1.f, std::max(0.f, frac));
+        float midf = p1f + (p2f - p1f) * frac, mid[3];
+        for (int i = 0; i < 3; ++i) {
+            mid[i] = p1[i] + (p2[i] - p1[i]) * frac;
+        }
+        if (!check(n[1 + side], p1f, midf, p1, mid)) {
+            return false;
+        }
+        if (contents(n[2 - side], mid) != -2) {
+            return check(n[2 - side], midf, p2f, mid, p2);
+        }
+        if (allsolid) {
+            return false;
+        }
+        for (int i = 0; i < 3; ++i) {
+            normal[i] = side ? -pl[i] : pl[i];
+        }
+        while (contents(head, mid) == -2) { // rounding left the point inside: back off
+            frac -= 0.1f;
+            if (frac < 0.f) {
+                fraction = midf;
+                for (int i = 0; i < 3; ++i) {
+                    endpos[i] = mid[i];
+                }
+                return false;
+            }
+            midf = p1f + (p2f - p1f) * frac;
+            for (int i = 0; i < 3; ++i) {
+                mid[i] = p1[i] + (p2[i] - p1[i]) * frac;
+            }
+        }
+        fraction = midf;
+        for (int i = 0; i < 3; ++i) {
+            endpos[i] = mid[i];
+        }
+        return false;
+    }
+};
+
+// Standing (+-16, +-16, +-36) or ducking (+-16, +-16, +-18) player box -> hull index, else -1.
+int playerHull(const float* hmin, const float* hmax) {
+    auto eq = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+    if (!eq(hmin[0], -16) || !eq(hmin[1], -16) || !eq(hmax[0], 16) || !eq(hmax[1], 16)) {
+        return -1;
+    }
+    if (eq(hmin[2], -36) && eq(hmax[2], 36)) {
+        return 0;
+    }
+    if (eq(hmin[2], -18) && eq(hmax[2], 18)) {
+        return 1;
+    }
+    return -1;
+}
 } // namespace
 
 SweepResult sweepWorld(const PmWorld& w, const float* s, const float* e, const float* hmin,
@@ -513,6 +606,23 @@ SweepResult sweepWorld(const PmWorld& w, const float* s, const float* e, const f
     }
     SweepResult& best = (b.hit && (!a.hit || b.fraction < a.fraction)) ? b : a;
     best.startsolid = a.startsolid || b.startsolid;
+    // The player hulls also hold the invisible clip brushes (bridge floors, railings), which the
+    // triangle list cannot see. Only a real hit from open space counts; start-solid is left to the mesh.
+    const int hull = w.clip.valid() ? playerHull(hmin, hmax) : -1;
+    if (hull >= 0) {
+        HullTrace t{w.clip, w.clip.head[hull]};
+        t.check(t.head, 0.f, 1.f, s, e);
+        if (!t.startsolid && t.fraction < 1.f && (!best.hit || t.fraction < best.fraction)) {
+            best.hit = true;
+            best.fraction = t.fraction;
+            for (int i = 0; i < 3; ++i) {
+                best.endpos[i] = t.endpos[i];
+                best.normal[i] = t.normal[i];
+            }
+            best.surf = 0;
+            best.tri = -1;
+        }
+    }
     return best;
 }
 

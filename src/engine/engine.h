@@ -45,6 +45,7 @@ private:
     TouchControls touch_;
     unsigned killCount_ = 0;
     unsigned dlSeed_ = 0;
+    uint32_t gpuBrushVer_ = 0; // game_.brushVersion() the GPU map copy was built for
     Net net_;
     Chat chat_;
     Game game_;

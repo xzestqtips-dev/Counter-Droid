@@ -159,6 +159,9 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
         }
         scale_ = 1.f; // already in GoldSrc units
         tris_ = std::move(b.tris);
+        clip_ = std::move(b.clip);
+        brush_ = std::move(b.brush);
+        brushSaved_.assign(brush_.size(), {});
         textures_ = std::move(b.textures);
         lm_ = std::move(b.frames);
         lmRgb_ = std::move(b.light);
@@ -315,6 +318,49 @@ bool Map::load(const std::string& dir, const std::string& name, std::string* err
         }
     }
     return true;
+}
+
+} // namespace map
+
+namespace map {
+
+int Map::brushOfTri(int tri) const {
+    for (size_t i = 0; i < brush_.size(); ++i) {
+        const BrushEnt& b = brush_[i];
+        if (b.triCount > 0 && tri >= b.triFirst && tri < b.triFirst + b.triCount) {
+            return int(i);
+        }
+    }
+    return -1;
+}
+
+void Map::hideBrush(int i) {
+    if (i < 0 || size_t(i) >= brush_.size() || !brushSaved_[size_t(i)].empty()) {
+        return;
+    }
+    const BrushEnt& b = brush_[size_t(i)];
+    auto& save = brushSaved_[size_t(i)];
+    for (int k = b.triFirst; k < b.triFirst + b.triCount && size_t(k) < tris_.size(); ++k) {
+        Tri& t = tris_[size_t(k)];
+        save.push_back(t);
+        t.solid = false;
+        for (int a = 0; a < 3; ++a) { // collapsed to a point: nothing left to draw
+            t.p[1][a] = t.p[0][a];
+            t.p[2][a] = t.p[0][a];
+        }
+    }
+}
+
+void Map::restoreBrush(int i) {
+    if (i < 0 || size_t(i) >= brush_.size() || brushSaved_[size_t(i)].empty()) {
+        return;
+    }
+    const BrushEnt& b = brush_[size_t(i)];
+    auto& save = brushSaved_[size_t(i)];
+    for (size_t k = 0; k < save.size(); ++k) {
+        tris_[size_t(b.triFirst) + k] = save[k];
+    }
+    save.clear();
 }
 
 } // namespace map
