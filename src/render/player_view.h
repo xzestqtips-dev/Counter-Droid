@@ -35,6 +35,8 @@ struct Actor {
     float pitch = 0;
     bool ducking = false;
     int move = 0; // 0 idle, 1 walk, 2 run (used by Shoot to pick legs)
+    Action gait = Action::Idle;
+    float gaitTime = 0;
 };
 
 class PlayerView {
@@ -59,6 +61,11 @@ public:
     void drive(Actor& a, bool alive, bool hurt, float dt);
 
     void play(Actor& a, Action act);
+    // CS 1.6: HEAD/CHEST -> head_flinch, GENERIC -> random, everything else -> gut_flinch.
+    static int flinchVariant(int hitgroup, int randomBit) {
+        return hitgroup == 0 ? (randomBit & 1) : ((hitgroup == 1 || hitgroup == 2) ? 1 : 0);
+    }
+    float flinchDuration(const Actor& a) const;
     int render(const map::Map* m, const std::vector<Actor>& actors, const wr::Camera& cam,
                wr::Framebuffer& fb);
 

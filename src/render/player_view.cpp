@@ -139,6 +139,12 @@ PlayerView::WeaponSlot* PlayerView::slotFor(const std::string& name) {
     return it->second.ok ? &it->second : nullptr;
 }
 
+float PlayerView::flinchDuration(const Actor& a) const {
+    const mdl::Model& md = models_[a.model >= 0 && a.model < kModels ? a.model : 0];
+    const int s = md.findSequence((a.variant & 1) ? "head_flinch" : "gut_flinch");
+    return s >= 0 ? md.sequences()[s].duration() : 0.35f;
+}
+
 void PlayerView::drive(Actor& a, bool alive, bool hurt, float dt) {
     a.time += dt;
     Action want = Action::Idle;
@@ -337,7 +343,19 @@ bool PlayerView::pickSeqs(const mdl::Model& md, const Actor& a, const std::strin
         break;
     case Action::Flinch:
         up = md.findSequence((a.variant & 1) ? "head_flinch" : "gut_flinch");
-        legs = md.findSequence("idle1");
+        if (up < 0) {
+            up = md.findSequence((a.variant & 1) ? "gut_flinch" : "head_flinch");
+        }
+        switch (a.gait) {
+        case Action::Walk: legs = md.findSequence("walk"); break;
+        case Action::Run: legs = md.findSequence("run"); break;
+        case Action::Crouch: legs = md.findSequence("crouch_idle"); break;
+        case Action::CrouchRun: legs = md.findSequence("crouchrun"); break;
+        default: legs = md.findSequence("idle1"); break;
+        }
+        if (legs < 0) {
+            legs = md.findSequence("idle1");
+        }
         break;
     case Action::Jump:
         up = md.findSequence("jump");
@@ -357,7 +375,8 @@ bool PlayerView::pickSeqs(const mdl::Model& md, const Actor& a, const std::strin
         return false;
     }
     fu = frameAt(md.sequences()[up], a.time);
-    fl = full ? 0.f : frameAt(md.sequences()[legs], a.time);
+    fl = full ? 0.f
+              : frameAt(md.sequences()[legs], a.action == Action::Flinch ? a.gaitTime : a.time);
     return true;
 }
 

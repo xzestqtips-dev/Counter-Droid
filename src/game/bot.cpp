@@ -188,6 +188,7 @@ void Bot::init(PmWorld* world, int id_, bool ct_, int skill_, const std::string&
 }
 
 void Bot::spawn(const float o[3], float y) {
+    hitSlow.reset();
     pm_->setOrigin(o[0], o[1], o[2]);
     for (int i = 0; i < 3; ++i) {
         origin[i] = o[i];
@@ -1533,6 +1534,9 @@ void Bot::step(float dt, double now, const std::vector<Contact>& others) {
     }
     sleeping_ = false;
     const UserCmd c = think(dt, now, others);
+    if (const float k = hitSlow.step(dt, onGround); k < 1.f) {
+        pm_->scaleVelocityXY(k);
+    }
     pm_->step(c, dt);
     std::memcpy(origin, pm_->origin(), sizeof origin);
     std::memcpy(velocity, pm_->velocity(), sizeof velocity);

@@ -10,6 +10,7 @@
 #include "game/pm_glue.h"
 #include "game/nav.h"
 #include "game/weapons.h"
+#include "game/hitslow.h"
 #include "game/economy.h"
 #include "platform/input.h"
 
@@ -62,6 +63,8 @@ constexpr int kMaxNameLen = 15;
 class Bot {
 public:
     float speedScale = 1.f;
+    cs::HitSlow hitSlow;
+    int lastHitGroup = 0;
     int id = 0;
     std::string name = "Bot";
     bool ct = false;

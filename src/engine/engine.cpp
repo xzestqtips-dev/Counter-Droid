@@ -2786,10 +2786,11 @@ void Engine::animateBots(float dt) {
             }
             const float spd = b.speed2D();
             if (b.health < ba.hp) {
-                ba.flinch = 0.35f;
-                a.variant ^= 1;
+                a.variant = pv::PlayerView::flinchVariant(b.lastHitGroup, int(a.variant + 1));
+                ba.flinch = playerView_.flinchDuration(a);
                 playerView_.play(a, pv::Action::Flinch);
             }
+            a.gaitTime += dt;
             ba.hp = b.health;
             bool freshShot = false;
             if (b.shotsFired != ba.shots) {
@@ -2800,6 +2801,12 @@ void Engine::animateBots(float dt) {
             a.ducking = b.ducking;
             a.move = spd > 150.f ? 2 : spd > 20.f ? 1 : 0;
             pv::Action want = pv::Action::Idle;
+            {
+                a.gait = b.ducking ? (spd > 20.f ? pv::Action::CrouchRun : pv::Action::Crouch)
+                         : spd > 150.f ? pv::Action::Run
+                         : spd > 20.f  ? pv::Action::Walk
+                                       : pv::Action::Idle;
+            }
             if (ba.flinch > 0.f) {
                 want = pv::Action::Flinch;
             } else if (!b.onGround && b.velocity[2] > 120.f && !b.ducking) {

@@ -12,6 +12,7 @@ public:
     void step(const UserCmd& cmd, float dt);
     void setOrigin(float x, float y, float z);
     void addVelocity(const float dv[3]);
+    void scaleVelocityXY(float k);
     void setActorId(int id);
     void setMaxSpeed(float v);
 

@@ -601,6 +601,38 @@ float armorRatio(cs::Id id) {
 }
 } // namespace
 
+void Game::applyHitReaction(int attacker, int victim, int hitgroup, cs::Id weapon) {
+    bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
+    bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
+    if (victim != kActorPlayer && !vb) {
+        return;
+    }
+    const bool ducking = victim == kActorPlayer ? player_.ducking : vb->ducking;
+    cs::HitSlow& hs = victim == kActorPlayer ? playerHitSlow_ : vb->hitSlow;
+    if (!cs::largeFlinch(ducking, hitgroup, weapon)) {
+        hs.hit(cs::kHitSlowSmall);
+        return;
+    }
+    const float* vv = victim == kActorPlayer ? player_.velocity : vb->velocity;
+    if (std::sqrt(vv[0] * vv[0] + vv[1] * vv[1] + vv[2] * vv[2]) >= cs::kHitKnockbackMaxSpeed) {
+        return;
+    }
+    const float* ap = attacker == kActorPlayer ? player_.origin : (ab ? ab->origin : nullptr);
+    const float* vp = victim == kActorPlayer ? player_.origin : vb->origin;
+    if (ap) {
+        const float dx = vp[0] - ap[0], dy = vp[1] - ap[1], l = std::hypot(dx, dy);
+        if (l > 1.f) {
+            const float dv[3] = {dx / l * cs::kHitKnockback, dy / l * cs::kHitKnockback, 0.f};
+            if (victim == kActorPlayer) {
+                pm_.addVelocity(dv);
+            } else {
+                vb->knock(dv);
+            }
+        }
+    }
+    hs.hit(cs::kHitSlowLarge);
+}
+
 bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weapon) {
     bot::Bot* vb = victim == kActorPlayer ? nullptr : bots_.byId(victim);
     bot::Bot* ab = attacker == kActorPlayer ? nullptr : bots_.byId(attacker);
@@ -663,6 +695,7 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
         health_ -= int(std::ceil(dmg));
         died = health_ <= 0;
         ++painSerial_;
+        painHitGroup_ = hitgroup;
         if (ab) {
             painFrom_[0] = ab->origin[0];
             painFrom_[1] = ab->origin[1];
@@ -701,6 +734,10 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
             }
         }
         died = vb->takeDamage(dmg, hitgroup, time_);
+        vb->lastHitGroup = hitgroup;
+    }
+    if (!died && attacker != victim && dmg > 0.f && cs::causesFlinch(weapon)) {
+        applyHitReaction(attacker, victim, hitgroup, weapon);
     }
     if (!died) {
         return false;
@@ -855,6 +892,7 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
 void Game::respawnPlayer(bool bonus) {
     dead_ = false;
     health_ = 100;
+    playerHitSlow_.reset();
     if (bonus) {
         eco_.add(eco::kLossBase);
     }
@@ -1060,6 +1098,9 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
     }
     const float fallSpeed = -player_.velocity[2];
     const bool wasAir = !player_.onGround;
+    if (const float k = playerHitSlow_.step(dt, player_.onGround); k < 1.f && !dead_) {
+        pm_.scaleVelocityXY(k);
+    }
     pm_.step(cmd, dt);
     {
         const float at[3] = {pm_.origin()[0], pm_.origin()[1], pm_.origin()[2]};
@@ -1504,6 +1545,7 @@ void Game::newGame(bool ct, int bots, int botSkill) {
     bots_.kickAll(true);
     drops_.clear();
     health_ = 100;
+    playerHitSlow_.reset();
     dead_ = false;
     kills_ = deaths_ = 0;
     feed_.clear();
@@ -2069,6 +2111,7 @@ void Game::removeRemote(int id) {
 void Game::respawn(bool ct) {
     ct_ = ct;
     health_ = 100;
+    playerHitSlow_.reset();
     newRound();
     brass_.clear();
     puffs_.clear();
@@ -2915,6 +2958,7 @@ void Game::beginRound() {
         }
     }
     health_ = 100;
+    playerHitSlow_.reset();
     respawn(ct_);
     if (joinWait_ > 0.f) {
         dead_ = true;
@@ -2981,6 +3025,7 @@ void Game::pickVip() {
         arsenal_.select(arsenal_.inSlot(cs::Slot::Pistol));
         eco_.setArmor(100, true);
         health_ = 100;
+    playerHitSlow_.reset();
     } else if (bot::Bot* v = bots_.byId(vipId_)) {
         v->makeVip();
     }

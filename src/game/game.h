@@ -374,6 +374,7 @@ public:
 
     int armor() const { return eco_.armor(); }
 
+    int painHitGroup() const { return painHitGroup_; }
     unsigned painSerial() const { return painSerial_; }
 
     const float* painFrom() const { return painFrom_; }
@@ -581,6 +582,8 @@ private:
     int killerId_ = 0;
     KilledBy killedBy_;
     unsigned painSerial_ = 0;
+    int painHitGroup_ = 0;
+    void applyHitReaction(int attacker, int victim, int hitgroup, cs::Id weapon);
     float painFrom_[2] = {0, 0};
     std::string playerName_ = "You";
     camshake::CamShake shake_;
@@ -731,6 +734,7 @@ private:
     PmGlue pm_;
     PlayerState player_;
     int health_ = 100;
+    cs::HitSlow playerHitSlow_;
     std::vector<Target> targets_;
     cs::Arsenal arsenal_;
     cs::Events pending_;

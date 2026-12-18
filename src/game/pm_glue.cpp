@@ -532,6 +532,11 @@ void PmGlue::addVelocity(const float dv[3]) {
     }
 }
 
+void PmGlue::scaleVelocityXY(float k) {
+    p_->pm.velocity[0] *= k;
+    p_->pm.velocity[1] *= k;
+}
+
 void PmGlue::setPhysinfo(const char* key, const char* value) {
     if (!key || !*key) {
         return;
