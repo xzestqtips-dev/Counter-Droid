@@ -15,7 +15,7 @@
 namespace viewcalc {
 
 struct Tuning {
-    float bob = 0.01f, bobCycle = 0.8f, bobUp = 0.5f;
+    float bob = 0.f, bobCycle = 0.8f, bobUp = 0.5f;
     float stairSpeed = 150.f, stairMax = 18.f;
     float snapDistance = 64.f; // a bigger jump than this is a teleport / respawn, not a step
 };
