@@ -17,6 +17,9 @@ class GpuWorld;
 }
 
 static constexpr float kFlashGunLight = 0.3f;
+// cs16-client V_CalcViewModelLag: base catch-up speed, and the cl_weaponlag gap above which it
+// speeds up (Source's g_fMaxViewModelLag).
+static constexpr float kWeaponLagSpeed = 5.f, kWeaponLagMax = 1.5f;
 
 static constexpr float kFireAnimSpeed = 0.75f;
 
@@ -35,6 +38,7 @@ public:
     void init(SDL_Renderer* r, const std::string& modelDir);
     void unload();
     bool leftHand = false;
+    bool weaponLag = true; // CS 1.6 cl_weaponlag: gun trails behind the aim while turning
     float stretchX = 1.f;
 
     void setGpu(gw::GpuWorld* g) { gpu_ = g; }
@@ -148,6 +152,9 @@ private:
     bool idle_ = true, silenced_ = false, shotgunTail_ = false, leftNext_ = true;
     float idleT_ = 0.f, inspectT_ = -1.f;
     float sinceDraw_ = 10.f;
+    float lagFacing_[3] = {1.f, 0.f, 0.f}, lagOff_[3] = {0.f, 0.f, 0.f};
+    bool lagInit_ = false;
+    uint64_t lagTick_ = 0;
     uint32_t rng_ = 0xC516C516u;
     std::vector<mdl::Mat34> bones_;
     mdl::MeshBuffer mesh_;
