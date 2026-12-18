@@ -214,7 +214,7 @@ Textures come from the stock `assets/cstrike/decals.wad` (`{shot1`..`{shot5`, on
 Test: `./build/decal_test assets/cstrike/ [frame.ppm]` (WAD decode + corruption fuzz, rendering checks on de_dust2, a real `Game` firing at a wall, the 300 cap).
 
 ## Wall smoke puffs
-Each world impact spawns one of `assets/cstrike/sprites/wall_puff1..4.spr` (additive, 30 frames). Speed, size, drift and brightness are in `src/render/puff.h`.
+Each world impact spawns one of `assets/cstrike/sprites/wall_puff1..4.spr` (additive, 30 frames). `puff.h` holds the sprite table (`kFiles`): wall_puff, black_smoke1..4 (alpha-blended smoke grenade and explosion smoke), fexplo / fexplo1 / eexplo (HE fireball layers, additive as authored), rifle_smoke / pistol_smoke (loaded, not spawned yet). A sprite's whole animation plays over the puff's `life`, whatever its frame count. Speed, size, drift and brightness are in `src/render/puff.h`.
 
 ## Player models
 `assets/cstrike/models/player/` holds 4 T and 4 CT models. Only `leet.mdl` carries animations; the other seven were stripped with `tools/strip_player_anims.py` and share leet's sequences, matched by bone name (`mdl::Model::shareAnimations`). Models that still have their own sequences keep them. Stand-ins are placed at spawn points; Each stand-in animates on its own (`PlayerView::drive`): shot -> flinch, killed -> death1..3 (holds the last frame until respawn). F7 forces one action on all of them (idle, walk, run, crouch, crouch-run, shoot, reload, jump, flinch, death, crouch-death), then returns to automatic (`src/render/player_view.cpp`).

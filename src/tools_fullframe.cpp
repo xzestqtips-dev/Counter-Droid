@@ -69,7 +69,7 @@ struct Rig {
             }
         }
         for (int i = 0; i < puff::kVariants; ++i) {
-            ps.s[i].load(assets + "sprites/wall_puff" + std::to_string(i + 1) + ".spr");
+            ps.s[i].load(assets + "sprites/" + puff::kFiles[i] + ".spr");
         }
         pvw.load(assets + "models/player/", mdl::defaultFileReader());
         vm.init(r, assets + "models/");

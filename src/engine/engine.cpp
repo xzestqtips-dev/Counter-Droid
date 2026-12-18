@@ -180,8 +180,7 @@ bool Engine::init(int w, int h, const char* title) {
     }
     for (int i = 0; i < puff::kVariants; ++i) {
         std::string err;
-        if (!puffSpr_.s[i].load(assets + "sprites/wall_puff" + std::to_string(i + 1) + ".spr",
-                                &err)) {
+        if (!puffSpr_.s[i].load(assets + "sprites/" + puff::kFiles[i] + ".spr", &err)) {
             SDL_Log("puff: %s", err.c_str());
         }
     }

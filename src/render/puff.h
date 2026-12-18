@@ -3,7 +3,22 @@
 #include "render/sprite.h"
 
 namespace puff {
-constexpr int kVariants = 4;
+// Sprite table: variant index -> assets/cstrike/sprites/<name>.spr (real CS 1.6 effect sprites).
+enum Variant {
+    kWall = 0,       // wall_puff1..4  (bullet impacts)
+    kSmoke = 4,      // black_smoke1..4 (smoke grenade, explosion smoke; alpha blended)
+    kFireBig = 8,    // fexplo   (HE main fireball)
+    kFire1 = 9,      // fexplo1  (HE second layer)
+    kFire2 = 10,     // eexplo   (HE third layer)
+    kRifleSmoke = 11, // rifle_smoke1..3
+    kPistolSmoke = 14, // pistol_smoke1..2
+    kVariants = 16
+};
+constexpr int kWallVariants = 4, kSmokeVariants = 4;
+constexpr const char* kFiles[kVariants] = {
+    "wall_puff1",  "wall_puff2",    "wall_puff3",   "wall_puff4",    "black_smoke1", "black_smoke2",
+    "black_smoke3", "black_smoke4", "fexplo",       "fexplo1",       "eexplo",       "rifle_smoke1",
+    "rifle_smoke2", "rifle_smoke3", "pistol_smoke1", "pistol_smoke2"};
 constexpr int kMaxInstances = 420;
 
 constexpr float kFps = 30.f;
@@ -23,15 +38,25 @@ struct Instance {
     int fire = 0;
 };
 
-constexpr float kFireTint[3][3] = {{1.f, 1.f, 1.f}, {1.0f, 0.50f, 0.16f}, {1.0f, 0.88f, 0.55f}};
-constexpr float kFireGain[3] = {kBrightness / 256.f, 1.9f, 2.4f};
+// fire kinds: 0 wall puff, 1/2 tinted legacy fire, 3 = the sprite as authored (additive, full gain)
+constexpr int kFireKinds = 4;
+constexpr float kFireTint[kFireKinds][3] = {
+    {1.f, 1.f, 1.f}, {1.0f, 0.50f, 0.16f}, {1.0f, 0.88f, 0.55f}, {1.f, 1.f, 1.f}};
+constexpr float kFireGain[kFireKinds] = {kBrightness / 256.f, 1.9f, 2.4f, 1.f};
+// Alpha-blended (INDEXALPHA) smoke sprites: colour = sprite * shade, alpha = sprite alpha * gain.
+constexpr float kSmokeShade[3] = {0.78f, 0.79f, 0.80f};
+constexpr float kSmokeAlpha = 0.9f;
 constexpr float kDarkTint[3] = {0.13f, 0.135f, 0.15f};
 constexpr float kDarkGain = 4.8f;
 // Dark puffs closer than this fill the whole screen; the in-smoke overlay already hides the view.
 constexpr float kDarkNearSkip = 40.f;
 
-inline int frameOf(const Instance& p) {
-    return int(p.age * kFps / (p.life > 0.01f ? p.life : 1.f));
+// The sprite's whole animation plays over `life` seconds. -1 while the delay runs, >= nFrames when done.
+inline int frameOf(const Instance& p, int nFrames) {
+    if (p.age < 0.f) {
+        return -1;
+    }
+    return int(p.age / (p.life > 0.01f ? p.life : 1.f) * float(nFrames));
 }
 
 struct Sprites {

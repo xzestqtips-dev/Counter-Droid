@@ -407,7 +407,7 @@ int main(int argc, char** argv) {
         check(g.puffs().empty(), "puffs expire after their animation");
         puff::Sprites ps;
         bool loaded = true;
-        for (int i = 0; i < puff::kVariants; ++i) {
+        for (int i = 0; i < puff::kWallVariants; ++i) {
             std::vector<uint8_t> b;
             loaded = readFile(root + "sprites/wall_puff" + std::to_string(i + 1) + ".spr", b) &&
                      ps.s[i].parse(b.data(), b.size()) && ps.s[i].frames.size() == 30 && loaded;

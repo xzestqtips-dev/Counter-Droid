@@ -107,8 +107,10 @@ void main() { vUv = aUv; gl_Position = uVP * vec4(aPos, 1.0); }
 const char* kPuffFS = R"(
 in vec2 vUv; uniform sampler2D uTex; uniform float uGain; uniform float uDark; uniform vec3 uTint; out vec4 oColor;
 void main() {
-    vec3 c = texture(uTex, vUv).rgb;
-    if (uDark > 0.5) oColor = vec4(uTint, clamp(max(c.r, max(c.g, c.b)) * uGain, 0.0, 1.0));   // smoke grenade: dark, opaque where the sprite is bright
+    vec4 t4 = texture(uTex, vUv);
+    vec3 c = t4.rgb;
+    if (uDark > 1.5) oColor = vec4(c * uTint, clamp(t4.a * uGain, 0.0, 1.0));   // INDEXALPHA smoke sprite: its own colour and alpha
+    else if (uDark > 0.5) oColor = vec4(uTint, clamp(max(c.r, max(c.g, c.b)) * uGain, 0.0, 1.0));   // smoke grenade: dark, opaque where the sprite is bright
     else oColor = vec4(c * uGain * uTint, 1.0);
 }
 )";
@@ -1353,14 +1355,15 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             GLuint tex;
             float v[30];
             float dist;
+            bool alpha = false;
         };
 
-        std::vector<Q> qs[3], dk;
+        std::vector<Q> qs[puff::kFireKinds], dk;
         qs[0].reserve(puffs->size());
         for (const puff::Instance& p : *puffs) {
             const int var = int(unsigned(p.variant) % puff::kVariants);
             const spr::Sprite& s = puffSpr_->s[var];
-            const int n = puff::frameOf(p);
+            const int n = puff::frameOf(p, int(s.frames.size()));
             if (n < 0 || n >= int(s.frames.size()) || size_t(n) >= puffGl_[var].size() ||
                 !puffGl_[var][size_t(n)]) {
                 continue;
@@ -1382,6 +1385,7 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             static const int corner[6] = {0, 1, 3, 0, 3, 2};
             Q q;
             q.tex = puffGl_[var][size_t(n)];
+            q.alpha = p.dark && s.texFormat == spr::INDEXALPHA;
             q.dist = dot(f, d);
             int o = 0;
             for (int c : corner) {
@@ -1393,9 +1397,9 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
                 q.v[o++] = x / fr.w;
                 q.v[o++] = y / fr.h;
             }
-            (p.dark ? dk : qs[unsigned(p.fire) % 3u]).push_back(q);
+            (p.dark ? dk : qs[unsigned(p.fire) % unsigned(puff::kFireKinds)]).push_back(q);
         }
-        for (int kind = 0; kind < 3; ++kind) {
+        for (int kind = 0; kind < puff::kFireKinds; ++kind) {
             std::vector<Q>& add = qs[kind];
             if (add.empty()) {
                 continue;
@@ -1449,17 +1453,25 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             UseProgram(puff_.id);
             UniformMatrix4fv(puff_.u("uVP"), 1, 0, VP);
             Uniform1i(puff_.u("uTex"), 0);
-            Uniform1f(puff_.u("uGain"), puff::kDarkGain);
-            Uniform1f(puff_.u("uDark"), 1.f);
-            Uniform3f(puff_.u("uTint"), puff::kDarkTint[0], puff::kDarkTint[1], puff::kDarkTint[2]);
             Enable(BLEND);
             BlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ZERO, ONE);
             DepthFunc(LEQUAL);
             DepthMask(0);
             for (size_t i = 0; i < dk.size();) {
                 size_t j = i;
-                while (j < dk.size() && dk[j].tex == dk[i].tex) {
+                while (j < dk.size() && dk[j].tex == dk[i].tex && dk[j].alpha == dk[i].alpha) {
                     ++j;
+                }
+                if (dk[i].alpha) {
+                    Uniform1f(puff_.u("uGain"), puff::kSmokeAlpha);
+                    Uniform1f(puff_.u("uDark"), 2.f);
+                    Uniform3f(puff_.u("uTint"), puff::kSmokeShade[0], puff::kSmokeShade[1],
+                              puff::kSmokeShade[2]);
+                } else {
+                    Uniform1f(puff_.u("uGain"), puff::kDarkGain);
+                    Uniform1f(puff_.u("uDark"), 1.f);
+                    Uniform3f(puff_.u("uTint"), puff::kDarkTint[0], puff::kDarkTint[1],
+                              puff::kDarkTint[2]);
                 }
                 BindTexture(TEXTURE_2D, dk[i].tex);
                 DrawArrays(TRIANGLES, int(i * 6), int((j - i) * 6));

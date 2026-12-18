@@ -306,7 +306,7 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                const puff::Sprites& sp) {
     for (const puff::Instance& p : list) {
         const spr::Sprite& s = sp.s[unsigned(p.variant) % puff::kVariants];
-        const int n = puff::frameOf(p);
+        const int n = puff::frameOf(p, int(s.frames.size()));
         if (n < 0 || n >= int(s.frames.size())) {
             continue;
         }
@@ -338,6 +338,14 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                 const int tu = std::min(fr.w - 1, std::max(0, int((x + 0.5f - left) / k)));
                 const uint8_t* t = &fr.rgba[(size_t(tv) * fr.w + tu) * 4];
                 const uint32_t c = fb.px[i];
+                if (p.dark && s.texFormat == spr::INDEXALPHA) {
+                    const int a = std::min(255, int(t[3] * puff::kSmokeAlpha));
+                    fb.px[i] = pack(
+                        (int(c & 255) * (255 - a) + int(t[0] * puff::kSmokeShade[0]) * a) / 255,
+                        (int((c >> 8) & 255) * (255 - a) + int(t[1] * puff::kSmokeShade[1]) * a) / 255,
+                        (int((c >> 16) & 255) * (255 - a) + int(t[2] * puff::kSmokeShade[2]) * a) / 255);
+                    continue;
+                }
                 if (p.dark) {
                     const int a =
                         std::min(255, int(std::max({t[0], t[1], t[2]}) * puff::kDarkGain));
@@ -349,7 +357,7 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                                     (int((c >> 16) & 255) * (255 - a) + tb * a) / 255);
                     continue;
                 }
-                const int fk = unsigned(p.fire) % 3u;
+                const int fk = int(unsigned(p.fire) % unsigned(puff::kFireKinds));
                 const float gn = puff::kFireGain[fk] * 256.f;
                 const float gr = gn * puff::kFireTint[fk][0], gg = gn * puff::kFireTint[fk][1],
                             gb = gn * puff::kFireTint[fk][2];

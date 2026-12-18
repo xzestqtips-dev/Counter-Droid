@@ -709,7 +709,7 @@ private:
     void explodeNade(const nade::Blast& b);
     bool nadeLos(const float a[3], const float b[3]) const;
     void nadePuff(const float pos[3], const float vel[3], float scale, float life,
-                  bool dark = false, int fire = 0, float delay = 0.f);
+                  bool dark = false, int fire = 0, float delay = 0.f, int variant = -1);
     void clearNades();
     uint32_t decalRng_ = 0xDECA15u;
     bool findSpawn(bool ct, float origin[3], float& yaw, int skipActor);

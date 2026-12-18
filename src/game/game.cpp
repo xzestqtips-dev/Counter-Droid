@@ -329,7 +329,7 @@ void Game::pushDecal(const float pos[3], const float n[3], bool withPuff) {
     }
     p.vel[2] += puff::kRise;
     p.age = 0;
-    p.variant = int(rnd() % puff::kVariants);
+    p.variant = puff::kWall + int(rnd() % puff::kWallVariants);
     if (puffs_.size() >= size_t(puff::kMaxInstances)) {
         puffs_.erase(puffs_.begin());
     }
@@ -1153,7 +1153,7 @@ void Game::updateEffects(float dt) {
         }
     }
     puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(),
-                                [](const puff::Instance& p) { return puff::frameOf(p) >= 30; }),
+                                [](const puff::Instance& p) { return p.age >= p.life; }),
                  puffs_.end());
     {
         nadeBodies_.clear();
@@ -1991,7 +1991,7 @@ bool Game::nadeLos(const float a[3], const float b[3]) const {
 }
 
 void Game::nadePuff(const float pos[3], const float vel[3], float scale, float life, bool dark,
-                    int fire, float delay) {
+                    int fire, float delay, int variant) {
     nadeRng_ ^= nadeRng_ << 13;
     nadeRng_ ^= nadeRng_ >> 17;
     nadeRng_ ^= nadeRng_ << 5;
@@ -2001,7 +2001,10 @@ void Game::nadePuff(const float pos[3], const float vel[3], float scale, float l
         p.vel[i] = vel[i];
     }
     p.age = -delay;
-    p.variant = int(nadeRng_ % puff::kVariants);
+    // Default sprite: black smoke for dark puffs (smoke grenade / explosion smoke), wall puff otherwise.
+    p.variant = variant >= 0 ? variant
+                : dark       ? puff::kSmoke + int((nadeRng_ >> 8) % puff::kSmokeVariants)
+                             : puff::kWall + int((nadeRng_ >> 8) % puff::kWallVariants);
     p.scale = scale;
     p.life = life;
     p.dark = dark;
@@ -2154,24 +2157,22 @@ void Game::explodeNade(const nade::Blast& b) {
     {
         const float up[3] = {b.pos[0], b.pos[1], b.pos[2] + 14.f};
         const float z[3] = {0, 0, 0};
-        nadePuff(up, z, 6.5f, 0.5f, false, 2);
-        for (int i = 0; i < 12; ++i) {
-            const float th = unit() * 6.2831853f, sp = 40.f + unit() * 150.f;
-            const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 20.f + unit() * 140.f};
-            nadePuff(up, v, 3.4f + unit() * 2.2f, 0.55f + unit() * 0.35f, false, 1);
+        // CS 1.6 HE: the fexplo fireball, two more explosion layers (fexplo1 / eexplo) around it,
+        // then black smoke rising as the fire dies. Sprites play additively as authored (fire kind 3).
+        nadePuff(up, z, 6.f, 1.5f, false, 3, 0.f, puff::kFireBig);
+        for (int i = 0; i < 4; ++i) {
+            const float p[3] = {up[0] + (unit() - .5f) * 60.f, up[1] + (unit() - .5f) * 60.f,
+                                up[2] + unit() * 40.f};
+            nadePuff(p, z, 3.6f + unit() * 1.6f, 1.0f + unit() * 0.5f, false, 3,
+                     0.06f + 0.08f * float(i), (i & 1) ? puff::kFire2 : puff::kFire1);
         }
-        for (int i = 0; i < 5; ++i) {
-            const float th = unit() * 6.2831853f, sp = 200.f + unit() * 220.f;
-            const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 60.f + unit() * 200.f};
-            nadePuff(up, v, 0.9f + unit() * 0.7f, 0.4f + unit() * 0.3f, false, 2);
-        }
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 9; ++i) {
             const float th = unit() * 6.2831853f, sp = 15.f + unit() * 60.f;
             const float v[3] = {std::cos(th) * sp, std::sin(th) * sp, 25.f + unit() * 45.f};
-            const float p[3] = {up[0] + (unit() - .5f) * 50.f, up[1] + (unit() - .5f) * 50.f,
-                                up[2] + unit() * 25.f};
-            nadePuff(p, v, 3.2f + unit() * 1.6f, 2.4f + unit() * 1.2f, true, 0,
-                     0.18f + unit() * 0.2f);
+            const float p[3] = {up[0] + (unit() - .5f) * 60.f, up[1] + (unit() - .5f) * 60.f,
+                                up[2] + unit() * 30.f};
+            nadePuff(p, v, 3.2f + unit() * 1.6f, 2.6f + unit() * 1.2f, true, 0,
+                     0.3f + unit() * 0.35f);
         }
     }
     auto reaches = [&](const float body[3]) {
