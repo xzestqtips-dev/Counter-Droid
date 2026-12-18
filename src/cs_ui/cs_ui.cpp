@@ -869,10 +869,17 @@ static void drawRec(const Widget& w, Renderer& r, const Context& c, bool isRoot)
     const Scheme& s = c.scheme;
     Color fg = s.GetColor(w.bright ? "BrightControlText" : "ControlText", {255, 176, 0, 255});
     if (w.type == "Frame" || w.type == "WizardSubPanel" || w.type == "WizardPanel") {
-        if (isRoot && w.type == "Frame") {
+        if (isRoot) { // team/class menus (Frame) and the buy submenus (WizardSubPanel)
             r.FillRect(w.screen, s.GetColor("ViewportBG", {0, 0, 0, 200}));
             r.StrokeRect(w.screen, fg);
         }
+    } else if (isRoot && w.type == "Panel" && w.name.find("MainBuyMenu") != std::string::npos) {
+        // The category list is a flat page with no container, so draw the same 552x448 window
+        // the submenus have (50,10 in the 640x480 layout).
+        const float sc = w.screen.h / 480.f;
+        const Rect win{w.screen.x + 50 * sc, w.screen.y + 10 * sc, 552 * sc, 448 * sc};
+        r.FillRect(win, s.GetColor("ViewportBG", {0, 0, 0, 200}));
+        r.StrokeRect(win, fg);
     } else if (w.gameui &&
                w.type == "MouseOverPanelButton") { // main menu line: just text, white when hovered
         Pal p = palOf(c);

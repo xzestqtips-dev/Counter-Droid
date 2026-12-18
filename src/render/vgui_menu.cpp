@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <memory>
 
 namespace vgui {
 namespace {
@@ -17,6 +18,11 @@ csui::InGameMenus menus;
 std::map<std::string, SDL_Texture*> images;
 int sw = 0, sh = 0;
 bool buying = false;
+std::unique_ptr<csui::MainMenu> mainMenu;
+std::vector<std::string> mapList;
+std::vector<std::pair<std::string, std::string>> modeList;
+int mainState = 0, mainW = 0, mainH = 0;
+bool mainOk = false;
 
 bool readOne(const std::string& p, std::string& out) {
     size_t n = 0;
@@ -150,6 +156,8 @@ void init(SDL_Renderer* r, const std::string& assets) {
 }
 
 void shutdown() {
+    mainMenu.reset();
+    mainState = 0;
     for (auto& i : images) {
         if (i.second) {
             SDL_DestroyTexture(i.second);
@@ -173,6 +181,14 @@ bool openTeam(int w, int h) {
     menus.SetTeam(0);
     buying = false;
     return menus.ShowTeamMenu();
+}
+
+bool openClass(bool ct, int w, int h) {
+    resize(w, h);
+    menus.Layout(w, h);
+    menus.SetTeam(ct ? 2 : 1);
+    buying = false;
+    return menus.ShowClassMenu();
 }
 
 bool isOpen() {
@@ -216,5 +232,103 @@ Result key(SDL_Scancode sc) {
         menus.Key(c, [&](const csui::Action& a) { take(a, out); });
     }
     return out;
+}
+
+void setCvarGet(std::function<std::string(const std::string&)> fn) {
+    ctx.cvarGet = std::move(fn);
+}
+
+void setLists(const std::vector<std::string>& maps,
+              const std::vector<std::pair<std::string, std::string>>& modes) {
+    mapList = maps;
+    modeList = modes;
+    mainState = 0; // rebuild with the new lists
+}
+
+bool mainMenuActive(bool inGame, int w, int h) {
+    const int st = inGame ? 2 : 1;
+    if (mainState != st) { // the in-game list differs (Resume, Disconnect, ...), so reload
+        mainState = st;
+        mainMenu = std::make_unique<csui::MainMenu>();
+        mainOk = mainMenu->Init(ctx, inGame, false, false);
+        mainMenu->SetMaps(mapList);
+        mainMenu->SetModes(modeList);
+        mainW = mainH = 0;
+    }
+    if (!mainOk) {
+        return false;
+    }
+    if (w != mainW || h != mainH) {
+        mainMenu->Layout(w, h);
+        mainW = w;
+        mainH = h;
+    }
+    return true;
+}
+
+void drawMainMenu(int, int) {
+    if (!mainOk || !mainMenu) {
+        return;
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    Sdl s;
+    mainMenu->Draw(s);
+}
+
+MainAction mainMenuPointer(float x, float y, bool down) {
+    MainAction out;
+    if (!mainOk || !mainMenu) {
+        return out;
+    }
+    mainMenu->Pointer(x, y, down, [&](const csui::Action& a) {
+        if (a.kind != csui::Action::Engine && a.kind != csui::Action::Submit) {
+            return;
+        }
+        out.cmd = a.cmd;
+        for (char& ch : out.cmd) {
+            ch = char(std::tolower((unsigned char)ch));
+        }
+        out.submit = a.kind == csui::Action::Submit;
+        out.values = a.values;
+    });
+    return out;
+}
+
+bool mainMenuDialogOpen() {
+    return mainOk && mainMenu && mainMenu->DialogOpen();
+}
+
+bool mainMenuWantsText() {
+    return mainOk && mainMenu && mainMenu->WantsText();
+}
+
+void mainMenuText(const std::string& s) {
+    if (mainOk && mainMenu) {
+        mainMenu->Text(s);
+    }
+}
+
+void mainMenuBackspace() {
+    if (mainOk && mainMenu) {
+        mainMenu->Backspace();
+    }
+}
+
+void mainMenuEnter() {
+    if (mainOk && mainMenu) {
+        mainMenu->Enter();
+    }
+}
+
+void mainMenuWheel(int n) {
+    if (mainOk && mainMenu) {
+        mainMenu->Wheel(n);
+    }
+}
+
+void mainMenuCloseDialog() {
+    if (mainOk && mainMenu) {
+        mainMenu->CloseDialog();
+    }
 }
 } // namespace vgui

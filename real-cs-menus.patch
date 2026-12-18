@@ -1,0 +1,590 @@
+diff --git a/src/cs_ui/cs_ui.cpp b/src/cs_ui/cs_ui.cpp
+index eb644e4..97ac067 100644
+--- a/src/cs_ui/cs_ui.cpp
++++ b/src/cs_ui/cs_ui.cpp
+@@ -869,10 +869,17 @@ static void drawRec(const Widget& w, Renderer& r, const Context& c, bool isRoot)
+     const Scheme& s = c.scheme;
+     Color fg = s.GetColor(w.bright ? "BrightControlText" : "ControlText", {255, 176, 0, 255});
+     if (w.type == "Frame" || w.type == "WizardSubPanel" || w.type == "WizardPanel") {
+-        if (isRoot && w.type == "Frame") {
++        if (isRoot) { // team/class menus (Frame) and the buy submenus (WizardSubPanel)
+             r.FillRect(w.screen, s.GetColor("ViewportBG", {0, 0, 0, 200}));
+             r.StrokeRect(w.screen, fg);
+         }
++    } else if (isRoot && w.type == "Panel" && w.name.find("MainBuyMenu") != std::string::npos) {
++        // The category list is a flat page with no container, so draw the same 552x448 window
++        // the submenus have (50,10 in the 640x480 layout).
++        const float sc = w.screen.h / 480.f;
++        const Rect win{w.screen.x + 50 * sc, w.screen.y + 10 * sc, 552 * sc, 448 * sc};
++        r.FillRect(win, s.GetColor("ViewportBG", {0, 0, 0, 200}));
++        r.StrokeRect(win, fg);
+     } else if (w.gameui &&
+                w.type == "MouseOverPanelButton") { // main menu line: just text, white when hovered
+         Pal p = palOf(c);
+diff --git a/src/engine/engine.cpp b/src/engine/engine.cpp
+index c23edd5..8e0a4fa 100644
+--- a/src/engine/engine.cpp
++++ b/src/engine/engine.cpp
+@@ -141,6 +141,14 @@ bool Engine::init(int w, int h, const char* title) {
+     game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);
+     scanMaps();
+     mainMenu_.setMaps(maps_, curMap_);
++    {
++        std::vector<std::pair<std::string, std::string>> modes;
++        for (int i = 0; i < gm::kNumModes; ++i) {
++            modes.emplace_back(gm::name(gm::modeFromIndex(i)), std::to_string(i));
++        }
++        vgui::setLists(maps_, modes);
++        vgui::setCvarGet([this](const std::string& n) { return menuCvar(n); });
++    }
+     if (renderer_) {
+         mainMenu_.loadBackground(renderer_, assets);
+     }
+@@ -270,6 +278,7 @@ void Engine::runBuy(const std::string& cmd) {
+     const eco::Result r = game_.lastBuyResult();
+     if (r == eco::Result::Ok) {
+         buyMenu_.close();
++        vgui::close(); // the real CS buy menu closes after a purchase too
+         buyMenu_.setToast("PURCHASED", true);
+     } else {
+         buyMenu_.setToast(eco::message(r), false);
+@@ -314,6 +323,192 @@ void Engine::runVgui(const vgui::Result& r) {
+     }
+ }
+ 
++namespace {
++std::string fmtNum(float v) {
++    char b[32];
++    SDL_snprintf(b, sizeof b, "%g", double(v));
++    return b;
++}
++
++// cs_ui offers five crosshair colors; the engine has seven. Nearest match both ways.
++constexpr const char* kDlgColors[5] = {"50 250 50", "250 50 50", "50 50 250", "250 250 50",
++                                       "50 250 250"};
++constexpr int kDlgToEngine[5] = {0, 1, 2, 3, 4};
++
++int nearestColor(int r, int g, int b, const int* rgbSrc, int n, int stride) {
++    int best = 0, bd = 1 << 30;
++    for (int i = 0; i < n; ++i) {
++        const int dr = r - rgbSrc[i * stride], dg = g - rgbSrc[i * stride + 1],
++                  db = b - rgbSrc[i * stride + 2], d = dr * dr + dg * dg + db * db;
++        if (d < bd) {
++            bd = d;
++            best = i;
++        }
++    }
++    return best;
++}
++} // namespace
++
++// Current value of a console variable used by the real Options / Create Server dialogs.
++std::string Engine::menuCvar(const std::string& n) const {
++    const MenuSettings& s = settings_;
++    if (n == "sensitivity") return fmtNum(float(s.mouseSens + 1) * 20.f / float(ui::kNumSens));
++    if (n == "m_pitch") return s.invertY ? "-0.022" : "0.022";
++    if (n == "m_rawinput") return s.rawInput ? "1" : "0";
++    if (n == "volume") return fmtNum(float(s.volMaster) / float(ui::kMaxVolume));
++    if (n == "brightness") return fmtNum(ui::levelValue(s.bright));
++    if (n == "gamma") return fmtNum(1.8f + 1.2f * float(s.gamma) / float(ui::kLevels - 1));
++    if (n == "voice_enable") return s.voiceEnable ? "1" : "0";
++    if (n == "voice_scale") return fmtNum(float(s.volVoice) / float(ui::kMaxVolume));
++    if (n == "voice_micvolume") return fmtNum(float(s.micVol) / float(ui::kMaxVolume));
++    if (n == "cl_crosshair_size") {
++        if (s.crossAuto) return "auto";
++        return s.crossSize <= 1 ? "small" : s.crossSize == 2 ? "medium" : "large";
++    }
++    if (n == "cl_crosshair_color") {
++        const ui::CrossColor& c = ui::kCrossColors[std::clamp(s.crossColor, 0, ui::kNumCrossColors - 1)];
++        int src[15];
++        for (int i = 0; i < 5; ++i) {
++            const ui::CrossColor& d = ui::kCrossColors[kDlgToEngine[i]];
++            src[i * 3] = d.r, src[i * 3 + 1] = d.g, src[i * 3 + 2] = d.b;
++        }
++        return kDlgColors[nearestColor(c.r, c.g, c.b, src, 5, 3)];
++    }
++    if (n == "cl_crosshair_translucent") return s.crossTranslucent ? "1" : "0";
++    if (n == "cl_dynamiccrosshair") return s.crossDynamic ? "1" : "0";
++    if (n == "hostname") return s.name + "'s server";
++    if (n == "map") return curMap_;
++    if (n == "gamemode") return std::to_string(s.mode);
++    if (n == "maxplayers") {
++        return std::to_string(gm::teamSized(gm::modeFromIndex(s.mode)) ? 2 * s.perTeam : s.dmPlayers);
++    }
++    if (n == "bot_difficulty") return s.botSkill <= 1 ? "0" : s.botSkill == 2 ? "1" : s.botSkill <= 4 ? "2" : "3";
++    return "";
++}
++
++// Options "OK" / "Apply": only the cvars that changed are sent.
++void Engine::applyMenuCvars(const CvarList& values) {
++    MenuSettings& s = settings_;
++    for (const auto& [k, v] : values) {
++        const float f = float(SDL_atof(v.c_str()));
++        const bool on = v == "1";
++        if (k == "sensitivity") {
++            s.mouseSens = s.touchSens =
++                std::clamp(int(SDL_roundf(f * float(ui::kNumSens) / 20.f)) - 1, 0, ui::kNumSens - 1);
++        } else if (k == "m_pitch") {
++            s.invertY = f < 0.f;
++        } else if (k == "m_rawinput") {
++            s.rawInput = on;
++        } else if (k == "volume") {
++            s.volMaster = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
++        } else if (k == "brightness") {
++            s.bright = std::clamp(int(SDL_roundf((f - 0.6f) / 0.1f)), 0, ui::kLevels - 1);
++        } else if (k == "gamma") {
++            s.gamma = std::clamp(int(SDL_roundf((f - 1.8f) / 1.2f * float(ui::kLevels - 1))), 0,
++                                 ui::kLevels - 1);
++        } else if (k == "voice_enable") {
++            s.voiceEnable = on;
++        } else if (k == "voice_scale") {
++            s.volVoice = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
++        } else if (k == "voice_micvolume") {
++            s.micVol = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
++        } else if (k == "cl_crosshair_size") {
++            s.crossAuto = v == "auto";
++            if (!s.crossAuto) {
++                s.crossSize = v == "small" ? 1 : v == "medium" ? 2 : 3;
++            }
++        } else if (k == "cl_crosshair_color") {
++            int r = 50, g = 250, b = 50;
++            SDL_sscanf(v.c_str(), "%d %d %d", &r, &g, &b);
++            int src[3 * ui::kNumCrossColors];
++            for (int i = 0; i < ui::kNumCrossColors; ++i) {
++                src[i * 3] = ui::kCrossColors[i].r, src[i * 3 + 1] = ui::kCrossColors[i].g,
++                src[i * 3 + 2] = ui::kCrossColors[i].b;
++            }
++            s.crossColor = nearestColor(r, g, b, src, ui::kNumCrossColors, 3);
++        } else if (k == "cl_crosshair_translucent") {
++            s.crossTranslucent = on;
++        } else if (k == "cl_dynamiccrosshair") {
++            s.crossDynamic = on;
++        }
++        // m_filter, hisound, r_detailtextures, cl_himodels and gl_vsync have no engine equivalent.
++    }
++    applyLook();
++    applyVoice();
++    saveSettings();
++}
++
++// Create Server "Start".
++void Engine::startFromDialog(const CvarList& values) {
++    MenuSettings& s = settings_;
++    std::string map;
++    int maxPlayers = 0;
++    for (const auto& [k, v] : values) {
++        if (k == "map") {
++            map = v;
++        } else if (k == "gamemode") {
++            s.mode = std::clamp(SDL_atoi(v.c_str()), 0, gm::kNumModes - 1);
++        } else if (k == "maxplayers") {
++            maxPlayers = SDL_atoi(v.c_str());
++        } else if (k == "bot_difficulty") {
++            static const int kSkill[4] = {1, 2, 4, 5}; // Easy, Medium, Hard, Expert
++            s.botSkill = kSkill[std::clamp(SDL_atoi(v.c_str()), 0, 3)];
++        }
++        // hostname, sv_password and the other bot_* cvars have no engine equivalent yet.
++    }
++    if (maxPlayers > 0) {
++        if (gm::teamSized(gm::modeFromIndex(s.mode))) {
++            s.perTeam = std::clamp(maxPlayers / 2, 1, gm::kMaxPerTeam);
++        } else {
++            s.dmPlayers = std::clamp(maxPlayers, 2, gm::kMaxDmPlayers);
++        }
++    }
++    if (map == "random" && !maps_.empty()) {
++        map = maps_[size_t(SDL_rand(int(maps_.size())))];
++    }
++    if (!map.empty() && map != curMap_) {
++        switchMap(map);
++        net_.setMap(curMap_);
++    }
++    mainMenu_.setHostLan(!inGame_); // Create Server opens a LAN game, like the original listen server
++    forceRestart_ = true;
++    runMenu(MainMenu::Action::NewGame);
++}
++
++
++// Buttons of the real GameMenu.res page -> the same actions the built-in menu runs.
++void Engine::runMainCmd(const std::string& cmd) {
++    using A = MainMenu::Action;
++    if (cmd == "resumegame") {
++        runMenu(A::Resume);
++    } else if (cmd == "disconnect") {
++        runMenu(A::MainMenu);
++    } else if (cmd == "engine jointeam") {
++        runMenu(A::VguiTeam);
++    } else if (cmd == "engine joinclass") {
++        int w, h;
++        SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
++        if (vgui::openClass(settings_.ct, w, h)) {
++            showMenu_ = false;
++        } else {
++            runMenu(A::VguiTeam);
++        }
++    } else if (cmd == "engine drop") {
++        if (!game_.droppableName().empty()) {
++            runMenu(A::Drop);
++        }
++    } else if (cmd == "engine restart") {
++        runMenu(A::NewGame);
++    } else if (cmd == "engine changemap") {
++        mainMenu_.openMaps();
++    } else if (cmd == "quit") {
++        runMenu(A::Quit);
++    } else if (cmd == "openserverbrowser") {
++        loadMenuTheme(assets_);
++        mainMenu_.openMulti();
++    }
++}
++
+ void Engine::runMenu(MainMenu::Action a) {
+     using A = MainMenu::Action;
+     switch (a) {
+@@ -1175,6 +1370,72 @@ void Engine::event(const SDL_Event& e) {
+                 return;
+             }
+         }
++        if (mainMenu_.onMainPage() && vgui::mainMenuActive(inGame_, rw, rh)) {
++            vgui::MainAction act;
++            bool pointerEvent = false;
++            if (e.type == SDL_EVENT_TEXT_INPUT) {
++                vgui::mainMenuText(e.text.text);
++                return;
++            } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
++                vgui::mainMenuWheel(e.wheel.y > 0 ? -1 : 1);
++                return;
++            } else if (e.type == SDL_EVENT_KEY_DOWN) {
++                const SDL_Scancode sc = e.key.scancode;
++                if (vgui::mainMenuDialogOpen()) {
++                    if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_AC_BACK) {
++                        vgui::mainMenuCloseDialog();
++                    } else if (sc == SDL_SCANCODE_BACKSPACE) {
++                        vgui::mainMenuBackspace();
++                    } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
++                        vgui::mainMenuEnter();
++                    }
++                } else if (!e.key.repeat && inGame_ &&
++                           (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_AC_BACK)) {
++                    act.cmd = "resumegame";
++                }
++            } else if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION ||
++                       e.type == SDL_EVENT_FINGER_UP) {
++                act = vgui::mainMenuPointer(e.tfinger.x * rw, e.tfinger.y * rh,
++                                            e.type != SDL_EVENT_FINGER_UP);
++                pointerEvent = true;
++            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
++                if (e.button.button == SDL_BUTTON_LEFT) {
++                    SDL_Event c = e;
++                    SDL_ConvertEventToRenderCoordinates(renderer_, &c);
++                    act = vgui::mainMenuPointer(c.button.x, c.button.y,
++                                                e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
++                    pointerEvent = true;
++                }
++            } else if (e.type == SDL_EVENT_MOUSE_MOTION) {
++                SDL_Event c = e;
++                SDL_ConvertEventToRenderCoordinates(renderer_, &c);
++                act = vgui::mainMenuPointer(c.motion.x, c.motion.y,
++                                            (c.motion.state & SDL_BUTTON_LMASK) != 0);
++                pointerEvent = true;
++            }
++            if (pointerEvent) { // a text box in a dialog needs the on-screen keyboard
++                static bool textOn = false;
++                const bool want = vgui::mainMenuWantsText();
++                if (want != textOn) {
++                    textOn = want;
++                    if (want) {
++                        SDL_StartTextInput(window_);
++                    } else {
++                        SDL_StopTextInput(window_);
++                    }
++                }
++            }
++            if (act.submit) {
++                if (act.cmd == "start") {
++                    startFromDialog(act.values);
++                } else {
++                    applyMenuCvars(act.values);
++                }
++            } else if (!act.cmd.empty()) {
++                runMainCmd(act.cmd);
++            }
++            return;
++        }
+         if (e.type == SDL_EVENT_TEXT_INPUT) {
+             mainMenu_.onText(e.text.text);
+             return;
+@@ -1547,7 +1808,11 @@ void Engine::frame() {
+         mainMenu_.setInGame(inGame_);
+         mainMenu_.setNetInfo(inGame_ ? net_.pauseInfo() : std::string());
+         mainMenu_.setDroppable(inGame_ ? game_.droppableName() : std::string());
+-        mainMenu_.draw(renderer_, w, h, mdt, settings_);
++        if (mainMenu_.onMainPage() && vgui::mainMenuActive(inGame_, w, h)) {
++            vgui::drawMainMenu(w, h);
++        } else {
++            mainMenu_.draw(renderer_, w, h, mdt, settings_);
++        }
+         SDL_RenderPresent(renderer_);
+         return;
+     }
+diff --git a/src/engine/engine.h b/src/engine/engine.h
+index 2563f80..8b5a347 100644
+--- a/src/engine/engine.h
++++ b/src/engine/engine.h
+@@ -124,6 +124,11 @@ private:
+     void runBuy(const std::string& cmd);
+     void toggleBuy();
+     void runVgui(const vgui::Result& r);
++    void runMainCmd(const std::string& cmd);
++    using CvarList = std::vector<std::pair<std::string, std::string>>;
++    std::string menuCvar(const std::string& name) const;
++    void applyMenuCvars(const CvarList& values);
++    void startFromDialog(const CvarList& values);
+     bool mouseCaptured_ = false, menuWasOpen_ = false;
+     audio::Audio audio_;
+     audio::Voice voice_;
+diff --git a/src/render/main_menu.h b/src/render/main_menu.h
+index 6ff3f46..9a22a47 100644
+--- a/src/render/main_menu.h
++++ b/src/render/main_menu.h
+@@ -106,6 +106,31 @@ public:
+ 
+     void setInGame(bool g) { inGame_ = g; }
+ 
++    // The real GameMenu.res page (cs_ui) owns the top level; these open the built-in pages it hands off to.
++    bool onMainPage() const { return page_ == kMain || page_ == kPause; }
++
++    void openOptions() {
++        page_ = kOptions;
++        optTab_ = 0;
++        sel_ = 0;
++        haveSnap_ = false;
++    }
++
++    void openNewGame() {
++        page_ = kMode;
++        sel_ = modeNextRow();
++    }
++
++    void openMaps() {
++        page_ = kMap;
++        sel_ = mapCur_;
++    }
++
++    void openMulti() {
++        page_ = kHotspot;
++        sel_ = 0;
++    }
++
+     void loadResources(const std::string& assets);
+     void loadBackground(SDL_Renderer* r, const std::string& assets);
+ 
+@@ -175,6 +200,8 @@ public:
+ 
+     bool hostLan() const { return hostLan_; }
+ 
++    void setHostLan(bool b) { hostLan_ = b; }
++
+     void setLanIp(const std::string& ip) { ip_ = ip; }
+ 
+     void setNetInfo(const std::string& s) { netInfo_ = s; }
+diff --git a/src/render/vgui_menu.cpp b/src/render/vgui_menu.cpp
+index 51f0f78..8a32bf5 100644
+--- a/src/render/vgui_menu.cpp
++++ b/src/render/vgui_menu.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <cctype>
+ #include <map>
++#include <memory>
+ 
+ namespace vgui {
+ namespace {
+@@ -17,6 +18,11 @@ csui::InGameMenus menus;
+ std::map<std::string, SDL_Texture*> images;
+ int sw = 0, sh = 0;
+ bool buying = false;
++std::unique_ptr<csui::MainMenu> mainMenu;
++std::vector<std::string> mapList;
++std::vector<std::pair<std::string, std::string>> modeList;
++int mainState = 0, mainW = 0, mainH = 0;
++bool mainOk = false;
+ 
+ bool readOne(const std::string& p, std::string& out) {
+     size_t n = 0;
+@@ -150,6 +156,8 @@ void init(SDL_Renderer* r, const std::string& assets) {
+ }
+ 
+ void shutdown() {
++    mainMenu.reset();
++    mainState = 0;
+     for (auto& i : images) {
+         if (i.second) {
+             SDL_DestroyTexture(i.second);
+@@ -175,6 +183,14 @@ bool openTeam(int w, int h) {
+     return menus.ShowTeamMenu();
+ }
+ 
++bool openClass(bool ct, int w, int h) {
++    resize(w, h);
++    menus.Layout(w, h);
++    menus.SetTeam(ct ? 2 : 1);
++    buying = false;
++    return menus.ShowClassMenu();
++}
++
+ bool isOpen() {
+     return menus.IsOpen();
+ }
+@@ -217,4 +233,102 @@ Result key(SDL_Scancode sc) {
+     }
+     return out;
+ }
++
++void setCvarGet(std::function<std::string(const std::string&)> fn) {
++    ctx.cvarGet = std::move(fn);
++}
++
++void setLists(const std::vector<std::string>& maps,
++              const std::vector<std::pair<std::string, std::string>>& modes) {
++    mapList = maps;
++    modeList = modes;
++    mainState = 0; // rebuild with the new lists
++}
++
++bool mainMenuActive(bool inGame, int w, int h) {
++    const int st = inGame ? 2 : 1;
++    if (mainState != st) { // the in-game list differs (Resume, Disconnect, ...), so reload
++        mainState = st;
++        mainMenu = std::make_unique<csui::MainMenu>();
++        mainOk = mainMenu->Init(ctx, inGame, false, false);
++        mainMenu->SetMaps(mapList);
++        mainMenu->SetModes(modeList);
++        mainW = mainH = 0;
++    }
++    if (!mainOk) {
++        return false;
++    }
++    if (w != mainW || h != mainH) {
++        mainMenu->Layout(w, h);
++        mainW = w;
++        mainH = h;
++    }
++    return true;
++}
++
++void drawMainMenu(int, int) {
++    if (!mainOk || !mainMenu) {
++        return;
++    }
++    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
++    Sdl s;
++    mainMenu->Draw(s);
++}
++
++MainAction mainMenuPointer(float x, float y, bool down) {
++    MainAction out;
++    if (!mainOk || !mainMenu) {
++        return out;
++    }
++    mainMenu->Pointer(x, y, down, [&](const csui::Action& a) {
++        if (a.kind != csui::Action::Engine && a.kind != csui::Action::Submit) {
++            return;
++        }
++        out.cmd = a.cmd;
++        for (char& ch : out.cmd) {
++            ch = char(std::tolower((unsigned char)ch));
++        }
++        out.submit = a.kind == csui::Action::Submit;
++        out.values = a.values;
++    });
++    return out;
++}
++
++bool mainMenuDialogOpen() {
++    return mainOk && mainMenu && mainMenu->DialogOpen();
++}
++
++bool mainMenuWantsText() {
++    return mainOk && mainMenu && mainMenu->WantsText();
++}
++
++void mainMenuText(const std::string& s) {
++    if (mainOk && mainMenu) {
++        mainMenu->Text(s);
++    }
++}
++
++void mainMenuBackspace() {
++    if (mainOk && mainMenu) {
++        mainMenu->Backspace();
++    }
++}
++
++void mainMenuEnter() {
++    if (mainOk && mainMenu) {
++        mainMenu->Enter();
++    }
++}
++
++void mainMenuWheel(int n) {
++    if (mainOk && mainMenu) {
++        mainMenu->Wheel(n);
++    }
++}
++
++void mainMenuCloseDialog() {
++    if (mainOk && mainMenu) {
++        mainMenu->CloseDialog();
++    }
++}
+ } // namespace vgui
+diff --git a/src/render/vgui_menu.h b/src/render/vgui_menu.h
+index d48b14b..3898944 100644
+--- a/src/render/vgui_menu.h
++++ b/src/render/vgui_menu.h
+@@ -1,6 +1,9 @@
+ #pragma once
+ #include <SDL3/SDL.h>
++#include <functional>
+ #include <string>
++#include <utility>
++#include <vector>
+ 
+ class Game;
+ 
+@@ -17,10 +20,34 @@ void init(SDL_Renderer* r, const std::string& assets);
+ void shutdown();
+ bool openBuy(const Game& g, int w, int h);
+ bool openTeam(int w, int h);
++bool openClass(bool ct, int w, int h); // the "Choose Class" menu for the current team
+ bool isOpen();
+ bool isBuyOpen();
+ void close();
+ void draw(int w, int h, const Game& g);
+ Result pointer(float x, float y, bool down);
+ Result key(SDL_Scancode sc);
++
++// Real GameMenu.res top-level menu (main menu / pause menu) with the Options and Create Server
++// dialogs. mainMenuActive() returns false when the .res files are not installed, so the caller keeps
++// using the built-in menu.
++struct MainAction {
++    std::string cmd; // lowercase: "resumegame", "quit", ... or for a dialog button "apply"/"ok"/"start"
++    bool submit = false;
++    std::vector<std::pair<std::string, std::string>> values; // cvar/value pairs of a submit
++};
++
++void setCvarGet(std::function<std::string(const std::string&)> fn);
++void setLists(const std::vector<std::string>& maps,
++              const std::vector<std::pair<std::string, std::string>>& modes);
++bool mainMenuActive(bool inGame, int w, int h);
++void drawMainMenu(int w, int h);
++MainAction mainMenuPointer(float x, float y, bool down);
++bool mainMenuDialogOpen();
++bool mainMenuWantsText();
++void mainMenuText(const std::string& s);
++void mainMenuBackspace();
++void mainMenuEnter();
++void mainMenuWheel(int n);
++void mainMenuCloseDialog();
+ } // namespace vgui

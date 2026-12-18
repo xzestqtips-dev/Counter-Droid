@@ -106,6 +106,31 @@ public:
 
     void setInGame(bool g) { inGame_ = g; }
 
+    // The real GameMenu.res page (cs_ui) owns the top level; these open the built-in pages it hands off to.
+    bool onMainPage() const { return page_ == kMain || page_ == kPause; }
+
+    void openOptions() {
+        page_ = kOptions;
+        optTab_ = 0;
+        sel_ = 0;
+        haveSnap_ = false;
+    }
+
+    void openNewGame() {
+        page_ = kMode;
+        sel_ = modeNextRow();
+    }
+
+    void openMaps() {
+        page_ = kMap;
+        sel_ = mapCur_;
+    }
+
+    void openMulti() {
+        page_ = kHotspot;
+        sel_ = 0;
+    }
+
     void loadResources(const std::string& assets);
     void loadBackground(SDL_Renderer* r, const std::string& assets);
 
@@ -174,6 +199,8 @@ public:
     const std::string& lanIp() const { return ip_; }
 
     bool hostLan() const { return hostLan_; }
+
+    void setHostLan(bool b) { hostLan_ = b; }
 
     void setLanIp(const std::string& ip) { ip_ = ip; }
 

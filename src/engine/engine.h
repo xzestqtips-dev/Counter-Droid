@@ -124,6 +124,11 @@ private:
     void runBuy(const std::string& cmd);
     void toggleBuy();
     void runVgui(const vgui::Result& r);
+    void runMainCmd(const std::string& cmd);
+    using CvarList = std::vector<std::pair<std::string, std::string>>;
+    std::string menuCvar(const std::string& name) const;
+    void applyMenuCvars(const CvarList& values);
+    void startFromDialog(const CvarList& values);
     bool mouseCaptured_ = false, menuWasOpen_ = false;
     audio::Audio audio_;
     audio::Voice voice_;

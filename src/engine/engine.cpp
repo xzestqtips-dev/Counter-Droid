@@ -141,6 +141,14 @@ bool Engine::init(int w, int h, const char* title) {
     game_.init(assets, std::getenv("CS16_MAP") ? std::getenv("CS16_MAP") : "de_dust2", false);
     scanMaps();
     mainMenu_.setMaps(maps_, curMap_);
+    {
+        std::vector<std::pair<std::string, std::string>> modes;
+        for (int i = 0; i < gm::kNumModes; ++i) {
+            modes.emplace_back(gm::name(gm::modeFromIndex(i)), std::to_string(i));
+        }
+        vgui::setLists(maps_, modes);
+        vgui::setCvarGet([this](const std::string& n) { return menuCvar(n); });
+    }
     if (renderer_) {
         mainMenu_.loadBackground(renderer_, assets);
     }
@@ -270,6 +278,7 @@ void Engine::runBuy(const std::string& cmd) {
     const eco::Result r = game_.lastBuyResult();
     if (r == eco::Result::Ok) {
         buyMenu_.close();
+        vgui::close(); // the real CS buy menu closes after a purchase too
         buyMenu_.setToast("PURCHASED", true);
     } else {
         buyMenu_.setToast(eco::message(r), false);
@@ -311,6 +320,192 @@ void Engine::runVgui(const vgui::Result& r) {
         playerModel_ = (settings_.ct ? 4 : 0) + settings_.model;
         game_.setPlayerModel(playerModel_);
         net_.setLocal(settings_.ct, playerModel_);
+    }
+}
+
+namespace {
+std::string fmtNum(float v) {
+    char b[32];
+    SDL_snprintf(b, sizeof b, "%g", double(v));
+    return b;
+}
+
+// cs_ui offers five crosshair colors; the engine has seven. Nearest match both ways.
+constexpr const char* kDlgColors[5] = {"50 250 50", "250 50 50", "50 50 250", "250 250 50",
+                                       "50 250 250"};
+constexpr int kDlgToEngine[5] = {0, 1, 2, 3, 4};
+
+int nearestColor(int r, int g, int b, const int* rgbSrc, int n, int stride) {
+    int best = 0, bd = 1 << 30;
+    for (int i = 0; i < n; ++i) {
+        const int dr = r - rgbSrc[i * stride], dg = g - rgbSrc[i * stride + 1],
+                  db = b - rgbSrc[i * stride + 2], d = dr * dr + dg * dg + db * db;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    }
+    return best;
+}
+} // namespace
+
+// Current value of a console variable used by the real Options / Create Server dialogs.
+std::string Engine::menuCvar(const std::string& n) const {
+    const MenuSettings& s = settings_;
+    if (n == "sensitivity") return fmtNum(float(s.mouseSens + 1) * 20.f / float(ui::kNumSens));
+    if (n == "m_pitch") return s.invertY ? "-0.022" : "0.022";
+    if (n == "m_rawinput") return s.rawInput ? "1" : "0";
+    if (n == "volume") return fmtNum(float(s.volMaster) / float(ui::kMaxVolume));
+    if (n == "brightness") return fmtNum(ui::levelValue(s.bright));
+    if (n == "gamma") return fmtNum(1.8f + 1.2f * float(s.gamma) / float(ui::kLevels - 1));
+    if (n == "voice_enable") return s.voiceEnable ? "1" : "0";
+    if (n == "voice_scale") return fmtNum(float(s.volVoice) / float(ui::kMaxVolume));
+    if (n == "voice_micvolume") return fmtNum(float(s.micVol) / float(ui::kMaxVolume));
+    if (n == "cl_crosshair_size") {
+        if (s.crossAuto) return "auto";
+        return s.crossSize <= 1 ? "small" : s.crossSize == 2 ? "medium" : "large";
+    }
+    if (n == "cl_crosshair_color") {
+        const ui::CrossColor& c = ui::kCrossColors[std::clamp(s.crossColor, 0, ui::kNumCrossColors - 1)];
+        int src[15];
+        for (int i = 0; i < 5; ++i) {
+            const ui::CrossColor& d = ui::kCrossColors[kDlgToEngine[i]];
+            src[i * 3] = d.r, src[i * 3 + 1] = d.g, src[i * 3 + 2] = d.b;
+        }
+        return kDlgColors[nearestColor(c.r, c.g, c.b, src, 5, 3)];
+    }
+    if (n == "cl_crosshair_translucent") return s.crossTranslucent ? "1" : "0";
+    if (n == "cl_dynamiccrosshair") return s.crossDynamic ? "1" : "0";
+    if (n == "hostname") return s.name + "'s server";
+    if (n == "map") return curMap_;
+    if (n == "gamemode") return std::to_string(s.mode);
+    if (n == "maxplayers") {
+        return std::to_string(gm::teamSized(gm::modeFromIndex(s.mode)) ? 2 * s.perTeam : s.dmPlayers);
+    }
+    if (n == "bot_difficulty") return s.botSkill <= 1 ? "0" : s.botSkill == 2 ? "1" : s.botSkill <= 4 ? "2" : "3";
+    return "";
+}
+
+// Options "OK" / "Apply": only the cvars that changed are sent.
+void Engine::applyMenuCvars(const CvarList& values) {
+    MenuSettings& s = settings_;
+    for (const auto& [k, v] : values) {
+        const float f = float(SDL_atof(v.c_str()));
+        const bool on = v == "1";
+        if (k == "sensitivity") {
+            s.mouseSens = s.touchSens =
+                std::clamp(int(SDL_roundf(f * float(ui::kNumSens) / 20.f)) - 1, 0, ui::kNumSens - 1);
+        } else if (k == "m_pitch") {
+            s.invertY = f < 0.f;
+        } else if (k == "m_rawinput") {
+            s.rawInput = on;
+        } else if (k == "volume") {
+            s.volMaster = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
+        } else if (k == "brightness") {
+            s.bright = std::clamp(int(SDL_roundf((f - 0.6f) / 0.1f)), 0, ui::kLevels - 1);
+        } else if (k == "gamma") {
+            s.gamma = std::clamp(int(SDL_roundf((f - 1.8f) / 1.2f * float(ui::kLevels - 1))), 0,
+                                 ui::kLevels - 1);
+        } else if (k == "voice_enable") {
+            s.voiceEnable = on;
+        } else if (k == "voice_scale") {
+            s.volVoice = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
+        } else if (k == "voice_micvolume") {
+            s.micVol = std::clamp(int(SDL_roundf(f * ui::kMaxVolume)), 0, ui::kMaxVolume);
+        } else if (k == "cl_crosshair_size") {
+            s.crossAuto = v == "auto";
+            if (!s.crossAuto) {
+                s.crossSize = v == "small" ? 1 : v == "medium" ? 2 : 3;
+            }
+        } else if (k == "cl_crosshair_color") {
+            int r = 50, g = 250, b = 50;
+            SDL_sscanf(v.c_str(), "%d %d %d", &r, &g, &b);
+            int src[3 * ui::kNumCrossColors];
+            for (int i = 0; i < ui::kNumCrossColors; ++i) {
+                src[i * 3] = ui::kCrossColors[i].r, src[i * 3 + 1] = ui::kCrossColors[i].g,
+                src[i * 3 + 2] = ui::kCrossColors[i].b;
+            }
+            s.crossColor = nearestColor(r, g, b, src, ui::kNumCrossColors, 3);
+        } else if (k == "cl_crosshair_translucent") {
+            s.crossTranslucent = on;
+        } else if (k == "cl_dynamiccrosshair") {
+            s.crossDynamic = on;
+        }
+        // m_filter, hisound, r_detailtextures, cl_himodels and gl_vsync have no engine equivalent.
+    }
+    applyLook();
+    applyVoice();
+    saveSettings();
+}
+
+// Create Server "Start".
+void Engine::startFromDialog(const CvarList& values) {
+    MenuSettings& s = settings_;
+    std::string map;
+    int maxPlayers = 0;
+    for (const auto& [k, v] : values) {
+        if (k == "map") {
+            map = v;
+        } else if (k == "gamemode") {
+            s.mode = std::clamp(SDL_atoi(v.c_str()), 0, gm::kNumModes - 1);
+        } else if (k == "maxplayers") {
+            maxPlayers = SDL_atoi(v.c_str());
+        } else if (k == "bot_difficulty") {
+            static const int kSkill[4] = {1, 2, 4, 5}; // Easy, Medium, Hard, Expert
+            s.botSkill = kSkill[std::clamp(SDL_atoi(v.c_str()), 0, 3)];
+        }
+        // hostname, sv_password and the other bot_* cvars have no engine equivalent yet.
+    }
+    if (maxPlayers > 0) {
+        if (gm::teamSized(gm::modeFromIndex(s.mode))) {
+            s.perTeam = std::clamp(maxPlayers / 2, 1, gm::kMaxPerTeam);
+        } else {
+            s.dmPlayers = std::clamp(maxPlayers, 2, gm::kMaxDmPlayers);
+        }
+    }
+    if (map == "random" && !maps_.empty()) {
+        map = maps_[size_t(SDL_rand(int(maps_.size())))];
+    }
+    if (!map.empty() && map != curMap_) {
+        switchMap(map);
+        net_.setMap(curMap_);
+    }
+    mainMenu_.setHostLan(!inGame_); // Create Server opens a LAN game, like the original listen server
+    forceRestart_ = true;
+    runMenu(MainMenu::Action::NewGame);
+}
+
+
+// Buttons of the real GameMenu.res page -> the same actions the built-in menu runs.
+void Engine::runMainCmd(const std::string& cmd) {
+    using A = MainMenu::Action;
+    if (cmd == "resumegame") {
+        runMenu(A::Resume);
+    } else if (cmd == "disconnect") {
+        runMenu(A::MainMenu);
+    } else if (cmd == "engine jointeam") {
+        runMenu(A::VguiTeam);
+    } else if (cmd == "engine joinclass") {
+        int w, h;
+        SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+        if (vgui::openClass(settings_.ct, w, h)) {
+            showMenu_ = false;
+        } else {
+            runMenu(A::VguiTeam);
+        }
+    } else if (cmd == "engine drop") {
+        if (!game_.droppableName().empty()) {
+            runMenu(A::Drop);
+        }
+    } else if (cmd == "engine restart") {
+        runMenu(A::NewGame);
+    } else if (cmd == "engine changemap") {
+        mainMenu_.openMaps();
+    } else if (cmd == "quit") {
+        runMenu(A::Quit);
+    } else if (cmd == "openserverbrowser") {
+        loadMenuTheme(assets_);
+        mainMenu_.openMulti();
     }
 }
 
@@ -1175,6 +1370,72 @@ void Engine::event(const SDL_Event& e) {
                 return;
             }
         }
+        if (mainMenu_.onMainPage() && vgui::mainMenuActive(inGame_, rw, rh)) {
+            vgui::MainAction act;
+            bool pointerEvent = false;
+            if (e.type == SDL_EVENT_TEXT_INPUT) {
+                vgui::mainMenuText(e.text.text);
+                return;
+            } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
+                vgui::mainMenuWheel(e.wheel.y > 0 ? -1 : 1);
+                return;
+            } else if (e.type == SDL_EVENT_KEY_DOWN) {
+                const SDL_Scancode sc = e.key.scancode;
+                if (vgui::mainMenuDialogOpen()) {
+                    if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_AC_BACK) {
+                        vgui::mainMenuCloseDialog();
+                    } else if (sc == SDL_SCANCODE_BACKSPACE) {
+                        vgui::mainMenuBackspace();
+                    } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
+                        vgui::mainMenuEnter();
+                    }
+                } else if (!e.key.repeat && inGame_ &&
+                           (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_AC_BACK)) {
+                    act.cmd = "resumegame";
+                }
+            } else if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION ||
+                       e.type == SDL_EVENT_FINGER_UP) {
+                act = vgui::mainMenuPointer(e.tfinger.x * rw, e.tfinger.y * rh,
+                                            e.type != SDL_EVENT_FINGER_UP);
+                pointerEvent = true;
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                if (e.button.button == SDL_BUTTON_LEFT) {
+                    SDL_Event c = e;
+                    SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+                    act = vgui::mainMenuPointer(c.button.x, c.button.y,
+                                                e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+                    pointerEvent = true;
+                }
+            } else if (e.type == SDL_EVENT_MOUSE_MOTION) {
+                SDL_Event c = e;
+                SDL_ConvertEventToRenderCoordinates(renderer_, &c);
+                act = vgui::mainMenuPointer(c.motion.x, c.motion.y,
+                                            (c.motion.state & SDL_BUTTON_LMASK) != 0);
+                pointerEvent = true;
+            }
+            if (pointerEvent) { // a text box in a dialog needs the on-screen keyboard
+                static bool textOn = false;
+                const bool want = vgui::mainMenuWantsText();
+                if (want != textOn) {
+                    textOn = want;
+                    if (want) {
+                        SDL_StartTextInput(window_);
+                    } else {
+                        SDL_StopTextInput(window_);
+                    }
+                }
+            }
+            if (act.submit) {
+                if (act.cmd == "start") {
+                    startFromDialog(act.values);
+                } else {
+                    applyMenuCvars(act.values);
+                }
+            } else if (!act.cmd.empty()) {
+                runMainCmd(act.cmd);
+            }
+            return;
+        }
         if (e.type == SDL_EVENT_TEXT_INPUT) {
             mainMenu_.onText(e.text.text);
             return;
@@ -1547,7 +1808,11 @@ void Engine::frame() {
         mainMenu_.setInGame(inGame_);
         mainMenu_.setNetInfo(inGame_ ? net_.pauseInfo() : std::string());
         mainMenu_.setDroppable(inGame_ ? game_.droppableName() : std::string());
-        mainMenu_.draw(renderer_, w, h, mdt, settings_);
+        if (mainMenu_.onMainPage() && vgui::mainMenuActive(inGame_, w, h)) {
+            vgui::drawMainMenu(w, h);
+        } else {
+            mainMenu_.draw(renderer_, w, h, mdt, settings_);
+        }
         SDL_RenderPresent(renderer_);
         return;
     }
