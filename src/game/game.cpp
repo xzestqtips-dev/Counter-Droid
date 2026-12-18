@@ -309,7 +309,8 @@ void Game::addImpactDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceH
     }
 }
 
-void Game::muzzleSmoke(cs::Id id, bool silenced, const float origin[3], const float fwd[3]) {
+void Game::muzzleSmoke(int shooter, cs::Id id, bool silenced, const float origin[3],
+                       const float fwd[3]) {
     if (silenced || id == cs::Id::Knife || id == cs::Id::HEGrenade || id == cs::Id::Flashbang ||
         id == cs::Id::Smoke || puffs_.size() + 40 >= size_t(puff::kMaxInstances)) {
         return;
@@ -343,6 +344,22 @@ void Game::muzzleSmoke(cs::Id id, bool silenced, const float origin[3], const fl
                      id == cs::Id::XM1014 || id == cs::Id::M3;
     nadePuff(pos, vel, (pistol ? 0.22f : 0.3f) * (big ? 1.4f : 1.f) * (0.85f + jit * 0.3f),
              0.55f + jit * 0.25f, false, 0, 0.f, variant);
+    // Third-person muzzle flash for everyone but the local player (who has the viewmodel flash).
+    if (shooter != kActorPlayer) {
+        const bool smg = id == cs::Id::MAC10 || id == cs::Id::TMP || id == cs::Id::UMP45 ||
+                         id == cs::Id::MP5N || id == cs::Id::P90;
+        const bool heavy = id == cs::Id::AWP || id == cs::Id::Scout || id == cs::Id::G3SG1 ||
+                           id == cs::Id::SG550 || id == cs::Id::M249 || id == cs::Id::XM1014 ||
+                           id == cs::Id::M3 || id == cs::Id::Deagle;
+        const int fv = (pistol || smg) ? puff::kMuzzle1 : heavy ? puff::kMuzzle3 : puff::kMuzzle2;
+        const float fs = fv == puff::kMuzzle1 ? 0.55f : fv == puff::kMuzzle3 ? 0.6f : 0.5f;
+        float fp[3];
+        for (int i = 0; i < 3; ++i) {
+            fp[i] = origin[i] + f[i] * 24.f + r[i] * 6.f + u[i] * -7.f;
+        }
+        const float z[3] = {0, 0, 0};
+        nadePuff(fp, z, fs * (0.85f + jit * 0.3f), 0.05f, false, 3, 0.f, fv);
+    }
 }
 
 void Game::impactSparks(const float pos[3], const float n[3], bool steam) {
@@ -431,10 +448,40 @@ void Game::pushBloodDecal(const float pos[3], const float n[3]) {
     decals_.push_back(d);
 }
 
+void Game::bloodBurst(const cs::Vec3& at, const cs::Vec3& dir, float dmg) {
+    const float dl = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+    if (dl < 1e-4f || puffs_.size() + 24 >= size_t(puff::kMaxInstances)) {
+        return;
+    }
+    const float d[3] = {dir.x / dl, dir.y / dl, dir.z / dl};
+    const float p[3] = {at.x, at.y, at.z};
+    auto unit = [this]() {
+        nadeRng_ ^= nadeRng_ << 13;
+        nadeRng_ ^= nadeRng_ >> 17;
+        nadeRng_ ^= nadeRng_ << 5;
+        return float(nadeRng_ & 0xFFFF) / 65535.f;
+    };
+    auto blood = [&](const float pos[3], const float vel[3], float scale, float life, float grav,
+                     int variant) {
+        nadePuff(pos, vel, scale, life, true, puff::kBloodFire, 0.f, variant);
+        puffs_.back().grav = grav;
+    };
+    // One spray puff pushed along the bullet, then droplets that fall (more of them for bigger hits).
+    const float sv[3] = {d[0] * 45.f, d[1] * 45.f, d[2] * 45.f};
+    blood(p, sv, 0.55f + std::min(dmg, 60.f) * 0.006f, 0.35f, 0.f, puff::kBloodSpray);
+    const int drops = dmg < 10.f ? 2 : dmg < 25.f ? 4 : 7;
+    for (int i = 0; i < drops; ++i) {
+        const float v[3] = {d[0] * 70.f + (unit() - .5f) * 90.f, d[1] * 70.f + (unit() - .5f) * 90.f,
+                            d[2] * 70.f + (unit() - .5f) * 90.f + 40.f};
+        blood(p, v, 0.7f + unit() * 0.5f, 0.45f + unit() * 0.25f, 520.f, puff::kBloodDrop);
+    }
+}
+
 void Game::bleedOntoWorld(const cs::Vec3& at, const cs::Vec3& dir, float dmg) {
     if (dmg <= 0.f) {
         return;
     }
+    bloodBurst(at, dir, dmg);
     const float dl = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
     if (dl < 1e-4f) {
         return;
@@ -702,7 +749,7 @@ void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
     {
         const float o[3] = {s.origin.x, s.origin.y, s.origin.z},
                     f[3] = {s.forward.x, s.forward.y, s.forward.z};
-        muzzleSmoke(s.id, s.silenced, o, f);
+        muzzleSmoke(shooter, s.id, s.silenced, o, f);
     }
 
     auto hit = [this, shooter, &s](int ent, float d, int hg) {
@@ -1226,6 +1273,7 @@ void Game::updateEffects(float dt) {
         if (p.age <= 0.f) {
             continue;
         }
+        p.vel[2] -= p.grav * dt;
         for (int i = 0; i < 3; ++i) {
             p.pos[i] += p.vel[i] * dt;
         }
@@ -2000,7 +2048,7 @@ void Game::remoteShot(int actor, cs::Id weapon, const float origin[3], const flo
     if (l < 1e-3f) {
         return;
     }
-    muzzleSmoke(weapon, false, origin, fwd);
+    muzzleSmoke(actor, weapon, false, origin, fwd);
     const cs::Vec3 a{origin[0], origin[1], origin[2]},
         e{origin[0] + fwd[0] / l * 8192.f, origin[1] + fwd[1] / l * 8192.f,
           origin[2] + fwd[2] / l * 8192.f};

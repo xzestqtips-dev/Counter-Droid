@@ -338,7 +338,10 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
             tuTab[size_t(x - x0)] = std::min(fr.w - 1, std::max(0, int((x + 0.5f - left) / k)));
         }
         // Mode is constant for a puff, so it is resolved here and not in the pixel loop.
-        const int mode = (p.dark && s.texFormat == spr::INDEXALPHA) ? 1 : p.dark ? 2 : 0;
+        const bool blood = p.dark && p.fire == puff::kBloodFire;
+        const int mode = (blood || (p.dark && s.texFormat == spr::INDEXALPHA)) ? 1 : p.dark ? 2 : 0;
+        const float aGain = blood ? 1.f : puff::kSmokeAlpha;
+        const float* shade = blood ? puff::kBloodTint : puff::kSmokeShade;
         const int fk = int(unsigned(p.fire) % unsigned(puff::kFireKinds));
         const float gn = puff::kFireGain[fk] * 256.f;
         const float gr = gn * puff::kFireTint[fk][0], gg = gn * puff::kFireTint[fk][1],
@@ -357,14 +360,14 @@ void drawPuffs(const Camera& cam, Framebuffer& fb, const float f[3], const float
                 const uint8_t* t = trow + size_t(tuTab[size_t(x - x0)]) * 4;
                 const uint32_t c = prow[x];
                 if (mode == 1) {
-                    const int a = std::min(255, int(t[3] * puff::kSmokeAlpha));
+                    const int a = std::min(255, int(t[3] * aGain));
                     if (!a) {
                         continue;
                     }
                     prow[x] = pack(
-                        (int(c & 255) * (255 - a) + int(t[0] * puff::kSmokeShade[0]) * a) / 255,
-                        (int((c >> 8) & 255) * (255 - a) + int(t[1] * puff::kSmokeShade[1]) * a) / 255,
-                        (int((c >> 16) & 255) * (255 - a) + int(t[2] * puff::kSmokeShade[2]) * a) / 255);
+                        (int(c & 255) * (255 - a) + int(t[0] * shade[0]) * a) / 255,
+                        (int((c >> 8) & 255) * (255 - a) + int(t[1] * shade[1]) * a) / 255,
+                        (int((c >> 16) & 255) * (255 - a) + int(t[2] * shade[2]) * a) / 255);
                 } else if (mode == 2) {
                     const int a =
                         std::min(255, int(std::max({t[0], t[1], t[2]}) * puff::kDarkGain));

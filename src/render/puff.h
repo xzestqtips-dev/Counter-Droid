@@ -18,14 +18,20 @@ enum Variant {
     kSmokePuff = 19, // smokepuff   (flashbang burst, additive)
     kGasPuff = 20,   // gas_puff_01 (flashbang wisps, alpha blended)
     kSteam = 21,     // steam1      (vent / steam hits, alpha blended)
-    kVariants = 22
+    kBloodSpray = 22, // bloodspray (hit spray, alpha tested, tinted red)
+    kBloodDrop = 23,  // blood      (flying droplets, alpha tested, tinted red)
+    kMuzzle1 = 24,   // muzzleflash1..3: third-person muzzle flashes (additive)
+    kMuzzle2 = 25,
+    kMuzzle3 = 26,
+    kVariants = 27
 };
 constexpr int kWallVariants = 4, kSmokeVariants = 4;
 constexpr const char* kFiles[kVariants] = {
     "wall_puff1",  "wall_puff2",    "wall_puff3",   "wall_puff4",    "black_smoke1", "black_smoke2",
     "black_smoke3", "black_smoke4", "fexplo",       "fexplo1",       "eexplo",       "rifle_smoke1",
     "rifle_smoke2", "rifle_smoke3", "pistol_smoke1", "pistol_smoke2",
-    "spark1",     "richo1",       "richo2",      "smokepuff",   "gas_puff_01", "steam1"};
+    "spark1",     "richo1",       "richo2",      "smokepuff",   "gas_puff_01", "steam1",
+    "bloodspray", "blood",     "muzzleflash1", "muzzleflash2", "muzzleflash3"};
 constexpr int kMaxInstances = 520;
 
 constexpr float kFps = 30.f;
@@ -43,6 +49,7 @@ struct Instance {
     float scale = 1.f, life = 1.f;
     bool dark = false;
     int fire = 0;
+    float grav = 0.f; // downward acceleration (blood droplets)
 };
 
 // fire kinds: 0 wall puff, 1/2 tinted legacy fire, 3 = the sprite as authored (additive, full gain)
@@ -53,6 +60,9 @@ constexpr float kFireGain[kFireKinds] = {kBrightness / 256.f, 1.9f, 2.4f, 1.f};
 // Alpha-blended (INDEXALPHA) smoke sprites: colour = sprite * shade, alpha = sprite alpha * gain.
 constexpr float kSmokeShade[3] = {0.78f, 0.79f, 0.80f};
 constexpr float kSmokeAlpha = 0.9f;
+// Alpha-tested blood sprites are grey: colour = grey * tint. Drawn with dark = true, fire = kBloodFire.
+constexpr int kBloodFire = 4;
+constexpr float kBloodTint[3] = {1.0f, 0.04f, 0.04f};
 constexpr float kDarkTint[3] = {0.13f, 0.135f, 0.15f};
 constexpr float kDarkGain = 4.8f;
 // Dark puffs closer than this fill the whole screen; the in-smoke overlay already hides the view.

@@ -1355,7 +1355,7 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             GLuint tex;
             float v[30];
             float dist;
-            bool alpha = false;
+            bool alpha = false, blood = false;
         };
 
         // Kept between frames so the buffers stop reallocating every frame.
@@ -1390,7 +1390,8 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             static const int corner[6] = {0, 1, 3, 0, 3, 2};
             Q q;
             q.tex = puffGl_[var][size_t(n)];
-            q.alpha = p.dark && s.texFormat == spr::INDEXALPHA;
+            q.blood = p.dark && p.fire == puff::kBloodFire;
+            q.alpha = p.dark && (q.blood || s.texFormat == spr::INDEXALPHA);
             q.dist = dot(f, d);
             int o = 0;
             for (int c : corner) {
@@ -1464,10 +1465,16 @@ FrameStats GpuWorld::render(const wr::Camera& cam, int outW, int outH, int iw, i
             DepthMask(0);
             for (size_t i = 0; i < dk.size();) {
                 size_t j = i;
-                while (j < dk.size() && dk[j].tex == dk[i].tex && dk[j].alpha == dk[i].alpha) {
+                while (j < dk.size() && dk[j].tex == dk[i].tex && dk[j].alpha == dk[i].alpha &&
+                       dk[j].blood == dk[i].blood) {
                     ++j;
                 }
-                if (dk[i].alpha) {
+                if (dk[i].blood) {
+                    Uniform1f(puff_.u("uGain"), 1.f);
+                    Uniform1f(puff_.u("uDark"), 2.f);
+                    Uniform3f(puff_.u("uTint"), puff::kBloodTint[0], puff::kBloodTint[1],
+                              puff::kBloodTint[2]);
+                } else if (dk[i].alpha) {
                     Uniform1f(puff_.u("uGain"), puff::kSmokeAlpha);
                     Uniform1f(puff_.u("uDark"), 2.f);
                     Uniform3f(puff_.u("uTint"), puff::kSmokeShade[0], puff::kSmokeShade[1],
