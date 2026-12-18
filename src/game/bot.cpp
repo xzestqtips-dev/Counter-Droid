@@ -42,15 +42,15 @@ void order(float& a, float& b) {
 }
 
 namespace nerf {
-constexpr float kReaction = 3.0f;
-constexpr float kSearch = 1.8f;
-constexpr float kDetect = 0.5f;
-constexpr float kFov = 0.75f;
-constexpr float kHear = 0.6f;
-constexpr float kAimSpeed = 0.55f;
-constexpr float kAimError = 2.0f;
-constexpr float kHeadshot = 0.1f;
-constexpr float kRecoil = 0.6f;
+constexpr float kReaction = 1.0f;
+constexpr float kSearch = 1.0f;
+constexpr float kDetect = 1.0f;
+constexpr float kFov = 1.0f;
+constexpr float kHear = 1.0f;
+constexpr float kAimSpeed = 1.0f;
+constexpr float kAimError = 1.0f;
+constexpr float kHeadshot = 1.0f;
+constexpr float kRecoil = 1.0f;
 } // namespace nerf
 
 void initSkills() {

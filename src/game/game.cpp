@@ -2033,7 +2033,7 @@ void Game::throwNades(const cs::Events& ev) {
                 netNades_.push_back(n);
             }
         }
-        nades_.throwNade(world_, eye, fwd, t.drop ? 0.f : nade::kThrowSpeed, t.born, kActorPlayer,
+        nades_.throwNade(world_, eye, fwd, t.drop ? 0.f : nade::throwSpeedFor(fwd), t.born, kActorPlayer,
                          t.id, uid);
     }
 }
@@ -2070,7 +2070,7 @@ void Game::netNadeIn(int actor, const NetNade& n, float delaySec) {
             return;
         }
         const float fwd[3] = {n.fwd[0] / len, n.fwd[1] / len, n.fwd[2] / len};
-        nades_.throwNade(world_, n.pos, fwd, n.drop ? 0.f : nade::kThrowSpeed,
+        nades_.throwNade(world_, n.pos, fwd, n.drop ? 0.f : nade::throwSpeedFor(fwd),
                          time_ - double(std::clamp(n.age, 0.f, 10.f)) - double(delay), actor, n.id,
                          n.uid, true, delay * 1000.f);
     } else {

@@ -2,9 +2,17 @@
 
 #include "game/pm_world.h"
 #include "game/weapons.h"
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace nade {
+
+// CS 1.6: speed = (90 - pitch) * 6, capped at 750 (pitch is negative when looking up)
+inline float throwSpeedFor(const float fwd[3]) {
+    const float fz = std::max(-1.f, std::min(1.f, fwd[2]));
+    return std::min((90.f + std::asin(fz) * 57.29578f) * 6.f, 750.f);
+}
 
 constexpr float kUnit = 14.2f;
 constexpr float kHull = 3.f;
@@ -19,7 +27,7 @@ constexpr int kMaxNades = 16;
 
 constexpr float kBlastDamage = 100.f;
 constexpr float kBlastRadius = 350.f;
-constexpr float kKnockScale = 1.0f;
+constexpr float kKnockScale = 0.6f;
 constexpr float kKnockMax = 1500.f;
 constexpr double kMirrorGrace = 2.0;
 
