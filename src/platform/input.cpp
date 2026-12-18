@@ -7,7 +7,8 @@ Input::~Input() {
 }
 
 void Input::openPad(SDL_JoystickID id) {
-    if (pad_) {
+    (void)id;
+    if (true || pad_) {
         return;
     }
     pad_ = SDL_OpenGamepad(id);
