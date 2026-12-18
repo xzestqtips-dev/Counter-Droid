@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "game/navsig.h"
 #include "platform/gamefs.h"
 #include <cmath>
 #include <cstring>
@@ -22,6 +23,7 @@ static constexpr float kBroadPadZ = 6.f;
 
 void Game::init(const std::string& assets, const std::string& mapName, bool debugLoadout) {
     std::string err;
+    mapDir_ = assets + "maps/";
     hasMap_ =
         !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     loadHitboxes(assets);
@@ -1275,6 +1277,7 @@ bool Game::changeMap(const std::string& assets, const std::string& mapName) {
     nav_ = nav::Graph();
     bots_.setNav(nullptr);
     spawnFloor_.clear();
+    mapDir_ = assets + "maps/";
     hasMap_ =
         !mapName.empty() && map_.load(assets + "maps/", mapName, &err, mdl::defaultFileReader());
     world_.boxes.clear();
@@ -1580,7 +1583,8 @@ struct Game::NavJob {
     std::vector<std::array<float, 3>> seeds;
     std::vector<uint8_t> meshData;
     float meshScale = 1.f, meshOff[3] = {};
-    std::string cache;
+    std::string cache, shipped;
+    std::vector<int32_t> sig;
     nav::Graph graph;
     bool fromCache = false, meshTried = false, meshOk = false;
     double ms = 0;
@@ -1595,7 +1599,20 @@ struct Game::NavJob {
     static int SDLCALL run(void* p) {
         NavJob& j = *static_cast<NavJob*>(p);
         const Uint64 t0 = SDL_GetTicks();
-        if (!j.cache.empty()) {
+        if (!j.shipped.empty() && !j.sig.empty()) {
+            size_t n = 0;
+            void* d = gfs::load(j.shipped.c_str(), &n);
+            if (d) {
+                const size_t hb = j.sig.size() * sizeof(int32_t);
+                const uint8_t* b = static_cast<const uint8_t*>(d);
+                if (n > hb && std::memcmp(b, j.sig.data(), hb) == 0) {
+                    const std::vector<uint8_t> body(b + hb, b + n);
+                    j.fromCache = j.graph.deserialize(body);
+                }
+                SDL_free(d);
+            }
+        }
+        if (!j.fromCache && !j.cache.empty()) {
             size_t n = 0;
             void* d = SDL_LoadFile(j.cache.c_str(), &n);
             if (d) {
@@ -1640,6 +1657,10 @@ void Game::startNavPrebuild() {
     }
     j->meshData = map_.navData();
     j->meshScale = map_.navScale();
+    j->sig = nav::mapSignature(map_);
+    if (!mapDir_.empty()) {
+        j->shipped = mapDir_ + map_.name() + ".ngr";
+    }
     uint64_t h = 1469598103934665603ull;
     auto mix = [&h](const void* p, size_t n) {
         const uint8_t* b = static_cast<const uint8_t*>(p);

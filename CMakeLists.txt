@@ -102,6 +102,8 @@ set_source_files_properties(src/map/map.cpp src/map/lightmap.cpp src/map/glb.cpp
 if(NOT ANDROID)
   add_executable(lightbake src/tools_lightbake.cpp)
   target_link_libraries(lightbake PRIVATE game_core)
+  add_executable(navbake src/tools_navbake.cpp)
+  target_link_libraries(navbake PRIVATE game_core)
   add_executable(cull_test src/tools_cull_test.cpp)
   target_link_libraries(cull_test PRIVATE game_core)
   add_executable(map_test src/tools_map_test.cpp)

@@ -487,6 +487,7 @@ public:
     void startNavPrebuild();
     struct NavJob;
     std::shared_ptr<NavJob> navJob_;
+    std::string mapDir_;
 
     const std::vector<WeaponDrop>& drops() const { return drops_; }
 
