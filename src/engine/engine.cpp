@@ -1828,6 +1828,12 @@ void Engine::frame() {
     }
     while (accum_ >= kTick) {
         float dyaw, dpitch;
+        {
+            // CS 1.6 scales look speed while zoomed: fov / default_fov * zoom_sensitivity_ratio.
+            const int zf = (inGame_ && !game_.dead()) ? game_.arsenal().fov() : 90;
+            const float baseFov = float(ui::kFovs[std::clamp(settings_.fov, 0, ui::kNumFovs - 1)]);
+            input_.setZoomScale(zf == 90 ? 1.f : float(zf) / baseFov * 1.2f);
+        }
         touch_.takeLook(dyaw, dpitch, float(kTick));
         input_.addLook(dyaw, dpitch);
         UserCmd cmd = input_.sample(float(kTick));
@@ -2307,12 +2313,17 @@ void Engine::frame() {
     const bot::Bot* fpb =
         spectating && specFpId_ >= 0 ? game_.botManager().byId(specFpId_) : nullptr;
     const int fpFov = fpb && fpb->alive ? (fpb->remote ? fpb->net.fov : fpb->arsenal.fov()) : 90;
+    // GoldSrc draws the view model with the same projection as the world, so the chosen FOV
+    // (replacing the unzoomed 90) must reach it too; scope zoom levels pass through unchanged.
+    const auto vmFov = [&](int f) {
+        return f == 90 ? ui::kFovs[std::clamp(settings_.fov, 0, ui::kNumFovs - 1)] : f;
+    };
     if (fpb && fpb->alive) {
         const cs::Vec3 none{};
-        viewModel_.draw(renderer_, w, h, fpb->pitch, fpb->yaw, none, fpFov, vmLight_);
+        viewModel_.draw(renderer_, w, h, fpb->pitch, fpb->yaw, none, vmFov(fpFov), vmLight_);
     } else if (!spectating) {
-        viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(), game_.arsenal().fov(),
-                        vmLight_);
+        viewModel_.draw(renderer_, w, h, p.pitch, p.yaw, game_.viewPunch(),
+                        vmFov(game_.arsenal().fov()), vmLight_);
     }
     drawLabels();
     if (inGame_ && !showMenu_ && game_.waterLevel() >= 3) {

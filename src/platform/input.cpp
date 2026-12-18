@@ -35,8 +35,8 @@ void Input::handleEvent(const SDL_Event& e) {
         }
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        dyaw_ -= e.motion.xrel * 0.022f * 3.0f * mouseSens_;
-        dpitch_ += e.motion.yrel * 0.022f * 3.0f * mouseSens_ * (invertY_ ? -1.f : 1.f);
+        dyaw_ -= e.motion.xrel * 0.022f * 3.0f * mouseSens_ * zoomScale_;
+        dpitch_ += e.motion.yrel * 0.022f * 3.0f * mouseSens_ * zoomScale_ * (invertY_ ? -1.f : 1.f);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -120,8 +120,8 @@ UserCmd Input::sample(float dt) {
         stick(axis_[SDL_GAMEPAD_AXIS_LEFTX], axis_[SDL_GAMEPAD_AXIS_LEFTY], 0.22f, lx, ly);
         stick(axis_[SDL_GAMEPAD_AXIS_RIGHTX], axis_[SDL_GAMEPAD_AXIS_RIGHTY], 0.18f, rx, ry);
         const float mag = std::sqrt(rx * rx + ry * ry);
-        dyaw_ -= rx * mag * 220.f * dt;
-        dpitch_ += ry * mag * 140.f * dt;
+        dyaw_ -= rx * mag * 220.f * dt * zoomScale_;
+        dpitch_ += ry * mag * 140.f * dt * zoomScale_;
     }
     yaw_ += dyaw_;
     pitch_ = std::clamp(pitch_ + dpitch_, -89.f, 89.f);

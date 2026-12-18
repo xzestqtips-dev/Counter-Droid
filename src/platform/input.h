@@ -23,8 +23,8 @@ public:
     }
 
     void addLook(float dyaw, float dpitch) {
-        dyaw_ += dyaw * touchSens_;
-        dpitch_ += dpitch * touchSens_ * (invertY_ ? -1.f : 1.f);
+        dyaw_ += dyaw * touchSens_ * zoomScale_;
+        dpitch_ += dpitch * touchSens_ * zoomScale_ * (invertY_ ? -1.f : 1.f);
     }
 
     void setLookOptions(float mouseSens, float touchSens, bool invertY) {
@@ -32,6 +32,9 @@ public:
         touchSens_ = touchSens;
         invertY_ = invertY;
     }
+
+    // CS 1.6: sensitivity * (zoomFov / defaultFov) * zoom_sensitivity_ratio (1.2) while scoped.
+    void setZoomScale(float s) { zoomScale_ = s; }
 
     void setBinds(const int* keys, int n) {
         leftBound_ = false;
@@ -91,6 +94,6 @@ private:
 
     float yaw_ = 0, pitch_ = 0, dyaw_ = 0, dpitch_ = 0;
     bool fire_ = false;
-    float mouseSens_ = 1.f, touchSens_ = 1.f;
+    float mouseSens_ = 1.f, touchSens_ = 1.f, zoomScale_ = 1.f;
     bool invertY_ = false;
 };
