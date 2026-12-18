@@ -126,7 +126,7 @@ enum class Sfx {
     Throw
 };
 
-constexpr float kMovingSpreadScale = 0.6f;
+constexpr float kMovingSpreadScale = 1.0f;
 constexpr double kNadePinTime = 0.8;
 constexpr double kNadeThrowWait = 0.6;
 
