@@ -54,7 +54,8 @@ public:
 
     int lossStreak() const { return lossStreak_; }
 
-    Result buyWeapon(cs::Arsenal& a, Team t, cs::Id id);
+    // emptyReserve: a bought gun comes with a full clip but no spare ammo (buy it separately).
+    Result buyWeapon(cs::Arsenal& a, Team t, cs::Id id, bool emptyReserve = false);
     Result buyAmmo(cs::Arsenal& a, cs::Slot slot);
     Result buyItem(Item it, Team t);
 

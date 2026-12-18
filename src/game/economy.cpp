@@ -86,7 +86,7 @@ int killReward(Id w) {
     }
 }
 
-Result Economy::buyWeapon(cs::Arsenal& a, Team t, Id id) {
+Result Economy::buyWeapon(cs::Arsenal& a, Team t, Id id, bool emptyReserve) {
     if (id == Id::None || id >= Id::Count || id == Id::Knife) {
         return Result::Unknown;
     }
@@ -106,6 +106,9 @@ Result Economy::buyWeapon(cs::Arsenal& a, Team t, Id id) {
     }
     money_ -= d.price;
     a.give(id);
+    if (emptyReserve && d.slot != cs::Slot::Grenade) {
+        a.setAmmo(id, d.clip, 0);
+    }
     return Result::Ok;
 }
 

@@ -2492,7 +2492,7 @@ bool Game::doBuy(const std::string& cmd) {
             n = "smokegrenade";
         }
         r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver
-                                : eco_.buyWeapon(arsenal_, team(), cs::idFromName(n.c_str()));
+                                : eco_.buyWeapon(arsenal_, team(), cs::idFromName(n.c_str()), true);
     } else if (cmd == "buyammo1" || cmd == "primammo") {
         r = buyTimeLeft_ <= 0.f ? eco::Result::BuyTimeOver
                                 : eco_.buyAmmo(arsenal_, cs::Slot::Primary);
@@ -2557,10 +2557,10 @@ eco::Result Game::buyLoadout(const Loadout& l) {
         }
     };
     if (l.primary != cs::Id::None && arsenal_.inSlot(cs::Slot::Primary) == cs::Id::None) {
-        note(eco_.buyWeapon(arsenal_, team(), l.primary));
+        note(eco_.buyWeapon(arsenal_, team(), l.primary, true));
     }
     if (l.pistol != cs::Id::None && !arsenal_.owns(l.pistol)) {
-        note(eco_.buyWeapon(arsenal_, team(), l.pistol));
+        note(eco_.buyWeapon(arsenal_, team(), l.pistol, true));
     }
     if (l.helm) {
         note(eco_.buyItem(eco::Item::VestHelm, team()));
