@@ -20,7 +20,7 @@ struct ScoreRow {
 struct ScoreInfo {
     bool ffa = false, classic = false, rounds = true;
     int round = 0, winsT = 0, winsCT = 0;
-    const char* modeName = "Deathmatch";
+    const char* modeName = "Classic";
 };
 
 inline void drawScoreboard(SDL_Renderer* r, int w, int h, float sx,

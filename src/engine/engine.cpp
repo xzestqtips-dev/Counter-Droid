@@ -182,7 +182,7 @@ bool Engine::init(int w, int h, const char* title) {
     setStandIns(true);
     if (const char* md = std::getenv("CS16_MODE")) {
         const char c0 = char(std::tolower(md[0]));
-        settings_.mode = c0 == 'd' ? 1 : c0 == 't' ? 2 : c0 == 'l' ? 3 : c0 == 'v' ? 4 : 0;
+        settings_.mode = c0 == 'v' ? 1 : 0;
     }
     if (const char* np = std::getenv("CS16_PLAYERS")) {
         const int n = std::atoi(np);
@@ -1605,10 +1605,6 @@ void Engine::frame() {
         if (settings_.killScope == 1 && !(ev.killerCt == mine || ev.victimYou)) {
             continue;
         }
-        if (settings_.killScope == 1 && game_.modeActive() && gm::isFfa(game_.modeConfig().mode) &&
-            !(ev.killerYou || ev.victimYou)) {
-            continue;
-        }
         killFeed_.add(ev.killer, ev.victim, ev.weapon, ev.headshot, ev.killerCt, ev.victimCt);
     }
     {
@@ -1831,8 +1827,7 @@ void Engine::frame() {
             char b[96];
             const bool teamHud = !gm::isFfa(cf.mode);
             if (teamHud) {
-                if (cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze &&
-                    game_.banner().empty()) {
+                if (game_.phase() == gm::Phase::Freeze && game_.banner().empty()) {
                     std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(),
                                   int(std::ceil(game_.phaseTimeLeft())));
                     centered(b, H * 0.28f, 255, 235, 140);
@@ -1852,36 +1847,6 @@ void Engine::frame() {
                     } else {
                         centered(b, 60.f, 255, 170, 60);
                     }
-                }
-            } else {
-                const std::vector<Game::Standing> st = game_.standings();
-                if (cf.mode == gm::Mode::LastManStanding) {
-                    std::snprintf(b, sizeof b, "Last Man Standing - %d alive", game_.lmsAlive());
-                } else {
-                    std::snprintf(b, sizeof b, "Deathmatch - first to %d frags", cf.fragLimit);
-                }
-                centered(b, 50.f, 255, 235, 140);
-                float ly = 76.f;
-                size_t you = 0;
-                for (size_t i = 0; i < st.size(); ++i) {
-                    if (st[i].you) {
-                        you = i;
-                    }
-                }
-                for (size_t i = 0; i < st.size() && i < 5; ++i, ly += 10.f) {
-                    std::snprintf(b, sizeof b, "%zu. %-15s %3d", i + 1, st[i].name.c_str(),
-                                  st[i].kills);
-                    if (st[i].you) {
-                        SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
-                    } else {
-                        SDL_SetRenderDrawColor(renderer_, 210, 214, 200, 255);
-                    }
-                    SDL_RenderDebugText(renderer_, 56.f, ly, b);
-                }
-                if (you >= 5) {
-                    std::snprintf(b, sizeof b, "%zu. %-15s %3d", you + 1, "You", st[you].kills);
-                    SDL_SetRenderDrawColor(renderer_, 255, 235, 140, 255);
-                    SDL_RenderDebugText(renderer_, 56.f, ly, b);
                 }
             }
             const bool finalBoard = teamHud && game_.phase() == gm::Phase::MatchEnd;
@@ -1910,8 +1875,7 @@ void Engine::frame() {
                 }
                 y += lh;
                 std::snprintf(b, sizeof b, "%s   T %d - %d CT",
-                              cf.mode == gm::Mode::TeamDeathmatch ? "Score " : "Rounds", ms.wins[0],
-                              ms.wins[1]);
+                              "Rounds", ms.wins[0], ms.wins[1]);
                 centered(b, y, 210, 214, 200);
                 y += lh + 3.f;
                 if (ms.mvp >= 0) {
@@ -1995,10 +1959,7 @@ void Engine::frame() {
         if (game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
             if (game_.roundBased()) {
-                centered(game_.modeConfig().mode == gm::Mode::LastManStanding
-                             ? "Out - waiting for the last one standing"
-                             : "Waiting for the next round",
-                         H * 0.5f + 8.f, 190, 196, 170);
+                centered("Waiting for the next round", H * 0.5f + 8.f, 190, 196, 170);
             }
         }
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
@@ -2207,8 +2168,8 @@ void Engine::frame() {
         ui::ScoreInfo info;
         info.ffa = game_.freeForAll();
         info.classic = game_.modeActive() && !info.ffa;
-        info.rounds = !game_.modeActive() || game_.modeConfig().mode != gm::Mode::TeamDeathmatch;
-        info.modeName = game_.modeActive() ? gm::name(game_.modeConfig().mode) : "Deathmatch";
+        info.rounds = true;
+        info.modeName = game_.modeActive() ? gm::name(game_.modeConfig().mode) : "Classic";
         info.round = game_.roundNumber();
         info.winsT = game_.teamWins(false);
         info.winsCT = game_.teamWins(true);

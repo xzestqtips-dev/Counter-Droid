@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
     // ---------- Create Game ----------
     Page g;
     CHECK(g.LoadCreateGame(ctx, {"de_dust2", "de_inferno", "cs_office"},
-                           {{"Classic", "classic"}, {"Deathmatch", "dm"}}));
+                           {{"Classic", "classic"}, {"VIP Escort", "vip"}}));
     g.Layout(2400, 1080);
     CHECK(val(g, "map") == "de_dust2");
     CHECK(val(g, "gamemode") == "classic");

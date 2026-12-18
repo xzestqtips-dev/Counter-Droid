@@ -272,29 +272,11 @@ int MainMenu::rowCount() const {
 int MainMenu::modeOptions(int* out) const {
     static const int classic[] = {gm::OptRoundTime,  gm::OptFreezeTime,   gm::OptWinRounds,
                                   gm::OptStartMoney, gm::OptFriendlyFire, gm::OptBotKnives};
-    static const int dmatch[] = {gm::OptFragLimit, gm::OptTimeLimit, gm::OptStartMoney,
-                                 gm::OptBotKnives};
-    static const int tdm[] = {gm::OptFragLimit, gm::OptTimeLimit, gm::OptStartMoney,
-                              gm::OptFriendlyFire, gm::OptBotKnives};
-    static const int lms[] = {gm::OptRoundTime, gm::OptFreezeTime, gm::OptStartMoney,
-                              gm::OptBotKnives};
     static const int vip[] = {gm::OptRoundTime,  gm::OptFreezeTime,   gm::OptWinRounds,
                               gm::OptStartMoney, gm::OptFriendlyFire, gm::OptBotKnives};
     const int* src = classic;
     int n = int(sizeof classic / sizeof classic[0]);
     switch (gm::modeFromIndex(mode_)) {
-    case gm::Mode::Deathmatch:
-        src = dmatch;
-        n = int(sizeof dmatch / sizeof dmatch[0]);
-        break;
-    case gm::Mode::TeamDeathmatch:
-        src = tdm;
-        n = int(sizeof tdm / sizeof tdm[0]);
-        break;
-    case gm::Mode::LastManStanding:
-        src = lms;
-        n = int(sizeof lms / sizeof lms[0]);
-        break;
     case gm::Mode::Vip:
         src = vip;
         n = int(sizeof vip / sizeof vip[0]);

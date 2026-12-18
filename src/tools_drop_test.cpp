@@ -43,8 +43,8 @@ int main() {
     g.startMatch(
         [] {
             gm::Config c;
-            c.mode = gm::Mode::Deathmatch;
-            c.dmPlayers = 3;
+            c.mode = gm::Mode::Classic;
+            c.perTeam = 2;
             return c;
         }(),
         false, 1);
@@ -147,8 +147,8 @@ int main() {
         g.startMatch(
             [] {
                 gm::Config c;
-                c.mode = gm::Mode::Deathmatch;
-                c.dmPlayers = 3;
+                c.mode = gm::Mode::Classic;
+                c.perTeam = 2;
                 return c;
             }(),
             false, 1);
@@ -181,8 +181,8 @@ int main() {
         h.startMatch(
             [] {
                 gm::Config c;
-                c.mode = gm::Mode::Deathmatch;
-                c.dmPlayers = 2;
+                c.mode = gm::Mode::Classic;
+                c.perTeam = 2;
                 return c;
             }(),
             true, 1);

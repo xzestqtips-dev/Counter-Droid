@@ -41,7 +41,7 @@ CheckButton, Slider (drag), ComboBox (tap to open, drag/wheel to scroll long lis
 ```cpp
 ctx.cvarGet = [](const std::string& name) { return myConsole.GetCvarString(name); };   // fills the controls
 page.LoadOptions(ctx);                                         // Mouse / Audio / Video / Voice / Advanced
-page.LoadCreateGame(ctx, {"de_dust2", "de_inferno"}, {{"Classic", "classic"}, {"Deathmatch", "dm"}});
+page.LoadCreateGame(ctx, {"de_dust2", "de_inferno"}, {{"Classic", "classic"}, {"VIP Escort", "vip"}});
 page.Layout(w, h);
 // touch: Pointer(x, y, true) on touch-down AND on every move, Pointer(x, y, false) on release
 // text boxes: if (page.WantsText()) SDL_StartTextInput(...); on SDL_EVENT_TEXT_INPUT -> page.Text(utf8);

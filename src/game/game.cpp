@@ -2697,41 +2697,18 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
     round_ = 0;
     wins_[0] = wins_[1] = 0;
     banner_.clear();
-    const bool dm = gm::isFfa(cfg_.mode);
     vipId_ = -1;
-    lmsAlivePrev_ = 0;
-    bots_.setFreeForAll(dm);
+    bots_.setFreeForAll(false);
     if (!noBots_) {
         ensureNav();
     }
-    if (dm) {
-        for (int i = 0; i < cfg_.dmPlayers - 1; ++i) {
-            addBot(i % 2 == 0);
-        }
-        if (cfg_.mode == gm::Mode::Deathmatch) {
-            phase_ = gm::Phase::Live;
-            phaseT_ = cfg_.timeLimit;
-            newRound();
-            buyTimeLeft_ = eco::kBuyTime;
-        } else {
-            beginRound();
-        }
-    } else {
-        for (int i = 0; i < cfg_.perTeam; ++i) {
-            addBot(!ct);
-        }
-        for (int i = 0; i < cfg_.perTeam - 1; ++i) {
-            addBot(ct);
-        }
-        if (cfg_.mode == gm::Mode::TeamDeathmatch) {
-            phase_ = gm::Phase::Live;
-            phaseT_ = cfg_.timeLimit;
-            newRound();
-            buyTimeLeft_ = eco::kBuyTime;
-        } else {
-            beginRound();
-        }
+    for (int i = 0; i < cfg_.perTeam; ++i) {
+        addBot(!ct);
     }
+    for (int i = 0; i < cfg_.perTeam - 1; ++i) {
+        addBot(ct);
+    }
+    beginRound();
     if (joinWait_ > 0.f) {
         dead_ = true;
         health_ = 0;
@@ -2745,7 +2722,7 @@ void Game::startMatch(const gm::Config& cfgIn, bool ct, int botSkill) {
         b->kills = b->deaths = 0;
     }
     SDL_Log("match: %s, %d bots (%d v %d)", gm::name(cfg_.mode), bots_.count(),
-            dm ? 1 : cfg_.perTeam, dm ? cfg_.dmPlayers - 1 : cfg_.perTeam);
+            cfg_.perTeam, cfg_.perTeam);
 }
 
 void Game::beginRound() {
@@ -2804,9 +2781,6 @@ void Game::beginRound() {
     if (cfg_.mode == gm::Mode::Vip && netRole_ != 2) {
         pickVip();
     }
-    if (cfg_.mode == gm::Mode::LastManStanding) {
-        lmsAlivePrev_ = lmsAlive();
-    }
     resetBomb();
 }
 
@@ -2861,14 +2835,6 @@ bool Game::actorAlive(int actorId) const {
     }
     const bot::Bot* b = bots_.byId(actorId);
     return b && b->alive;
-}
-
-int Game::lmsAlive() const {
-    int n = dead_ ? 0 : 1;
-    for (const auto& b : bots_.bots()) {
-        n += b->alive;
-    }
-    return n;
 }
 
 void Game::syncTeamScore() {
@@ -2963,57 +2929,6 @@ void Game::modeTick(float dt) {
         if (phaseT_ < 0.f) {
             phaseT_ = 0.f;
         }
-        if (gm::respawning(cfg_.mode)) {
-            buyTimeLeft_ = eco::kBuyTime;
-        }
-        return;
-    }
-    if (cfg_.mode == gm::Mode::TeamDeathmatch) {
-        if (phase_ == gm::Phase::MatchEnd) {
-            if (phaseT_ <= 0.f) {
-                startMatch(cfg_, ct_, botSkill_);
-            }
-            return;
-        }
-        buyTimeLeft_ = eco::kBuyTime;
-        if (noBots_ && (members(false) == 0 || members(true) == 0)) {
-            phaseT_ = cfg_.timeLimit;
-            return;
-        }
-        syncTeamScore();
-        static const char* const teamName[2] = {"Terrorists", "Counter-Terrorists"};
-        if (wins_[0] >= cfg_.fragLimit || wins_[1] >= cfg_.fragLimit || phaseT_ <= 0.f) {
-            endMatch(wins_[0] == wins_[1]
-                         ? std::string("Match draw")
-                         : std::string(teamName[wins_[1] > wins_[0] ? 1 : 0]) + " win the match");
-        }
-        return;
-    }
-    if (cfg_.mode == gm::Mode::Deathmatch) {
-        if (phase_ == gm::Phase::MatchEnd) {
-            if (phaseT_ <= 0.f) {
-                startMatch(cfg_, ct_, botSkill_);
-            }
-            return;
-        }
-        buyTimeLeft_ = eco::kBuyTime;
-        if (noBots_ && bots_.count() == 0) {
-            phaseT_ = cfg_.timeLimit;
-            return;
-        }
-        int best = kills_;
-        std::string who = playerName_;
-        for (const auto& b : bots_.bots()) {
-            if (b->kills > best) {
-                best = b->kills;
-                who = b->name;
-            }
-        }
-        if (best >= cfg_.fragLimit || phaseT_ <= 0.f) {
-            endMatch(best <= 0 ? std::string("Nobody scored")
-                               : (who == playerName_ ? std::string("You win the match")
-                                                     : who + " wins the match"));
-        }
         return;
     }
     switch (phase_) {
@@ -3027,52 +2942,6 @@ void Game::modeTick(float dt) {
         }
         break;
     case gm::Phase::Live: {
-        if (cfg_.mode == gm::Mode::LastManStanding) {
-            if (noBots_ && bots_.count() == 0) {
-                phaseT_ = cfg_.roundTime;
-                break;
-            }
-            if (netRole_ == 1 && cfg_.roundTime - phaseT_ < 1.2f) {
-                break;
-            }
-            const int alive = lmsAlive();
-            if (alive < lmsAlivePrev_) {
-                const float cap = gm::kLmsBase + gm::kLmsPerAlive * float(alive);
-                if (phaseT_ > cap) {
-                    phaseT_ = cap;
-                }
-            }
-            lmsAlivePrev_ = alive;
-            if (alive <= 1 || phaseT_ <= 0.f) {
-                std::string who;
-                int bestHp = -1, bestKills = -1;
-                auto consider = [&](const std::string& n, int hp, int k) {
-                    if (hp > bestHp || (hp == bestHp && k > bestKills)) {
-                        bestHp = hp;
-                        bestKills = k;
-                        who = n;
-                    }
-                };
-                if (!dead_) {
-                    consider(playerName_, std::max(health_, 0), kills_);
-                }
-                for (const auto& b : bots_.bots()) {
-                    if (b->alive) {
-                        consider(b->name, std::max(b->health, 0), b->kills);
-                    }
-                }
-                if (who.empty()) {
-                    lmsFinish("Nobody is left standing");
-                } else {
-                    lmsFinish(
-                        who == playerName_
-                            ? std::string(alive <= 1 ? "You are the last one standing"
-                                                     : "You win on health")
-                            : who + (alive <= 1 ? " is the last one standing" : " wins on health"));
-                }
-            }
-            break;
-        }
         if (noBots_ && (members(false) == 0 || members(true) == 0)) {
             phaseT_ = cfg_.roundTime;
             break;
@@ -3171,7 +3040,7 @@ void Game::netRoundIn(const NetRound& n) {
             }
         }
         if (before == gm::Phase::Live && (ph == gm::Phase::RoundEnd || ph == gm::Phase::MatchEnd) &&
-            n.winner >= -1 && n.winner <= 1 && cfg_.mode != gm::Mode::LastManStanding) {
+            n.winner >= -1 && n.winner <= 1) {
             applyRoundEnd(n.winner);
         }
     }

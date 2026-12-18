@@ -15,9 +15,6 @@ A Counter-Strike 1.6 style shooter written in C++ with SDL3, for Android, Linux 
 | Mode | Rules |
 | --- | --- |
 | Classic | Team rounds, no respawns |
-| Deathmatch | Free for all with respawns |
-| Team Deathmatch | Shared team frag limit with respawns |
-| Last Man Standing | Free for all, no respawns, shrinking time limit |
 | VIP Escort | One player is the VIP and the other team hunts him |
 
 ## Download

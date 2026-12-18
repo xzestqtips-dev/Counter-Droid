@@ -154,7 +154,6 @@ public:
     bool youAreVip() const { return vipMode() && vipId_ == 0; }
 
     std::string vipName() const;
-    int lmsAlive() const;
 
     gm::Phase phase() const { return phase_; }
 
@@ -758,12 +757,11 @@ private:
 
     bool classic() const { return active_ && cfg_.mode == gm::Mode::Classic; }
 
-    int vipId_ = -1, lmsAlivePrev_ = 0;
+    int vipId_ = -1;
     void pickVip();
     bool actorAlive(int actorId) const;
     void syncTeamScore();
 
-    void lmsFinish(const std::string& text) { endMatch(text); }
 
     void modeTick(float dt);
     void resetBomb();

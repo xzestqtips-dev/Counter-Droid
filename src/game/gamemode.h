@@ -5,31 +5,29 @@
 
 namespace gm {
 
-enum class Mode { Classic = 0, Deathmatch = 1, TeamDeathmatch = 2, LastManStanding = 3, Vip = 4 };
-constexpr int kNumModes = 5;
+enum class Mode { Classic = 0, Vip = 1 };
+constexpr int kNumModes = 2;
 
 inline Mode modeFromIndex(int i) {
     return i >= 0 && i < kNumModes ? Mode(i) : Mode::Classic;
 }
 
-inline bool isFfa(Mode m) {
-    return m == Mode::Deathmatch || m == Mode::LastManStanding;
+inline bool isFfa(Mode) {
+    return false;
 }
 
-inline bool roundBased(Mode m) {
-    return m == Mode::Classic || m == Mode::Vip || m == Mode::LastManStanding;
+inline bool roundBased(Mode) {
+    return true;
 }
 
-inline bool respawning(Mode m) {
-    return m == Mode::Deathmatch || m == Mode::TeamDeathmatch;
+inline bool respawning(Mode) {
+    return false;
 }
 
-inline bool teamSized(Mode m) {
-    return !isFfa(m);
+inline bool teamSized(Mode) {
+    return true;
 }
 enum class Phase { Freeze, Live, RoundEnd, MatchEnd };
-
-constexpr float kLmsBase = 20.f, kLmsPerAlive = 10.f;
 
 constexpr int kMaxPerTeam = 12;
 constexpr int kMaxDmPlayers = 25;
@@ -132,9 +130,6 @@ inline void applyOptions(Config& c, const int* o) {
 inline const char* name(Mode m) {
     switch (m) {
     case Mode::Classic: return "Classic";
-    case Mode::Deathmatch: return "Deathmatch";
-    case Mode::TeamDeathmatch: return "Team Deathmatch";
-    case Mode::LastManStanding: return "Last Man Standing";
     case Mode::Vip: return "VIP Escort";
     }
     return "Classic";

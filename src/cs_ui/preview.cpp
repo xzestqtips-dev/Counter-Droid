@@ -58,7 +58,7 @@ int main(
             p.LoadCreateGame(ctx,
                              {"de_dust2", "de_inferno", "de_nuke", "cs_office", "as_oilrig",
                               "cs_italy", "de_aztec", "de_train", "de_cbble"},
-                             {{"Classic", "classic"}, {"Deathmatch", "dm"}});
+                             {{"Classic", "classic"}, {"VIP Escort", "vip"}});
         }
         p.Layout(W, H);
         if (argc > 5) {

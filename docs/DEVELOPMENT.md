@@ -246,7 +246,7 @@ There is no host-side rewind or validation of hits: nothing stops a modified cli
 **Long-distance / lossy links**: shots, hits and kills are sent twice, as the normal reliable packet and as an immediate unsequenced twin in its own datagram (ENet bundles queued commands into one datagram, so the twin needs `enet_host_flush` in between). The receiver keeps the first copy and drops the other by a per-sender 16-bit sequence window (`Dedup` in `net.cpp`, wrapped in a `kDup` message). A lost reliable packet otherwise waits for ENet's retransmit timer, several times the ping: on a simulated 285 ms link with 8% loss the worst hit/kill delay went from ~577 ms to ~153 ms. Cost: about 3 bytes + one extra packet per combat event; these events are no longer delivered in send order (each hit is independent damage, so order does not matter). Round, cfg, drop, grenade and chat messages stay plain reliable-ordered. Measure with `tools/nettests/wanproxy.py` (loss, delay, jitter, byte counts) + `wan_test.cpp`: `python3 wanproxy.py 0.08 125 30 41000 30 & ./wan_test 26 41000`.
 Net tests (no SDL needed beyond `SDL_GetTicks`): `tools/nettests/` (`nettest`, `nadetest` grenade relay + host-name connect, `interp_test`), build each with ENet from `extern/enet`; `nade_net_test` (CMake) runs two headless Games through a fake link.
 
-New Game > Game Mode page (CS 1.6 cvars, per match; Classic and Deathmatch show the ones that apply): round time (mp_roundtime), freeze time (mp_freezetime),
+New Game > Game Mode page (CS 1.6 cvars, per match; Classic and VIP Escort show the ones that apply): round time (mp_roundtime), freeze time (mp_freezetime),
 rounds to win (mp_winlimit), frag limit (mp_fraglimit), time limit (mp_timelimit), start money (mp_startmoney), friendly fire (mp_friendlyfire),
 bot knives only (bot_knives_only). Left/Right change a value backwards/forwards. Tables and defaults live in `src/game/gamemode.h`.
 Bot names: `assets/cstrike/botm.cfg` ([CT] / [T] sections, 1750 names each).
@@ -268,13 +268,12 @@ of SDL's own renderer (`opengl` on desktop, `opengles2` on Android, which hands 
 - Fallback: if the context is older than GL 3.0 / GLES 3.0, a shader fails, or `CS16_CPU=1` is set, the old CPU rasteriser runs.
 
 ## Game modes
-New Game -> Game Mode (Classic / Deathmatch, team size or player count) -> Team -> Player Models -> Play. `src/game/gamemode.h` holds the settings,
-`Game::startMatch(cfg, ct, botSkill)` builds the match. Bot difficulty (Bad, Worse, Medium, Good, Best, Expert, Mixed = random per bot) is a row of the Game Mode page and of Options > Game; it is saved in config.cfg. Env defaults for New Game: `CS16_MODE=classic|dm`, `CS16_PLAYERS=n`.
+New Game -> Game Mode (Classic / VIP Escort, team size) -> Team -> Player Models -> Play. `src/game/gamemode.h` holds the settings,
+`Game::startMatch(cfg, ct, botSkill)` builds the match. Bot difficulty (Bad, Worse, Medium, Good, Best, Expert, Mixed = random per bot) is a row of the Game Mode page and of Options > Game; it is saved in config.cfg. Env defaults for New Game: `CS16_MODE=classic|vip`, `CS16_PLAYERS=n`.
 - **Classic**: any team size from 1v1 to 12v12 (you included; you + mates vs enemies, all bots). Rounds: freeze time (5 s, nobody moves or shoots, buy menu open), then live;
   a round ends when a team has nobody alive (time up = CT win, no bomb). Dead players wait for the next round; survivors keep their gear, the dead lose it and rebuy.
   Win / loss money like CS. First team to 8 round wins takes the match, then a new match starts after 8 s.
-- **Deathmatch**: free for all (2..25 players, you included). Everybody is an enemy, team models are only looks. Respawn after 3 s at the spawn farthest from the living,
-  buy any time, first to 20 frags or the best score after 10 minutes wins; a new match starts after 8 s.
+- **VIP Escort**: same rules as Classic, but one CT is the VIP (pistol only, full armor). The Ts win the round if the VIP dies; the CTs win if every T is dead or time runs out.
 Limits and constants live in `gm::Config` (winRounds, fragLimit, timeLimit, freezeTime, roundTime, ...). Test: `./build/mode_test` (run from the project dir so assets/cstrike/ is found).
 
 **Knife**: slash (attack, 20 / 15 on quick follow-ups, 48 units) and stab (attack2, 65, 32 units, x3 from behind). The hit is a fan of 5 short traces
