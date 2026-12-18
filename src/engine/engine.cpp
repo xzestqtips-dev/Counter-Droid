@@ -279,6 +279,11 @@ void Engine::runBuy(const std::string& cmd) {
         buyMenu_.close();
         vgui::close(); // the real CS buy menu closes after a purchase too
         buyMenu_.setToast("PURCHASED", true);
+        if (cmd == "primammo" || cmd == "secammo" || cmd == "buyammo1" || cmd == "buyammo2") {
+            notice_ = (cmd == "primammo" || cmd == "buyammo1") ? "PRIMARY AMMO BOUGHT"
+                                                               : "SECONDARY AMMO BOUGHT";
+            noticeT_ = 2.f;
+        }
     } else {
         buyMenu_.setToast(eco::message(r), false);
         if (!buyMenu_.isOpen()) {
