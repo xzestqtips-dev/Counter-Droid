@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 #include <string>
+#include <vector>
+#include "platform/pak.h"
 
 namespace gfs {
 inline std::string& root() {
@@ -12,6 +14,28 @@ inline std::string& root() {
 inline std::string& dir() {
     static std::string d;
     return d;
+}
+
+// maps.pak (next to the other game files): the shipped builds carry the maps in this one compressed file instead of loose files.
+inline pak::Pak& pakfile() {
+    static pak::Pak p;
+    return p;
+}
+
+// path -> the part after the game root ("assets/cstrike/maps/x.bsp" -> "maps/x.bsp"), false when it is not inside the root.
+inline bool relToRoot(const std::string& p, std::string& rel) {
+    const std::string& r = root();
+    if (p.compare(0, r.size(), r) == 0 && (!r.empty() || (!p.empty() && p[0] != '/'))) {
+        rel = p.substr(r.size());
+        return true;
+    }
+    return false;
+}
+
+// File names directly inside a game folder that exist only in the pak ("<root>maps/" -> de_dust.bsp, ...).
+inline std::vector<std::string> pakNames(const std::string& dir) {
+    std::string rel;
+    return relToRoot(dir, rel) ? pakfile().listDir(rel) : std::vector<std::string>();
 }
 
 inline void* load(const char* path, size_t* n) {
@@ -25,11 +49,18 @@ inline void* load(const char* path, size_t* n) {
             }
         }
     }
-    return SDL_LoadFile(path, n);
+    if (void* o = SDL_LoadFile(path, n)) { // a loose file wins over the pak, so edited files are used while developing
+        return o;
+    }
+    std::string rel;
+    return path && relToRoot(path, rel) ? pakfile().read(rel, n) : nullptr;
 }
 
 inline void init(const std::string& assetsRoot) {
     root() = assetsRoot;
+    if (pakfile().open(assetsRoot + "maps.pak")) {
+        SDL_Log("gamefs: maps.pak mounted");
+    }
     std::string d;
 #ifdef __ANDROID__
 

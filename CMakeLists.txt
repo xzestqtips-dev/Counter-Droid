@@ -31,6 +31,9 @@ if(NOT SDL3_FOUND)
   FetchContent_MakeAvailable(SDL3)
 endif()
 
+# zstd: decompresses maps.pak at run time (fetched like SDL3).
+include(cmake/zstd.cmake)
+
 # ENet (UDP networking for the LAN multiplayer), vendored in extern/enet.
 add_library(enet STATIC
   extern/enet/callbacks.c extern/enet/compress.c extern/enet/host.c extern/enet/list.c extern/enet/packet.c
@@ -48,6 +51,7 @@ add_library(game_core STATIC
   src/net/net.cpp
   src/platform/input.cpp
   src/platform/touch.cpp
+  src/platform/pak.cpp
   src/game/game.cpp
   src/game/weapons.cpp
   src/game/grenades.cpp
@@ -90,6 +94,7 @@ target_include_directories(game_core PUBLIC src extern/cs16/include extern/cs16/
 # pm_shared (GoldSrc) uses Windows string functions; compat header is force-included.
 target_compile_options(game_core PRIVATE -include pm_compat.h -Wno-write-strings)
 target_link_libraries(game_core PUBLIC SDL3::SDL3 enet)
+target_link_libraries(game_core PRIVATE libzstd_static)
 # Gameplay, skinning and the CPU fallback rasteriser run on the CPU: optimise them even in debug builds (assembleDebug = -O0).
 target_compile_options(game_core PRIVATE -O3)
 # The baked lightmap (.lm) is only valid if the luxel layout comes out identical on every CPU. Fused multiply-add (the default on
@@ -153,6 +158,15 @@ endforeach()
 
 # Desktop: copy assets next to the executable (Android packs assets/ via Gradle).
 if(NOT ANDROID)
+  # maps.pak: every file under assets/cstrike/maps in one zstd-compressed file. The packages ship it instead of the loose maps.
+  add_subdirectory(tools/pak)
+  file(GLOB_RECURSE CS16_MAP_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/cstrike/maps/*)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/maps.pak
+    COMMAND pakpack ${CMAKE_BINARY_DIR}/maps.pak ${CMAKE_SOURCE_DIR}/assets/cstrike maps
+    DEPENDS pakpack ${CS16_MAP_FILES} COMMENT "Packing maps.pak")
+  add_custom_target(maps_pak ALL DEPENDS ${CMAKE_BINARY_DIR}/maps.pak)
+  add_dependencies(cs16_sdl3 maps_pak)
+
   add_custom_command(TARGET cs16_sdl3 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:cs16_sdl3>/assets)
 
@@ -179,7 +193,9 @@ if(NOT ANDROID)
 
   # Portable package: cmake --install build --prefix dist && cpack  (zip on Windows, tar.gz on Linux)
   install(TARGETS cs16_sdl3 RUNTIME DESTINATION .)
-  install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets DESTINATION .)
+  install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets DESTINATION .
+          REGEX "/cstrike/maps(/|$)" EXCLUDE)      # the maps ship as one file:
+  install(FILES ${CMAKE_BINARY_DIR}/maps.pak DESTINATION assets/cstrike)
   install(FILES ${CMAKE_SOURCE_DIR}/README.md DESTINATION .)
   if(TARGET SDL3::SDL3-shared)
     install(FILES $<TARGET_FILE:SDL3::SDL3-shared> DESTINATION .)

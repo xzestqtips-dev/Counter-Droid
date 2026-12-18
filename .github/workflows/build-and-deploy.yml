@@ -55,6 +55,14 @@ jobs:
             echo "KEY_PASSWORD=$KEY_PW"
           } >> "$GITHUB_ENV"
 
+      # Pack assets/cstrike/maps into one zstd file (tools/pak); the APK then carries maps.pak instead of the loose maps.
+      - name: Pack maps
+        run: |
+          cmake -S tools/pak -B build-pak -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-pak
+          ./build-pak/pakpack assets/cstrike/maps.pak assets/cstrike maps
+          ./build-pak/pakpack --verify assets/cstrike/maps.pak assets/cstrike
+
       - name: Build release APK
         working-directory: android
         run: |

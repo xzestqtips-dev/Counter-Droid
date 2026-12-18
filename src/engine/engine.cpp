@@ -2381,8 +2381,11 @@ static SDL_EnumerationResult collectMapFile(void* ud, const char*, const char* f
 void Engine::scanMaps() {
     maps_.clear();
     SDL_EnumerateDirectory((assets_ + "maps/").c_str(), collectMapFile, &maps_);
+    for (const std::string& f : gfs::pakNames(assets_ + "maps/")) { // maps that ship inside maps.pak
+        collectMapFile(&maps_, nullptr, f.c_str());
+    }
     size_t n = 0;
-    void* d = SDL_LoadFile((assets_ + "maps/maps.txt").c_str(), &n);
+    void* d = gfs::load((assets_ + "maps/maps.txt").c_str(), &n);
     if (d) {
         std::string line;
         const std::string all(static_cast<const char*>(d), n);

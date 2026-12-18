@@ -327,3 +327,14 @@ Following the usual "make it feel like GoldSrc" checklist:
 - **Lighting**: no per-pixel lighting on models. `kMeshVS` (gpu_world.cpp) does the light, the Lambert term, the muzzle dlight and the chrome coordinates per vertex; the fragment shader only does texture * colour. The map uses baked lightmaps at GoldSrc's 16-unit luxels, no GI, no normal maps / PBR (diffuse only).
 - **Textures**: `src/render/retro_tex.h` caps map textures at 128 x 128 (box-filtered down by powers of two) and cuts every texture (map and model) to RGB565 when it is loaded. `CS16_RETRO_TEX=0` turns it off, `CS16_RETRO_MAX=64` / `256` changes the cap. The GPU path samples them bilinear with no mipmaps (the CPU fallback stays point-sampled).
 - **Post**: no anti-aliasing (no MSAA is requested; the picture is upscaled nearest).
+
+## maps.pak (all maps in one compressed file)
+`tools/pak/pakpack` packs everything under `assets/cstrike/maps` (bsp, glb, lm, nav, ngr, textures, maps.txt) into one zstd file, `maps.pak`
+(33 MB -> 13 MB). Format: `src/platform/pak.h`; reader: `src/platform/pak.cpp`; `gfs::load` (`src/platform/gamefs.h`) reads it.
+- Lookup order in `gfs::load`: game-folder override, then the loose file, then `maps.pak`. A loose file always wins, so editing a map
+  while developing needs no re-pack. The map list (`Engine::scanMaps`) merges both.
+- Desktop: `cmake --build build` builds `maps.pak` (target `maps_pak`, part of `cs16_sdl3`); `cmake --install` / cpack ship it instead
+  of the loose maps. Android: CI runs `tools/pak` first (`pakpack assets/cstrike/maps.pak assets/cstrike maps`), then `build.gradle`
+  leaves `cstrike/maps/**` out of the APK when `assets/cstrike/maps.pak` exists (without it, local builds pack the loose maps as before).
+- By hand: `pakpack <out.pak> <baseDir> <subdir>...`, `pakpack --list <pak>`, `pakpack --verify <pak> <baseDir>`.
+- `assets/cstrike/maps.pak` is a build output (in `.gitignore`); do not commit it.
