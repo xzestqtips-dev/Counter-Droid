@@ -247,7 +247,7 @@ void Game::bombTick(float dt, bool use) {
                 queueWorldSound("weapons/c4_disarmed.wav", bomb_.pos, 1.f, 0.3f, 1.f, false);
                 finishRound(1);
                 if (phase_ == gm::Phase::RoundEnd) {
-                    banner_ = "Bomb has been defused!";
+                    banner_ = "The bomb has been defused!";
                 }
             }
         }

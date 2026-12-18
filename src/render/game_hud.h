@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include "render/sprite.h"
 
@@ -14,6 +16,8 @@ struct GameHud {
 
     int last[4] = {-1, -1, -1, -1};
     float fade[4] = {};
+    int lastMoney = -1, moneyDelta = 0;
+    float deltaT = 0.f;
 
     void tint(int a, bool red = false) {
         SDL_SetTextureColorMod(tex, Uint8(255 * a / 255), Uint8((red ? 0 : 160) * a / 255), 0);
@@ -68,6 +72,12 @@ struct GameHud {
             }
             last[i] = now[i];
         }
+        if (lastMoney != -1 && money != lastMoney) {
+            moneyDelta = money - lastMoney;
+            deltaT = 3.f;
+        }
+        lastMoney = money;
+        deltaT = std::max(0.f, deltaT - dt);
         const int hpA = health <= 15 ? 255 : 100 + int(fade[0] / 5.f * 128.f);
         tint(hpA, health <= 25);
         blit(r, 48, 25, 24, 24, 10, y);
@@ -99,6 +109,20 @@ struct GameHud {
             tint(100 + int(fade[2] / 5.f * 155.f));
             blit(r, 192, 25, 18, 25, W - 128, y - 34);
             number(r, money, W - 10, y - 34);
+            if (deltaT > 0.f && moneyDelta != 0) {
+                char mb[16];
+                std::snprintf(mb, sizeof mb, "%c$%d", moneyDelta > 0 ? '+' : '-', std::abs(moneyDelta));
+                float osx = 1.f, osy = 1.f;
+                SDL_GetRenderScale(r, &osx, &osy);
+                SDL_SetRenderScale(r, 2.f, 2.f);
+                if (moneyDelta > 0) {
+                    SDL_SetRenderDrawColor(r, 0, 255, 0, 255);
+                } else {
+                    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+                }
+                SDL_RenderDebugText(r, (W - 128) * k * stretch / 2.f, (y - 62.f) * k / 2.f, mb);
+                SDL_SetRenderScale(r, osx, osy);
+            }
         }
         if (clip >= 0) {
             tint(std::max(100, int(fade[3] * 20.f)));
