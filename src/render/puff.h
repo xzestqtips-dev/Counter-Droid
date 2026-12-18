@@ -12,14 +12,21 @@ enum Variant {
     kFire2 = 10,     // eexplo   (HE third layer)
     kRifleSmoke = 11, // rifle_smoke1..3
     kPistolSmoke = 14, // pistol_smoke1..2
-    kVariants = 16
+    kSpark = 16,     // spark1      (metal impact sparks, additive)
+    kRicho1 = 17,    // richo1      (ricochet flash)
+    kRicho2 = 18,    // richo2      (ricochet streak, 15 frames)
+    kSmokePuff = 19, // smokepuff   (flashbang burst, additive)
+    kGasPuff = 20,   // gas_puff_01 (flashbang wisps, alpha blended)
+    kSteam = 21,     // steam1      (vent / steam hits, alpha blended)
+    kVariants = 22
 };
 constexpr int kWallVariants = 4, kSmokeVariants = 4;
 constexpr const char* kFiles[kVariants] = {
     "wall_puff1",  "wall_puff2",    "wall_puff3",   "wall_puff4",    "black_smoke1", "black_smoke2",
     "black_smoke3", "black_smoke4", "fexplo",       "fexplo1",       "eexplo",       "rifle_smoke1",
-    "rifle_smoke2", "rifle_smoke3", "pistol_smoke1", "pistol_smoke2"};
-constexpr int kMaxInstances = 420;
+    "rifle_smoke2", "rifle_smoke3", "pistol_smoke1", "pistol_smoke2",
+    "spark1",     "richo1",       "richo2",      "smokepuff",   "gas_puff_01", "steam1"};
+constexpr int kMaxInstances = 520;
 
 constexpr float kFps = 30.f;
 constexpr float kScale = 0.5f;

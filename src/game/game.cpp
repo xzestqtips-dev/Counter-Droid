@@ -292,12 +292,85 @@ void Game::addImpactDecal(const cs::Vec3& a, const cs::Vec3& b, const cs::TraceH
     }
     const float pos[3] = {h.endPos.x, h.endPos.y, h.endPos.z}, n[3] = {nx, ny, nz};
     pushDecal(pos, n, true);
+    {
+        const char surf = hasMap_ ? world_.mesh.surfaceNear(pos, 4.f) : 0;
+        if (surf == 'M' || surf == 'G') {
+            impactSparks(pos, n, false);
+        } else if (surf == 'V') {
+            impactSparks(pos, n, true);
+        }
+    }
     if (sndNext() % 5u < 2u) {
         const char surf = hasMap_ ? world_.mesh.surfaceNear(pos, 4.f) : 0;
         const bool metal = surf == 'M' || surf == 'V' || surf == 'G';
         queueWorldSound(std::string(metal ? "weapons/ric_metal-" : "weapons/ric_conc-") +
                             (sndNext() & 1u ? "1" : "2") + ".wav",
                         pos, 0.9f, 1.f, 0.96f + float(sndNext() % 16u) / 100.f, false);
+    }
+}
+
+void Game::muzzleSmoke(cs::Id id, bool silenced, const float origin[3], const float fwd[3]) {
+    if (silenced || id == cs::Id::Knife || id == cs::Id::HEGrenade || id == cs::Id::Flashbang ||
+        id == cs::Id::Smoke || puffs_.size() + 40 >= size_t(puff::kMaxInstances)) {
+        return;
+    }
+    const float fl = std::sqrt(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
+    if (fl < 1e-3f) {
+        return;
+    }
+    const float f[3] = {fwd[0] / fl, fwd[1] / fl, fwd[2] / fl};
+    // right = f x z, up = right x f (muzzle sits slightly right of and below the eye)
+    float rx = f[1], ry = -f[0];
+    const float rl = std::sqrt(rx * rx + ry * ry);
+    rx = rl > 1e-4f ? rx / rl : 1.f;
+    ry = rl > 1e-4f ? ry / rl : 0.f;
+    const float r[3] = {rx, ry, 0.f};
+    const float u[3] = {0.f, 0.f, 1.f};
+    const bool pistol = id == cs::Id::P228 || id == cs::Id::Glock18 || id == cs::Id::Elite ||
+                        id == cs::Id::FiveSeven || id == cs::Id::USP || id == cs::Id::Deagle;
+    nadeRng_ ^= nadeRng_ << 13;
+    nadeRng_ ^= nadeRng_ >> 17;
+    nadeRng_ ^= nadeRng_ << 5;
+    const float jit = float(nadeRng_ & 0xFFFF) / 65535.f;
+    float pos[3], vel[3];
+    for (int i = 0; i < 3; ++i) {
+        pos[i] = origin[i] + f[i] * 26.f + r[i] * 3.5f + u[i] * -3.5f;
+        vel[i] = f[i] * 18.f + u[i] * (8.f + jit * 6.f);
+    }
+    const int variant = pistol ? puff::kPistolSmoke + int((nadeRng_ >> 8) % 2u)
+                               : puff::kRifleSmoke + int((nadeRng_ >> 8) % 3u);
+    const bool big = id == cs::Id::M249 || id == cs::Id::AWP || id == cs::Id::Deagle ||
+                     id == cs::Id::XM1014 || id == cs::Id::M3;
+    nadePuff(pos, vel, (pistol ? 0.22f : 0.3f) * (big ? 1.4f : 1.f) * (0.85f + jit * 0.3f),
+             0.55f + jit * 0.25f, false, 0, 0.f, variant);
+}
+
+void Game::impactSparks(const float pos[3], const float n[3], bool steam) {
+    if (puffs_.size() + 30 >= size_t(puff::kMaxInstances)) {
+        return;
+    }
+    auto unit = [this]() {
+        nadeRng_ ^= nadeRng_ << 13;
+        nadeRng_ ^= nadeRng_ >> 17;
+        nadeRng_ ^= nadeRng_ << 5;
+        return float(nadeRng_ & 0xFFFF) / 65535.f;
+    };
+    float p[3];
+    for (int i = 0; i < 3; ++i) {
+        p[i] = pos[i] + n[i] * 2.f;
+    }
+    const float z[3] = {0, 0, 0};
+    if (steam) {
+        float v[3] = {n[0] * 14.f, n[1] * 14.f, n[2] * 14.f + 12.f};
+        nadePuff(p, v, 0.45f, 0.9f, true, 0, 0.f, puff::kSteam);
+        return;
+    }
+    // Ricochet flash at the hit point, then a few sparks thrown off along the surface normal.
+    nadePuff(p, z, 0.3f, 0.25f, false, 3, 0.f, puff::kRicho2);
+    for (int i = 0; i < 4; ++i) {
+        const float v[3] = {n[0] * 60.f + (unit() - .5f) * 90.f, n[1] * 60.f + (unit() - .5f) * 90.f,
+                            n[2] * 60.f + (unit() - .5f) * 90.f + 20.f};
+        nadePuff(p, v, 0.14f + unit() * 0.1f, 0.2f + unit() * 0.15f, false, 3, 0.f, puff::kSpark);
     }
 }
 
@@ -626,6 +699,11 @@ bool Game::damage(int attacker, int victim, float dmg, int hitgroup, cs::Id weap
 
 void Game::resolveShot(int shooter, const cs::ShotEvent& s) {
     shooter_ = shooter;
+    {
+        const float o[3] = {s.origin.x, s.origin.y, s.origin.z},
+                    f[3] = {s.forward.x, s.forward.y, s.forward.z};
+        muzzleSmoke(s.id, s.silenced, o, f);
+    }
 
     auto hit = [this, shooter, &s](int ent, float d, int hg) {
         if (ent >= kTargetBase) {
@@ -1922,6 +2000,7 @@ void Game::remoteShot(int actor, cs::Id weapon, const float origin[3], const flo
     if (l < 1e-3f) {
         return;
     }
+    muzzleSmoke(weapon, false, origin, fwd);
     const cs::Vec3 a{origin[0], origin[1], origin[2]},
         e{origin[0] + fwd[0] / l * 8192.f, origin[1] + fwd[1] / l * 8192.f,
           origin[2] + fwd[2] / l * 8192.f};
@@ -2117,9 +2196,25 @@ void Game::explodeNade(const nade::Blast& b) {
         return;
     }
     if (b.id == cs::Id::Flashbang) {
+        // Bright burst: additive smokepuff cloud, sparks thrown outward, then grey wisps that linger.
+        {
+            const float z[3] = {0, 0, 0};
+            nadePuff(b.pos, z, 3.f, 0.35f, false, 3, 0.f, puff::kSmokePuff);
+        }
         for (int i = 0; i < 6; ++i) {
             const float v[3] = {(unit() - .5f) * 200.f, (unit() - .5f) * 200.f, unit() * 100.f};
-            nadePuff(b.pos, v, 1.6f, 0.6f);
+            nadePuff(b.pos, v, 1.6f + unit() * 0.8f, 0.5f + unit() * 0.2f, false, 0, 0.f,
+                     puff::kSmokePuff);
+        }
+        for (int i = 0; i < 8; ++i) {
+            const float v[3] = {(unit() - .5f) * 260.f, (unit() - .5f) * 260.f, unit() * 160.f - 30.f};
+            nadePuff(b.pos, v, 0.5f + unit() * 0.4f, 0.25f + unit() * 0.2f, false, 3, 0.f,
+                     puff::kSpark);
+        }
+        for (int i = 0; i < 3; ++i) {
+            const float v[3] = {(unit() - .5f) * 30.f, (unit() - .5f) * 30.f, 6.f + unit() * 8.f};
+            nadePuff(b.pos, v, 2.2f + unit(), 1.8f + unit() * 0.6f, true, 0, 0.15f + unit() * 0.1f,
+                     puff::kGasPuff);
         }
         auto blind = [&](const float eye[3], float yaw, float pitch, double& holdOut,
                          double& endOut) {

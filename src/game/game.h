@@ -707,6 +707,8 @@ private:
     double blastAt_ = -100;
     void throwNades(const cs::Events& ev);
     void explodeNade(const nade::Blast& b);
+    void muzzleSmoke(cs::Id id, bool silenced, const float origin[3], const float fwd[3]);
+    void impactSparks(const float pos[3], const float n[3], bool steam);
     bool nadeLos(const float a[3], const float b[3]) const;
     void nadePuff(const float pos[3], const float vel[3], float scale, float life,
                   bool dark = false, int fire = 0, float delay = 0.f, int variant = -1);
