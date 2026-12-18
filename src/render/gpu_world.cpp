@@ -255,6 +255,23 @@ bool mipsOn() {
     return on;
 }
 
+// Anisotropic filtering keeps floors and walls sharp at a grazing angle (dust2's long corridors). CS16_ANISO=1 turns it
+// off, the default asks for 8x and is capped by what the GPU offers. Needs GL_EXT_texture_filter_anisotropic.
+int anisoLevel() {
+    static const int level = [] {
+        const char* e = std::getenv("CS16_ANISO");
+        const float want = e ? float(std::atof(e)) : 8.f;
+        const char* ext = reinterpret_cast<const char*>(GetString(0x1F03 /* GL_EXTENSIONS */));
+        if (want <= 1.f || !ext || !std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) {
+            return 1;
+        }
+        float maxA = 1.f;
+        GetFloatv(0x84FF /* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT */, &maxA);
+        return int(std::min(want, maxA));
+    }();
+    return level;
+}
+
 GLuint makeTex(int w, int h, const void* rgba, bool repeat, bool mips = false) {
     GLuint t = 0;
     GenTextures(1, &t);
@@ -262,6 +279,9 @@ GLuint makeTex(int w, int h, const void* rgba, bool repeat, bool mips = false) {
     mips = mips && rgba && mipsOn();
     TexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, mips ? LINEAR_MIPMAP_LINEAR : LINEAR);
     TexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, LINEAR);
+    if (mips && anisoLevel() > 1) {
+        TexParameteri(TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, anisoLevel());
+    }
     TexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, repeat ? REPEAT : CLAMP_TO_EDGE);
     TexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, repeat ? REPEAT : CLAMP_TO_EDGE);
     TexImage2D(TEXTURE_2D, 0, RGBA8, w, h, 0, RGBA, UNSIGNED_BYTE, rgba);
@@ -620,8 +640,8 @@ void GpuWorld::uploadSky() {
     }
     GenTextures(1, &skyTex_);
     BindTexture(TEXTURE_2D_ARRAY, skyTex_);
-    TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_MIN_FILTER, NEAREST);
-    TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_MAG_FILTER, NEAREST);
+    TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_MIN_FILTER, LINEAR); // smooth sky (nearest made it blocky)
+    TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_MAG_FILTER, LINEAR);
     TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_WRAP_S, CLAMP_TO_EDGE);
     TexParameteri(TEXTURE_2D_ARRAY, TEXTURE_WRAP_T, CLAMP_TO_EDGE);
     TexImage3D(TEXTURE_2D_ARRAY, 0, RGBA8, W, H, 6, 0, RGBA, UNSIGNED_BYTE, px.data());

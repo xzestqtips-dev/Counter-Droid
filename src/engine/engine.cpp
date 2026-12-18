@@ -2353,7 +2353,11 @@ void Engine::drawWorld(int w, int h) {
         worldTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
                                       SDL_TEXTUREACCESS_STREAMING, iw, ih);
         if (worldTex_) {
-            SDL_SetTextureScaleMode(worldTex_, SDL_SCALEMODE_NEAREST);
+            // Software path: the frame is rendered at a lower size and stretched. Linear hides the pixel blocks
+            // (CS16_SMOOTH=0 brings the crisp pixels back).
+            const char* sm = std::getenv("CS16_SMOOTH");
+            SDL_SetTextureScaleMode(worldTex_, sm && *sm == '0' ? SDL_SCALEMODE_NEAREST
+                                                                 : SDL_SCALEMODE_LINEAR);
         }
         worldTexW_ = iw;
         worldTexH_ = ih;
