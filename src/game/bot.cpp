@@ -1167,8 +1167,19 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
         holdUntil_ = 0;
         spotGoal_ = false;
         chasing_ = false;
-        if (std::hypot(orderPos[0] - origin[0], orderPos[1] - origin[1]) < orderRadius &&
-            std::fabs(orderPos[2] - origin[2]) < 100.f) {
+        // Wide orders (a whole team sent to one point) give each bot its own spot on a ring around
+        // it, so they spread out instead of stopping in a pile on the same approach path.
+        float spot[3] = {orderPos[0], orderPos[1], orderPos[2]};
+        if (orderRadius > 100.f) {
+            const float ang = float(id) * 2.3999632f; // golden angle: neighbours land far apart
+            spot[0] += std::cos(ang) * orderRadius * 0.7f;
+            spot[1] += std::sin(ang) * orderRadius * 0.7f;
+        }
+        const bool inRing = std::hypot(orderPos[0] - origin[0], orderPos[1] - origin[1]) < orderRadius;
+        const bool atSpot = orderRadius <= 100.f ? inRing
+                                                  : (std::hypot(spot[0] - origin[0], spot[1] - origin[1]) < 90.f ||
+                                                     (inRing && retryT_ > 0.f)); // no way closer: stay
+        if (atSpot && std::fabs(orderPos[2] - origin[2]) < 100.f) {
             path_.clear();
             moving_ = false;
             stuckT_ = 0;
@@ -1198,7 +1209,10 @@ UserCmd Bot::think(float dt, double now, const std::vector<Contact>& others) {
             c.pitch = pitch;
             return c;
         }
-        const int goal = nav_->nearest(orderPos, 400.f);
+        int goal = orderRadius > 100.f ? nav_->nearest(spot, 300.f) : -1;
+        if (goal < 0) {
+            goal = nav_->nearest(orderPos, 400.f);
+        }
         if (goal >= 0 && (path_.empty() || pathIdx_ >= path_.size() || path_.back() != goal) &&
             retryT_ <= 0.f) {
             if (!newGoalTo(goal)) {
