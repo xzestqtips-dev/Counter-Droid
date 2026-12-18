@@ -43,18 +43,13 @@ android {
     }
     // Game data packed into the APK. When CI has built assets/cstrike/maps.pak (tools/pak), the loose maps stay out of the APK
     // and the game reads them from that one compressed file; without it (local builds) the loose maps are packed as before.
-    def stagedAssets = layout.buildDirectory.dir('staged-assets')
     def havePak = file('../../assets/cstrike/maps.pak').exists()
-    def stageAssets = tasks.register('stageAssets', Copy) {
-        from('../../assets') {
-            if (havePak) exclude 'cstrike/maps/**'
-        }
-        into stagedAssets
-    }
     sourceSets.main {
-        assets.srcDir(stageAssets)
+        assets.srcDirs = ['../../assets']
     }
     androidResources {
+        // with maps.pak present, leave the loose maps folder out of the APK
+        if (havePak) ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!maps'
         noCompress += ['pak']   // already zstd-compressed: store as is, so the game can read it straight from the APK
     }
     lint { abortOnError = false }
