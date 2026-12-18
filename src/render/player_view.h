@@ -33,6 +33,8 @@ struct Actor {
     int variant = 0;
     std::string weapon;
     float pitch = 0;
+    bool ducking = false;
+    int move = 0; // 0 idle, 1 walk, 2 run (used by Shoot to pick legs)
 };
 
 class PlayerView {

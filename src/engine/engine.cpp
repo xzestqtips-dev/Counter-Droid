@@ -2786,10 +2786,14 @@ void Engine::animateBots(float dt) {
                 playerView_.play(a, pv::Action::Flinch);
             }
             ba.hp = b.health;
+            bool freshShot = false;
             if (b.shotsFired != ba.shots) {
                 ba.shots = b.shotsFired;
                 ba.shoot = 0.25f;
+                freshShot = true;
             }
+            a.ducking = b.ducking;
+            a.move = spd > 150.f ? 2 : spd > 20.f ? 1 : 0;
             pv::Action want = pv::Action::Idle;
             if (ba.flinch > 0.f) {
                 want = pv::Action::Flinch;
@@ -2806,9 +2810,13 @@ void Engine::animateBots(float dt) {
             } else if (ba.shoot > 0.f) {
                 want = pv::Action::Shoot;
             }
+            if (ba.shoot > 0.f && ba.flinch <= 0.f && want != pv::Action::Jump &&
+                want != pv::Action::Reload) {
+                want = pv::Action::Shoot;
+            }
             ba.flinch = std::max(0.f, ba.flinch - dt);
             ba.shoot = std::max(0.f, ba.shoot - dt);
-            if (want != a.action) {
+            if (want != a.action || (want == pv::Action::Shoot && freshShot)) {
                 playerView_.play(a, want);
             } else {
                 a.time += dt;

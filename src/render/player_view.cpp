@@ -323,10 +323,14 @@ bool PlayerView::pickSeqs(const mdl::Model& md, const Actor& a, const std::strin
         up = aim("crouch_aim_");
         legs = md.findSequence("crouchrun");
         break;
-    case Action::Shoot:
-        up = aim("ref_shoot_");
-        legs = md.findSequence("idle1");
+    case Action::Shoot: {
+        const bool d = a.ducking;
+        const int s = md.findSequence(std::string(d ? "crouch_shoot_" : "ref_shoot_") + ext);
+        up = s >= 0 ? s : aim(d ? "crouch_aim_" : "ref_aim_");
+        legs = md.findSequence(d ? (a.move ? "crouchrun" : "crouch_idle")
+                                 : (a.move == 2 ? "run" : a.move == 1 ? "walk" : "idle1"));
         break;
+    }
     case Action::Reload:
         up = aim("ref_reload_");
         legs = md.findSequence("idle1");
