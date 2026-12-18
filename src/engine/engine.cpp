@@ -1610,11 +1610,11 @@ void Engine::drawSpectatorUi(int w, int h) {
         SDL_RenderDebugText(renderer_, (cx - len * .5f) / sc, cy / sc, s.c_str());
         SDL_SetRenderScale(renderer_, 1.f, 1.f);
     };
-    if (game_.joinWait() > 0.f) {
+    if (false && game_.joinWait() > 0.f) {
         const std::string s = "JOINING IN " + std::to_string(int(std::ceil(game_.joinWait())));
         text(s, w * .5f, h * .65f, u * 2.f, 255, 235, 140);
     }
-    if (game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_) {
+    if (false && game_.killedBy().valid && game_.deadFor() < 6.f && !specManual_) {
         const Game::KilledBy& k = game_.killedBy();
         const bot::Bot* kb = game_.killerBot();
         char b[96];
@@ -2095,13 +2095,13 @@ void Engine::frame() {
             char b[96];
             const bool teamHud = !gm::isFfa(cf.mode);
             if (teamHud) {
-                if (cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze &&
+                if (false && cf.mode != gm::Mode::TeamDeathmatch && game_.phase() == gm::Phase::Freeze &&
                     game_.banner().empty()) {
                     std::snprintf(b, sizeof b, "Round %d - freeze time %d", game_.roundNumber(),
                                   int(std::ceil(game_.phaseTimeLeft())));
                     centered(b, H * 0.28f, 255, 235, 140);
                 }
-                if (cf.mode == gm::Mode::Vip && game_.phase() != gm::Phase::MatchEnd &&
+                if (false && cf.mode == gm::Mode::Vip && game_.phase() != gm::Phase::MatchEnd &&
                     game_.phase() != gm::Phase::RoundEnd && game_.vipId() >= 0) {
                     if (game_.youAreVip()) {
                         std::snprintf(b, sizeof b, "You are the VIP - stay alive!");
@@ -2163,7 +2163,7 @@ void Engine::frame() {
                                    100.f + float(rows) * lh};
                 SDL_RenderFillRect(renderer_, &bg);
                 float y = y0;
-                centered("MATCH OVER", y, 255, 235, 140);
+                (void)0;
                 y += lh + 3.f;
                 if (ms.winner < 0) {
                     centered("DRAW", y, 220, 220, 220);
@@ -2178,14 +2178,14 @@ void Engine::frame() {
                               ms.wins[1]);
                 centered(b, y, 210, 214, 200);
                 y += lh + 3.f;
-                if (ms.mvp >= 0) {
+                if (false && ms.mvp >= 0) {
                     const auto& e = ms.table[size_t(ms.mvp)];
                     std::snprintf(b, sizeof b, "MVP: %.15s (%s)  %dK %dD", e.name.c_str(),
                                   e.ct ? "CT" : "T", e.kills, e.deaths);
                     centered(b, y, 255, 235, 140);
                     y += lh;
                 }
-                if (ms.mostKills >= 0) {
+                if (false && ms.mostKills >= 0) {
                     const auto& e = ms.table[size_t(ms.mostKills)];
                     std::snprintf(b, sizeof b, "Most kills: %.15s  %d", e.name.c_str(), e.kills);
                     centered(b, y, 255, 235, 140);
@@ -2211,11 +2211,11 @@ void Engine::frame() {
                 y += 3.f;
                 std::snprintf(b, sizeof b, "New match in %d",
                               int(std::ceil(game_.phaseTimeLeft())));
-                centered(b, y, 190, 196, 170);
+                (void)0;
             } else if (game_.phase() == gm::Phase::MatchEnd) {
                 std::snprintf(b, sizeof b, "New match in %d",
                               int(std::ceil(game_.phaseTimeLeft())));
-                centered(b, H * 0.28f + 12.f, 190, 196, 170);
+                (void)0;
             }
         }
         if (settings_.showFps) {
@@ -2237,11 +2237,11 @@ void Engine::frame() {
                 }
             }
         }
-        if (game_.youCarryBomb()) {
+        if (false && game_.youCarryBomb()) {
             const bool there = game_.canPlant();
             centered(there ? "C4 - hold FIRE to plant" : "C4", H - 62.f, there ? 255 : 255,
                      there ? 90 : 200, 60);
-        } else if (game_.canDefuse()) {
+        } else if (false && game_.canDefuse()) {
             centered("Hold SCOPE to defuse", H - 62.f, 120, 170, 255);
         }
         if (game_.bomb().actor == kActorPlayer && game_.bombProgress() > 0.f) {
@@ -2250,13 +2250,12 @@ void Engine::frame() {
             SDL_SetRenderDrawColor(renderer_, 255, 200, 60, 255);
             SDL_RenderFillRect(renderer_, &fill);
             SDL_RenderRect(renderer_, &box);
-            centered(game_.youCarryBomb() ? "Planting..." : "Defusing...", H * 0.55f - 12.f, 255,
-                     235, 140);
+            (void)0;
         }
         if (noticeT_ > 0.f) {
             centered(notice_, H * 0.70f, 255, 235, 140);
         }
-        if (game_.dead()) {
+        if (false && game_.dead()) {
             centered("YOU DIED", H * 0.5f - 4.f, 255, 60, 60);
             if (game_.roundBased()) {
                 centered(game_.modeConfig().mode == gm::Mode::LastManStanding
