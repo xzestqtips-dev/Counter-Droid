@@ -25,7 +25,7 @@ struct Placement {
 Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch,
                     bool rightHand = true);
 
-constexpr float kLookDownFar = 1.5f, kLookUpLower = 1.5f;
+constexpr float kLookDownFar = 0.f, kLookUpLower = 0.f;
 
 constexpr bool kGunIsCameraChild = true;
 

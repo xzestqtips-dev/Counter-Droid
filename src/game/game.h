@@ -52,7 +52,7 @@ public:
 
     int waterLevel() const { return pm_.waterLevel(); }
 
-    static constexpr float kStandEase = 0.1f;
+    static constexpr float kStandEase = 0.f;
     void respawn(bool ct);
 
     bool takeSpawnYaw(float& yaw) {

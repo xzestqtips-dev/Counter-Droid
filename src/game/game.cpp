@@ -2280,16 +2280,6 @@ void Game::onCommand(const std::string& cmd) {
     } else if (doBuy(cmd)) {
     } else if (cmd.rfind("bot_", 0) == 0) {
         doBotCommand(cmd);
-    } else if (cmd.rfind("slj ", 0) == 0) {
-        const bool on = cmd.size() > 4 && cmd[4] == '1';
-        pm_.setPhysinfo("slj", on ? "1" : "0");
-        bots_.setPhysinfo("slj", on ? "1" : "0");
-        SDL_Log("super long jump %s", on ? "on" : "off");
-    } else if (cmd.rfind("autobhop ", 0) == 0) {
-        const bool on = cmd.size() > 9 && cmd[9] == '1';
-        pm_.setAutoBhop(on);
-        bots_.setAutoBhop(on);
-        SDL_Log("autohop %s", on ? "on" : "off");
     } else if (cmd == "drop") {
         dropWeapon();
     } else if (cmd == "pickup") {
