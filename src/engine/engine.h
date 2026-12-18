@@ -6,6 +6,7 @@
 #include "platform/input.h"
 #include "platform/touch.h"
 #include "game/game.h"
+#include "game/viewcalc.h"
 #include "render/viewmodel.h"
 #include "render/brass_view.h"
 #include "render/drop_view.h"
@@ -192,6 +193,9 @@ private:
     std::map<int, NetActor> netActor_;
     void drawTopDown(int w, int h);
     Uint64 last_ = 0;
+    viewcalc::ViewCalc viewCalc_; // CS 1.6 view bob + stair smoothing
+    double viewClock_ = 0.0;
+    float frameDt_ = 0.f;
     double accum_ = 0;
     int dmgSum_ = 0;
     float dmgT_ = 0.f;

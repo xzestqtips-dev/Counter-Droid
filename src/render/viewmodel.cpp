@@ -403,7 +403,7 @@ bool ViewModel::takeEject(const float eye[3], float pitch, float yaw, const cs::
     cur_->model.pose(seq_, frame_, bones_);
     float p[3];
     cur_->model.attachmentPos(att, bones_, p);
-    const vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
+    const vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand, bob);
     float c[3];
     for (int i = 0; i < 3; ++i) {
         c[i] = pl.R[i][0] * p[0] + pl.R[i][1] * p[1] + pl.R[i][2] * p[2] + pl.t[i];
@@ -487,7 +487,7 @@ void ViewModel::draw(SDL_Renderer* r, int w, int h, float pitch, float yaw, cons
     v.fov = (float)fov;
     v.w = int(float(w) / stretchX + .5f);
     v.h = h;
-    vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand);
+    vm::Placement pl = vm::placement(id_, pitch, yaw, punch, !leftHand, bob);
     if (inspectT_ >= 0.f && !ownInspect()) {
 
         float P[3] = {0.f, 0.f, 0.f};

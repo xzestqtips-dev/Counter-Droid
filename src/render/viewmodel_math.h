@@ -22,8 +22,9 @@ struct Placement {
     float t[3];
 };
 
+// bob: the view bob (viewcalc), CS 1.6 moves the gun up by bob and forward by 0.4 * bob on top of the bobbed camera.
 Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch,
-                    bool rightHand = true);
+                    bool rightHand = true, float bob = 0.f);
 
 constexpr float kLookDownFar = 1.5f, kLookUpLower = 1.5f;
 

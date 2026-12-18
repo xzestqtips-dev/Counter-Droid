@@ -1488,6 +1488,8 @@ void Engine::frame() {
     }
     Uint64 now = SDL_GetPerformanceCounter();
     double dt = double(now - last_) / double(SDL_GetPerformanceFrequency());
+    frameDt_ = float(dt > 0.1 ? 0.1 : dt);
+    viewClock_ += frameDt_;
     if (padHeld_ != SDL_SCANCODE_UNKNOWN && (showMenu_ || buyMenu_.isOpen())) {
         padHeldT_ += float(dt > 0.25 ? 0.25 : dt);
         if (padHeldT_ >= 0.4f) {
@@ -2238,6 +2240,14 @@ void Engine::drawWorld(int w, int h) {
                    ((showMenu_ && !inGame_) ? p.yaw + menuSpin_ : p.yaw + punch.y),
                    punch.z,
                    float(game_.arsenal().fov())};
+    if (inGame_ && !game_.dead() && !showMenu_) {
+        // CS 1.6 V_CalcNormalRefdef: the view trails the origin up stairs / when standing up, and bobs while running.
+        viewCalc_.update(viewClock_, frameDt_, p.origin, p.velocity, p.onGround);
+        cam.eye[2] += viewCalc_.bob() + viewCalc_.eyeLag();
+    } else {
+        viewCalc_.reset();
+    }
+    viewModel_.bob = (inGame_ && !game_.dead() && !showMenu_) ? viewCalc_.bob() : 0.f;
     if (inGame_ && !game_.dead()) {
         float so[3];
         game_.cameraShakeOffset(so);
