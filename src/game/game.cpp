@@ -1007,24 +1007,6 @@ void Game::tick(const UserCmd& cmdIn, float dt) {
         feed_.erase(feed_.begin());
     }
 
-    const float eyeZ = pm_.origin()[2] + pm_.viewHeight();
-    if (wasDucking_ && !player_.ducking && !cmd.duck) {
-        eyeStart_ = lastEyeZ_ - eyeZ;
-        eyeT_ = 0;
-    }
-    if (cmd.duck) {
-        eyeStart_ = 0;
-        eyeT_ = kStandEase;
-    }
-    if (eyeT_ < kStandEase) {
-        eyeT_ += dt;
-        float u = eyeT_ >= kStandEase ? 1.f : eyeT_ / kStandEase;
-        eyeOffset_ = eyeStart_ * (1.f - u * u * (3.f - 2.f * u));
-    } else {
-        eyeOffset_ = 0;
-    }
-    wasDucking_ = player_.ducking;
-    lastEyeZ_ = eyeZ;
     shake_.tick(dt);
 
     time_ += dt;
@@ -1992,8 +1974,6 @@ void Game::respawn(bool ct) {
 
 void Game::placePlayerAt(const float o[3], float yaw) {
     pm_.setOrigin(o[0], o[1], o[2]);
-    eyeOffset_ = eyeStart_ = 0;
-    eyeT_ = kStandEase;
     spawnYaw_ = yaw;
     spawnYawPending_ = true;
 }

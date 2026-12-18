@@ -62,7 +62,7 @@ static float dot(const float* a, const float* b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bool rightHand) {
+Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bool rightHand, float bob) {
     float fc[3], rc[3], uc[3], fg[3], rg[3], ug[3];
     angleVectors(pitch + punch.x, yaw + punch.y, punch.z, fc, rc, uc);
     angleVectors(pitch, yaw, 0.f, fg, rg, ug);
@@ -90,6 +90,8 @@ Placement placement(cs::Id id, float pitch, float yaw, const cs::Vec3& punch, bo
         p.t[0] += kLookDownFar * down;
         p.t[2] -= kLookUpLower * up;
         p.t[2] += gunOffsetUp(id);
+        p.t[0] += 0.4f * bob;
+        p.t[2] += bob;
         return p;
     }
     float ax[3][3] = {{fg[0], fg[1], fg[2]}, {-rg[0], -rg[1], -rg[2]}, {ug[0], ug[1], ug[2]}};
